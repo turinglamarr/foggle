@@ -35,6 +35,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: site-${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
     permissions:
@@ -42,9 +43,9 @@ jobs:
       contents: read
     env:
       AWS_REGION: us-east-1
-      SITE_DEPLOY_ROLE_ARN: ${{ vars.SITE_DEPLOY_ROLE_ARN }}
-      SITE_BUCKET_NAME: ${{ vars.SITE_BUCKET_NAME }}
-      SITE_DISTRIBUTION_ID: ${{ vars.SITE_DISTRIBUTION_ID }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      SITE_BUCKET: ${{ vars.SITE_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -56,31 +57,41 @@ jobs:
           cache: pnpm
       - name: Require GitHub Environment variables
         run: |
-          test -n "${SITE_DEPLOY_ROLE_ARN}"
-          test -n "${SITE_BUCKET_NAME}"
-          test -n "${SITE_DISTRIBUTION_ID}"
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ vars.SITE_DEPLOY_ROLE_ARN }}
-          aws-region: us-east-1
+          test -n "${AWS_ROLE_ARN}"
+          test -n "${SITE_BUCKET}"
+          test -n "${CLOUDFRONT_DISTRIBUTION_ID}"
       - run: pnpm install --frozen-lockfile
       - run: pnpm fixture
       - run: node scripts/build-pages.mjs
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-1
       - name: Sync static assets
         run: |
-          aws s3 sync publish/ "s3://${SITE_BUCKET_NAME}" \
+          aws s3 sync publish/ "s3://${SITE_BUCKET}" \
             --delete \
             --cache-control "public, max-age=86400"
-      - name: Sync HTML and Markdown with no-cache
+      - name: Upload HTML with no-cache
         run: |
-          aws s3 cp publish/ "s3://${SITE_BUCKET_NAME}" \
+          aws s3 cp publish/ "s3://${SITE_BUCKET}" \
             --recursive \
             --exclude "*" \
             --include "*.html" \
+            --cache-control "no-cache, max-age=0, must-revalidate" \
+            --content-type "text/html; charset=utf-8" \
+            --metadata-directive REPLACE
+      - name: Upload Markdown with no-cache
+        run: |
+          aws s3 cp publish/ "s3://${SITE_BUCKET}" \
+            --recursive \
+            --exclude "*" \
             --include "*.md" \
-            --cache-control "no-cache, max-age=0, must-revalidate"
+            --cache-control "no-cache, max-age=0, must-revalidate" \
+            --content-type "text/markdown; charset=utf-8" \
+            --metadata-directive REPLACE
       - name: Invalidate CloudFront
         run: |
           aws cloudfront create-invalidation \
-            --distribution-id "${SITE_DISTRIBUTION_ID}" \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
             --paths "/*"

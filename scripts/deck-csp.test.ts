@@ -1,14 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { extname, join, resolve, sep } from 'node:path'
+import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { chromium, type Page } from 'playwright'
 import { describe, expect, it } from 'vitest'
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const deckDir = join(repoRoot, 'site/deck')
 const deckHtmlPath = join(deckDir, 'index.html')
-const artifactsDir = '/opt/cursor/artifacts'
 
 const STRICT_SELF_CSP = [
   "default-src 'self'",
@@ -80,6 +79,12 @@ function sendDeckResponse(request: IncomingMessage, response: ServerResponse): v
   response.end(body)
 }
 
+async function captureDeckScreenshot(page: Page, screenshotPath: string | undefined): Promise<void> {
+  if (screenshotPath === undefined || screenshotPath === '') return
+  mkdirSync(dirname(screenshotPath), { recursive: true })
+  await page.screenshot({ path: screenshotPath, fullPage: false })
+}
+
 async function withDeckServer<T>(run: (origin: string) => Promise<T>): Promise<T> {
   const server = createServer(sendDeckResponse)
   await new Promise<void>((resolveListen) => {
@@ -117,7 +122,6 @@ describe('site/deck strict self CSP', () => {
   })
 
   it('renders the deck under the enforced CloudFront CSP', async () => {
-    mkdirSync(artifactsDir, { recursive: true })
     await withDeckServer(async (origin) => {
       const browser = await chromium.launch()
       try {
@@ -165,10 +169,7 @@ describe('site/deck strict self CSP', () => {
         expect(rendered.favicon).toBe('./favicon.svg')
         expect(rendered.inlineStyles).toBe(0)
         expect(rendered.violations).toEqual([])
-        await page.screenshot({
-          path: join(artifactsDir, 'site-deck-csp.png'),
-          fullPage: false,
-        })
+        await captureDeckScreenshot(page, process.env.DECK_CSP_SCREENSHOT_PATH)
       } finally {
         await browser.close()
       }
