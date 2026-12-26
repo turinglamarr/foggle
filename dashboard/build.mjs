@@ -67,6 +67,12 @@ const result = await build({
     __DEMO_METAFILE__: JSON.stringify(JSON.stringify(audit.metafile)),
     __DEMO_WIDGET_MAP__: JSON.stringify(JSON.stringify(widgetMap)),
     __DEMO_BUILD_ID__: JSON.stringify(buildId),
+    __FOGGLE_INGEST_URL__: JSON.stringify(process.env.FOGGLE_INGEST_URL ?? ''),
+    __FOGGLE_WRITE_KEY__: JSON.stringify(process.env.FOGGLE_WRITE_KEY ?? ''),
+    __FOGGLE_API_URL__: JSON.stringify(process.env.FOGGLE_API_URL ?? ''),
+    __FOGGLE_COGNITO_DOMAIN__: JSON.stringify(process.env.FOGGLE_COGNITO_DOMAIN ?? ''),
+    __FOGGLE_CLIENT_ID__: JSON.stringify(process.env.FOGGLE_CLIENT_ID ?? ''),
+    __FOGGLE_PROJECT_ID__: JSON.stringify(process.env.FOGGLE_PROJECT_ID ?? ''),
   },
   alias: {
     foggle: resolve(root, 'packages/react/src/index.ts'),
@@ -79,6 +85,18 @@ const result = await build({
 
 copyFileSync(resolve(dashboard, 'index.html'), resolve(out, 'index.html'))
 cpSync(resolve(root, 'site/brand'), resolve(out, 'brand'), { recursive: true })
+
+const authOut = resolve(dashboard, 'dist-auth')
+rmSync(authOut, { recursive: true, force: true })
+mkdirSync(authOut, { recursive: true })
+await build({
+  entryPoints: [resolve(dashboard, 'src/callback.ts')],
+  bundle: true,
+  format: 'esm',
+  outfile: resolve(authOut, 'callback.js'),
+  logLevel: 'warning',
+})
+copyFileSync(resolve(dashboard, 'auth-callback/index.html'), resolve(authOut, 'index.html'))
 
 const warnings = result.warnings?.length ?? 0
 console.log(

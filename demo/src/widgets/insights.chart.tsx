@@ -14,10 +14,10 @@ const weeks = [
 
 // Palette-aligned category dots: accent, amber, positive, violet.
 const categories = [
-  { name: 'Groceries', share: 0.34, color: '#2f4fd8' },
-  { name: 'Dining', share: 0.24, color: '#a85a1f' },
-  { name: 'Transport', share: 0.18, color: '#1f7a58' },
-  { name: 'Other', share: 0.24, color: '#5b5680' },
+  { name: 'Groceries', share: 0.34, tone: 'accent' },
+  { name: 'Dining', share: 0.24, tone: 'warm' },
+  { name: 'Transport', share: 0.18, tone: 'positive' },
+  { name: 'Other', share: 0.24, tone: 'violet' },
 ]
 
 export function InsightsChart() {
@@ -42,7 +42,7 @@ export function InsightsChart() {
           {categories.map((category) => (
             <li key={category.name}>
               <span className="legend-label">
-                <i className="dot" style={{ background: category.color }} />
+                <i className={`dot dot-${category.tone}`} />
                 {category.name}
               </span>
               <span className="legend-value">{formatPercent(category.share, 0)}</span>

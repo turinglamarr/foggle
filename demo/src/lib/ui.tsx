@@ -60,7 +60,7 @@ export function ProgressBar({ value, label }: { value: number; label?: string })
       aria-valuemax={100}
       aria-valuenow={pct}
     >
-      <span style={{ width: `${pct}%` }} />
+      <span className={`ui-w-${pct}`} />
     </div>
   )
 }

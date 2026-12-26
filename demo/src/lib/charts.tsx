@@ -37,7 +37,6 @@ export function Sparkline({
       className="sparkline"
       viewBox={`0 0 ${width} ${height}`}
       height={height}
-      style={{ height }}
       preserveAspectRatio="none"
       role={label ? 'img' : undefined}
       aria-label={label}
@@ -74,8 +73,7 @@ export function BarChart({
         <div className="bar-chart-col" key={labels[index] ?? index}>
           <span className="bar-chart-value">{value > 0 ? Math.round(value) : ''}</span>
           <span
-            className={`bar-chart-bar${highlight === index ? ' is-highlight' : ''}`}
-            style={{ height: `${Math.max(6, (value / max) * 100)}%` }}
+            className={`bar-chart-bar bar-h-${Math.max(6, Math.round((value / max) * 100))}${highlight === index ? ' is-highlight' : ''}`}
           />
           <span className="bar-chart-label">{labels[index]}</span>
         </div>

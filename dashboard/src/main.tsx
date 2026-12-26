@@ -22,8 +22,15 @@ function asViews(events: readonly FoggleEventV2[]): FoggleEvent[] {
 }
 import { WIDGET_LABELS } from '../../demo/src/config'
 import { DemoExperience } from '../../demo/src/experience'
+import { authReady, cloudConfigFromDefines, loadCloudConfig } from '../../demo/src/cloudConfig'
+import type { CloudConfig } from '../../demo/src/cloudConfig'
 import { useLiveDemo } from '../../demo/src/useLiveDemo'
 import type { DemoController } from '../../demo/src/useLiveDemo'
+import { CloudGlobalView } from './CloudGlobalView'
+import { completePendingSignIn, hostedUiLogoutUrl, startHostedUiSignIn } from './cloudAuth'
+import { clearPkceStorage } from './cloudSession'
+import { fetchRollups } from './rollups'
+import type { RollupReadData } from './rollups'
 import '../../demo/src/styles.css'
 import './styles.css'
 
@@ -817,7 +824,7 @@ function Sidebar({
               </span>
               <span className="studio-capture-status" role="status">
                 <i className="studio-dot" aria-hidden="true" />
-                Coming soon
+                Cloud rollups
               </span>
             </div>
           </div>
@@ -849,7 +856,7 @@ function Topbar({
   const meta = VIEW_META[tab]
   const subtitle =
     scope === 'global'
-      ? 'Global routing and global usage are coming soon.'
+      ? 'Live DailyRollups from Foggle Cloud after Cognito sign-in.'
       : meta.subtitle
   const consent = controller.consent
   return (
@@ -1173,14 +1180,12 @@ function OverviewView({
                   <div className="studio-eng-bars" aria-hidden="true">
                     <div className="studio-eng-track">
                       <span
-                        className="studio-eng-bar is-imp"
-                        style={{ width: `${pctOf(impressions, maxEngagement)}%` }}
+                        className={`studio-eng-bar is-imp studio-w-${Math.round(pctOf(impressions, maxEngagement))}`}
                       />
                     </div>
                     <div className="studio-eng-track">
                       <span
-                        className="studio-eng-bar is-int"
-                        style={{ width: `${pctOf(interactions, maxEngagement)}%` }}
+                        className={`studio-eng-bar is-int studio-w-${Math.round(pctOf(interactions, maxEngagement))}`}
                       />
                     </div>
                   </div>
@@ -1460,9 +1465,7 @@ async function copyTextToClipboard(text: string): Promise<void> {
   const area = document.createElement('textarea')
   area.value = text
   area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.top = '-1000px'
-  area.style.opacity = '0'
+  area.className = 'studio-clipboard-helper'
   document.body.appendChild(area)
   area.select()
   const copied = document.execCommand('copy')
@@ -1920,9 +1923,7 @@ function WidgetTable({
                 <strong className="studio-cell-strong">{formatBytes(widget.allocatedBytes)}</strong>
                 <div className="studio-bar" aria-hidden="true">
                   <span
-                    style={{
-                      width: `${Math.max(2, Math.min(100, (widget.allocatedBytes / maxAllocated) * 100))}%`,
-                    }}
+                    className={`studio-w-${Math.max(2, Math.min(100, Math.round((widget.allocatedBytes / maxAllocated) * 100)))}`}
                   />
                 </div>
                 <div className="studio-cell-sub">
@@ -2318,31 +2319,6 @@ function EventsView({ events }: { events: FoggleEvent[] }) {
 /* App                                                                 */
 /* ------------------------------------------------------------------ */
 
-function GlobalScopeView({ onUsePersonalized }: { onUsePersonalized: () => void }) {
-  return (
-    <div className="studio-stack">
-      <section className="studio-panel studio-global-panel" aria-label="Global source">
-        <EmptyState
-          icon="layers"
-          title="Global is coming soon"
-          action={
-            <button
-              type="button"
-              className="studio-btn studio-btn-primary"
-              onClick={onUsePersonalized}
-            >
-              Back to Personalized
-            </button>
-          }
-        >
-          Global routing and global usage will appear here once the dev backend is connected.
-          Personalized scope is live now and uses this browser’s routing and usage.
-        </EmptyState>
-      </section>
-    </div>
-  )
-}
-
 function App() {
   const controller = useLiveDemo()
   const [scope, setScope] = useState<Scope>('personalized')
@@ -2350,7 +2326,13 @@ function App() {
   const [suggestionFilter, setSuggestionFilter] = useState<SuggestionFilter>('all')
   const [focusWidget, setFocusWidget] = useState<string | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig>(cloudConfigFromDefines)
+  const [accessToken, setAccessToken] = useState('')
+  const [cloudLoading, setCloudLoading] = useState(false)
+  const [cloudError, setCloudError] = useState('')
+  const [cloudData, setCloudData] = useState<RollupReadData | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const rollupAbortRef = useRef<AbortController | null>(null)
 
   useEffect(
     () => () => {
@@ -2423,6 +2405,73 @@ function App() {
     [events],
   )
 
+  useEffect(() => {
+    const abort = new AbortController()
+    void loadCloudConfig().then(async (config) => {
+      if (abort.signal.aborted) return
+      setCloudConfig(config)
+      const pending = await completePendingSignIn({
+        config,
+        origin: window.location.origin,
+      })
+      if (abort.signal.aborted || pending === null) return
+      if (!pending.ok) {
+        setCloudError(pending.error)
+        setScope('global')
+        return
+      }
+      setAccessToken(pending.accessToken)
+      setScope('global')
+      window.history.replaceState(null, '', '/studio/')
+    })
+    return () => abort.abort()
+  }, [])
+
+  const refreshCloud = () => {
+    if (accessToken.length === 0 || !authReady(cloudConfig)) return
+    rollupAbortRef.current?.abort()
+    const abort = new AbortController()
+    rollupAbortRef.current = abort
+    setCloudLoading(true)
+    setCloudError('')
+    void fetchRollups({
+      apiUrl: cloudConfig.apiUrl,
+      projectId: cloudConfig.projectId,
+      accessToken,
+      signal: abort.signal,
+    }).then((result) => {
+      if (abort.signal.aborted) return
+      setCloudLoading(false)
+      if (!result.ok) {
+        setCloudData(null)
+        setCloudError(result.error)
+        return
+      }
+      setCloudData(result.data)
+    })
+  }
+
+  useEffect(() => {
+    if (accessToken.length === 0 || !authReady(cloudConfig)) return
+    refreshCloud()
+    return () => {
+      rollupAbortRef.current?.abort()
+    }
+  }, [accessToken, cloudConfig])
+
+  const handleSignIn = () => {
+    void startHostedUiSignIn(cloudConfig, window.location.origin)
+  }
+
+  const handleSignOut = () => {
+    rollupAbortRef.current?.abort()
+    clearPkceStorage()
+    setAccessToken('')
+    setCloudData(null)
+    setCloudError('')
+    window.location.assign(hostedUiLogoutUrl(cloudConfig, window.location.origin))
+  }
+
   const openSuggestions = (filter: SuggestionFilter) => {
     setSuggestionFilter(filter)
     setTab('suggestions')
@@ -2451,7 +2500,17 @@ function App() {
         />
         <main className="studio-content">
           {scope === 'global' ? (
-            <GlobalScopeView onUsePersonalized={() => selectScope('personalized')} />
+            <CloudGlobalView
+              config={cloudConfig}
+              accessToken={accessToken}
+              loading={cloudLoading}
+              error={cloudError}
+              data={cloudData}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
+              onRefresh={refreshCloud}
+              onUsePersonalized={() => selectScope('personalized')}
+            />
           ) : (
             <>
               <section className="studio-pane studio-pane-demo" hidden={tab !== 'demo'}>
@@ -2474,7 +2533,7 @@ function App() {
                     <Icon name="arrow" size={14} />
                   </button>
                 </div>
-                <DemoExperience controller={controller} showInspector />
+                <DemoExperience controller={controller} showInspector cloudConfig={cloudConfig} />
               </section>
 
               {tab === 'overview' && (
@@ -2510,8 +2569,8 @@ function App() {
 
           <footer className="studio-foot">
             {scope === 'global'
-              ? `Global scope is coming soon. Personalized scope shows live data from this browser for build ${BUILD_ID}.`
-              : 'Live data from this browser only. No server, no collector, no fixture. Bytes come from the real esbuild metafile of the demo widgets; usage comes from foggle events emitted by the live demo above.'}
+              ? `Global scope reads DailyRollups after Cognito sign-in. Personalized scope shows live data from this browser for build ${BUILD_ID}.`
+              : 'Personalized scope uses this browser’s events. When cloud ingest is configured, the live demo also posts those events to Foggle Cloud. Bytes come from the real esbuild metafile of the demo widgets.'}
           </footer>
         </main>
       </div>

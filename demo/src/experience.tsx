@@ -1,9 +1,11 @@
-import { createContext, memo, useCallback, useContext, useMemo } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { createSource, toWebEventView } from '@foggle/web'
 import type { WebEventView } from '@foggle/web'
-import { FoggleProvider, FoggleSlot, useFoggleRuntime } from 'foggle'
+import { cloudSink, FoggleProvider, FoggleSlot, useFoggleRuntime } from 'foggle'
 import type { FoggleConfig, FoggleEvent, FoggleSink, FoggleStatsSync } from 'foggle'
+import { cloudConfigFromDefines, ingestReady, loadCloudConfig } from './cloudConfig'
+import type { CloudConfig } from './cloudConfig'
 import { BASE_CONFIG, DEMO_BUILD_ID, DEMO_USER_ID, WIDGET_LABELS } from './config'
 import { createDemoStatsSync } from './eventStore'
 import { formatCurrency, formatPoints } from './lib/format'
@@ -23,6 +25,8 @@ export interface DemoExperienceProps {
   controller: DemoController
   /** default true; render the right-hand "Under the hood" inspector */
   showInspector?: boolean
+  /** When Studio already loaded cloud config, skip the duplicate fetch. */
+  cloudConfig?: CloudConfig
 }
 
 type WidgetComponent = ComponentType<Record<string, unknown>>
@@ -576,6 +580,7 @@ interface DemoSurfaceProps {
   sessionKey: number
   addEvents: DemoController['addEvents']
   showInspector: boolean
+  cloudConfig: CloudConfig
 }
 
 // Memoized so event flushes (which only change `events`) do not re-render the
@@ -588,21 +593,29 @@ const DemoSurface = memo(function DemoSurface({
   sessionKey,
   addEvents,
   showInspector,
+  cloudConfig,
 }: DemoSurfaceProps) {
   const statsSync = useMemo<FoggleStatsSync>(() => createDemoStatsSync(), [])
 
   // Stable for as long as controller.addEvents is: the provider's emitter is
   // built from this array, so a fresh identity would drop buffered events.
-  const sinks = useMemo<FoggleSink[]>(
-    () => [
-      {
-        send(batch) {
-          addEvents(batch)
-        },
+  const sinks = useMemo<FoggleSink[]>(() => {
+    const local: FoggleSink = {
+      send(batch) {
+        addEvents(batch)
       },
-    ],
-    [addEvents],
-  )
+    }
+    if (!ingestReady(cloudConfig)) return [local]
+    return [
+      local,
+      cloudSink({
+        endpoint: cloudConfig.ingestUrl,
+        writeKey: cloudConfig.writeKey,
+        consent,
+        allowInsecureLocalhost: true,
+      }),
+    ]
+  }, [addEvents, cloudConfig, consent])
 
   // Stand-in for a remote entry: resolves the support widget after a short
   // delay, or rejects to exercise the slot's error path.
@@ -668,7 +681,24 @@ const DemoSurface = memo(function DemoSurface({
   )
 })
 
-export function DemoExperience({ controller, showInspector = true }: DemoExperienceProps) {
+export function DemoExperience({
+  controller,
+  showInspector = true,
+  cloudConfig: cloudConfigProp,
+}: DemoExperienceProps) {
+  const [loadedConfig, setLoadedConfig] = useState(cloudConfigFromDefines)
+  const cloudConfig = cloudConfigProp ?? loadedConfig
+
+  useEffect(() => {
+    if (cloudConfigProp !== undefined) return
+    const abort = new AbortController()
+    void loadCloudConfig().then((config) => {
+      if (abort.signal.aborted) return
+      setLoadedConfig(config)
+    })
+    return () => abort.abort()
+  }, [cloudConfigProp])
+
   return (
     <DemoControllerContext.Provider value={controller}>
       <DemoSurface
@@ -679,6 +709,7 @@ export function DemoExperience({ controller, showInspector = true }: DemoExperie
         sessionKey={controller.sessionKey}
         addEvents={controller.addEvents}
         showInspector={showInspector}
+        cloudConfig={cloudConfig}
       />
     </DemoControllerContext.Provider>
   )
