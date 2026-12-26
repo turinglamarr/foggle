@@ -29,7 +29,7 @@ const NPM_PACKAGE = {
     type: 'git',
     url: 'git+https://github.com/turinglamarr/foggle.git',
   },
-  homepage: 'https://turinglamarr.github.io/foggle/',
+  homepage: 'https://foggle.turinglamarr.xyz/',
   bugs: { url: 'https://github.com/turinglamarr/foggle/issues' },
   keywords: [
     'react',

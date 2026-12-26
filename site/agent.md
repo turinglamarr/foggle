@@ -260,8 +260,8 @@ pnpm dashboard
 
 Hosted, nothing to install:
 
-- Studio: https://turinglamarr.github.io/foggle/studio/
-- Docs: https://turinglamarr.github.io/foggle/docs/
+- Studio: https://foggle.turinglamarr.xyz/studio/
+- Docs: https://foggle.turinglamarr.xyz/docs/
 
 Have them open Studio. Point out Personalized, Holdout, and On refresh in the
 live Northstar feed, then show the widget verdicts and the agent brief.

@@ -144,7 +144,7 @@ describe('npm staging package', () => {
     expect(manifest.version).toBe('0.1.1')
     expect(manifest.license).toBe('SEE LICENSE IN LICENSE')
     expect(manifest.repository.url).toBe('git+https://github.com/turinglamarr/foggle.git')
-    expect(manifest.homepage).toBe('https://turinglamarr.github.io/foggle/')
+    expect(manifest.homepage).toBe('https://foggle.turinglamarr.xyz/')
     expect(manifest.bugs.url).toBe('https://github.com/turinglamarr/foggle/issues')
     expect(manifest.bin['foggle-report']).toBe('./dist/audit/cli.js')
     expect(manifest.exports['./audit']).toEqual({
