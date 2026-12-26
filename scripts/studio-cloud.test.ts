@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   authReady,
   ingestReady,
+  isAllowedCloudUrl,
   mergeCloudConfig,
   parseCloudConfig,
 } from '../demo/src/cloudConfig.ts'
@@ -101,6 +102,35 @@ describe('cloud config', () => {
     expect(mergeCloudConfig(EMPTY, parsed).writeKey).toBe(LIVE.writeKey)
     expect(parseCloudConfig(null)).toBeNull()
   })
+
+  it('keeps https cloud URLs and blanks javascript, data, and remote http URLs', () => {
+    expect(isAllowedCloudUrl('https://api.example.test')).toBe(true)
+    expect(isAllowedCloudUrl('javascript:alert(1)')).toBe(false)
+    expect(isAllowedCloudUrl('data:text/plain,hi')).toBe(false)
+    expect(isAllowedCloudUrl('http://evil.example.test')).toBe(false)
+    expect(isAllowedCloudUrl('http://localhost:5174', true)).toBe(true)
+    expect(isAllowedCloudUrl('http://127.0.0.1:5174', true)).toBe(true)
+    expect(isAllowedCloudUrl('http://evil.example.test', true)).toBe(false)
+    const parsed = parseCloudConfig(
+      {
+        ingestUrl: 'javascript:alert(1)',
+        writeKey: LIVE.writeKey,
+        apiUrl: 'http://evil.example.test',
+        cognitoDomain: 'data:text/html,hi',
+        clientId: LIVE.clientId,
+        projectId: '',
+      },
+      false,
+    )
+    expect(parsed).toEqual({
+      ingestUrl: '',
+      writeKey: LIVE.writeKey,
+      apiUrl: '',
+      cognitoDomain: '',
+      clientId: LIVE.clientId,
+      projectId: '',
+    })
+  })
 })
 
 describe('PKCE helpers', () => {
@@ -155,21 +185,21 @@ describe('callback and token exchange', () => {
     const storage = memoryStorage()
     vi.stubGlobal('sessionStorage', storage)
     savePkceSession({ state: 'good-state', verifier: 'verifier', returnTo: '/studio/' })
-    const assigned: string[] = []
+    const assigned = { current: [] as readonly string[] }
     completeAuthCallback({
       search: '?code=auth-code&state=good-state',
       assign: (url) => {
-        assigned.push(url)
+        assigned.current = [...assigned.current, url]
       },
     })
     expect(readPendingAuthCode()).toEqual({ code: 'auth-code', state: 'good-state' })
-    expect(assigned).toEqual(['/studio/'])
+    expect(assigned.current).toEqual(['/studio/'])
 
     savePkceSession({ state: 'good-state', verifier: 'verifier', returnTo: '/studio/' })
     completeAuthCallback({
       search: '?code=auth-code&state=bad-state',
       assign: (url) => {
-        assigned.push(url)
+        assigned.current = [...assigned.current, url]
       },
     })
     expect(readPkceSession()).toBeNull()
@@ -199,6 +229,35 @@ describe('callback and token exchange', () => {
     expect(storage.getItem(PKCE_CODE_KEY)).toBeNull()
     expect(storage.getItem('access_token')).toBeNull()
     expect(JSON.stringify(storage)).not.toContain('memory-token')
+  })
+
+  it('does not POST the code when cloud auth is unconfigured', async () => {
+    const storage = memoryStorage()
+    vi.stubGlobal('sessionStorage', storage)
+    savePkceSession({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' })
+    savePendingAuthCode({ code: 'auth-code', state: 'good-state' })
+    const fetchImpl = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
+    const result = await completePendingSignIn({
+      config: EMPTY,
+      origin: 'https://dev.foggle.turinglamarr.xyz',
+      fetchImpl,
+    })
+    expect(result).toBeNull()
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(readPkceSession()).toBeNull()
+    expect(readPendingAuthCode()).toBeNull()
+  })
+
+  it('clears a pending code when the PKCE session is missing', async () => {
+    const storage = memoryStorage()
+    vi.stubGlobal('sessionStorage', storage)
+    savePendingAuthCode({ code: 'auth-code', state: 'good-state' })
+    const result = await completePendingSignIn({
+      config: LIVE,
+      origin: 'https://dev.foggle.turinglamarr.xyz',
+    })
+    expect(result).toBeNull()
+    expect(readPendingAuthCode()).toBeNull()
   })
 
   it('clears PKCE storage when the token endpoint fails', async () => {
@@ -296,6 +355,15 @@ describe('rollup reads and suggestions', () => {
     ).toBe('offline')
     expect(
       cloudUiStatus({ config: LIVE, accessToken: '', loading: false, error: '', data: null }),
+    ).toBe('signed-out')
+    expect(
+      cloudUiStatus({
+        config: LIVE,
+        accessToken: '',
+        loading: false,
+        error: 'Token exchange failed (400)',
+        data: null,
+      }),
     ).toBe('signed-out')
     expect(
       cloudUiStatus({

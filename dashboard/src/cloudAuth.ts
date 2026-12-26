@@ -1,4 +1,5 @@
 import type { CloudConfig } from '../../demo/src/cloudConfig.js'
+import { authReady } from '../../demo/src/cloudConfig.js'
 import { savePkceSession, clearPkceStorage, readPendingAuthCode, readPkceSession } from './cloudSession.js'
 import {
   authorizeUrl,
@@ -58,8 +59,16 @@ export async function completePendingSignIn(input: {
   readonly origin: string
   readonly fetchImpl?: typeof fetch
 }): Promise<TokenExchangeResult | null> {
+  if (!authReady(input.config)) {
+    clearPkceStorage()
+    return null
+  }
   const pending = readPendingAuthCode()
   const session = readPkceSession()
+  if (pending !== null && session === null) {
+    clearPkceStorage()
+    return null
+  }
   if (pending === null || session === null) return null
   if (pending.state !== session.state) {
     clearPkceStorage()

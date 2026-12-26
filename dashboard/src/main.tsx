@@ -28,6 +28,7 @@ import { useLiveDemo } from '../../demo/src/useLiveDemo'
 import type { DemoController } from '../../demo/src/useLiveDemo'
 import { CloudGlobalView } from './CloudGlobalView'
 import { completePendingSignIn, hostedUiLogoutUrl, startHostedUiSignIn } from './cloudAuth'
+import { clearPkceStorage } from './cloudSession'
 import { fetchRollups } from './rollups'
 import type { RollupReadData } from './rollups'
 import '../../demo/src/styles.css'
@@ -2331,6 +2332,7 @@ function App() {
   const [cloudError, setCloudError] = useState('')
   const [cloudData, setCloudData] = useState<RollupReadData | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const rollupAbortRef = useRef<AbortController | null>(null)
 
   useEffect(
     () => () => {
@@ -2427,13 +2429,18 @@ function App() {
 
   const refreshCloud = () => {
     if (accessToken.length === 0 || !authReady(cloudConfig)) return
+    rollupAbortRef.current?.abort()
+    const abort = new AbortController()
+    rollupAbortRef.current = abort
     setCloudLoading(true)
     setCloudError('')
     void fetchRollups({
       apiUrl: cloudConfig.apiUrl,
       projectId: cloudConfig.projectId,
       accessToken,
+      signal: abort.signal,
     }).then((result) => {
+      if (abort.signal.aborted) return
       setCloudLoading(false)
       if (!result.ok) {
         setCloudData(null)
@@ -2447,6 +2454,9 @@ function App() {
   useEffect(() => {
     if (accessToken.length === 0 || !authReady(cloudConfig)) return
     refreshCloud()
+    return () => {
+      rollupAbortRef.current?.abort()
+    }
   }, [accessToken, cloudConfig])
 
   const handleSignIn = () => {
@@ -2454,6 +2464,8 @@ function App() {
   }
 
   const handleSignOut = () => {
+    rollupAbortRef.current?.abort()
+    clearPkceStorage()
     setAccessToken('')
     setCloudData(null)
     setCloudError('')
@@ -2521,7 +2533,7 @@ function App() {
                     <Icon name="arrow" size={14} />
                   </button>
                 </div>
-                <DemoExperience controller={controller} showInspector />
+                <DemoExperience controller={controller} showInspector cloudConfig={cloudConfig} />
               </section>
 
               {tab === 'overview' && (

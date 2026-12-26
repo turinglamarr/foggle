@@ -95,6 +95,7 @@ export function CloudGlobalView({
             Global metrics come from Foggle Cloud after Cognito sign-in. The access token stays in
             memory only.
           </p>
+          {error.length > 0 ? <p role="alert">{error}</p> : null}
           <div className="studio-cloud-actions">
             <button type="button" className="studio-btn studio-btn-primary" onClick={onSignIn}>
               Sign in

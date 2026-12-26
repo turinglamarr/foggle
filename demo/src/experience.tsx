@@ -25,6 +25,8 @@ export interface DemoExperienceProps {
   controller: DemoController
   /** default true; render the right-hand "Under the hood" inspector */
   showInspector?: boolean
+  /** When Studio already loaded cloud config, skip the duplicate fetch. */
+  cloudConfig?: CloudConfig
 }
 
 type WidgetComponent = ComponentType<Record<string, unknown>>
@@ -679,17 +681,23 @@ const DemoSurface = memo(function DemoSurface({
   )
 })
 
-export function DemoExperience({ controller, showInspector = true }: DemoExperienceProps) {
-  const [cloudConfig, setCloudConfig] = useState(cloudConfigFromDefines)
+export function DemoExperience({
+  controller,
+  showInspector = true,
+  cloudConfig: cloudConfigProp,
+}: DemoExperienceProps) {
+  const [loadedConfig, setLoadedConfig] = useState(cloudConfigFromDefines)
+  const cloudConfig = cloudConfigProp ?? loadedConfig
 
   useEffect(() => {
+    if (cloudConfigProp !== undefined) return
     const abort = new AbortController()
     void loadCloudConfig().then((config) => {
       if (abort.signal.aborted) return
-      setCloudConfig(config)
+      setLoadedConfig(config)
     })
     return () => abort.abort()
-  }, [])
+  }, [cloudConfigProp])
 
   return (
     <DemoControllerContext.Provider value={controller}>

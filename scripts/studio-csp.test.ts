@@ -199,6 +199,8 @@ describe('studio and auth callback strict self CSP', () => {
     expect(callbackHtml).not.toMatch(/\b(?:src|href)\s*=\s*["']data:/i)
     expect(existsSync(join(publishDir, 'studio/bundle.js'))).toBe(true)
     expect(existsSync(join(publishDir, 'auth/callback/callback.js'))).toBe(true)
+    expect(callbackHtml).toContain('src="/auth/callback/callback.js"')
+    expect(callbackHtml).not.toContain('src="./callback.js"')
   })
 
   it('renders /studio/ and /auth/callback/ under the enforced CloudFront CSP', async () => {
@@ -240,6 +242,59 @@ describe('studio and auth callback strict self CSP', () => {
         expect(callbackAudit.violations).toEqual([])
         expect(callbackAudit.inlineStyles).toBe(0)
         await captureStudioScreenshot(page, process.env.STUDIO_CSP_SCREENSHOT_PATH)
+      } finally {
+        await browser.close()
+      }
+    })
+  }, 45_000)
+
+  it('loads /auth/callback without a trailing slash after the CloudFront rewrite', async () => {
+    await withPublishServer(async (origin) => {
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+        const missing = { current: [] as readonly string[] }
+        page.on('response', (response) => {
+          if (response.status() !== 404) return
+          missing.current = [...missing.current, response.url()]
+        })
+        await page.addInitScript(() => {
+          const pageWindow = window as Window & { __cspViolations?: readonly string[] }
+          pageWindow.__cspViolations = []
+          document.addEventListener('securitypolicyviolation', (event) => {
+            const current = pageWindow.__cspViolations ?? []
+            pageWindow.__cspViolations = [...current, `${event.violatedDirective} ${event.blockedURI}`]
+          })
+          const originalSetItem = sessionStorage.setItem.bind(sessionStorage)
+          sessionStorage.setItem = (key: string, value: string) => {
+            if (key === 'foggle:pkce-code:v1') {
+              originalSetItem('test:pkce-code', value)
+            }
+            originalSetItem(key, value)
+          }
+          if (sessionStorage.getItem('foggle:pkce:v1') === null) {
+            originalSetItem(
+              'foggle:pkce:v1',
+              JSON.stringify({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' }),
+            )
+          }
+        })
+        const callbackJs = await page.request.get(`${origin}/auth/callback/callback.js`)
+        expect(callbackJs.status()).toBe(200)
+        const callbackResponse = await page.goto(`${origin}/auth/callback?code=auth-code&state=good-state`, {
+          waitUntil: 'domcontentloaded',
+        })
+        expect(callbackResponse?.ok()).toBe(true)
+        expect(callbackResponse?.headers()['content-security-policy']).toBe(STRICT_SELF_CSP)
+        const landing = await renderedAudit(page)
+        expect(landing.violations).toEqual([])
+        await page.waitForURL('**/studio/')
+        await page.waitForSelector('.studio-app')
+        const pending = await page.evaluate(() => sessionStorage.getItem('test:pkce-code'))
+        expect(pending).toContain('auth-code')
+        expect(missing.current.filter((url) => !url.endsWith('/studio/cloud-config.json'))).toEqual([])
+        const after = await renderedAudit(page)
+        expect(after.violations).toEqual([])
       } finally {
         await browser.close()
       }
@@ -319,6 +374,50 @@ describe('studio and auth callback strict self CSP', () => {
             session: { ...sessionStorage },
           }))
           expect(JSON.stringify(stored)).not.toContain('memory-token')
+        } finally {
+          await browser.close()
+        }
+      })
+    } finally {
+      removeLiveConfig()
+    }
+  }, 45_000)
+
+  it('shows a signed-out alert when token exchange fails and clears PKCE storage', async () => {
+    writeLiveConfig()
+    try {
+      await withPublishServer(async (origin) => {
+        const browser = await chromium.launch()
+        try {
+          const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+          await page.route('https://cognito.example.test/**', async (route) => {
+            await route.fulfill({
+              status: 400,
+              contentType: 'application/json',
+              body: JSON.stringify({ error: 'invalid_grant' }),
+            })
+          })
+          await page.addInitScript(() => {
+            sessionStorage.setItem(
+              'foggle:pkce:v1',
+              JSON.stringify({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' }),
+            )
+            sessionStorage.setItem(
+              'foggle:pkce-code:v1',
+              JSON.stringify({ code: 'auth-code', state: 'good-state' }),
+            )
+          })
+          await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
+          await page.getByRole('button', { name: 'Global' }).click()
+          await page.getByRole('alert').waitFor()
+          expect(await page.getByRole('alert').textContent()).toContain('Token exchange failed (400)')
+          expect(await page.getByRole('button', { name: 'Sign in' }).count()).toBe(1)
+          const stored = await page.evaluate(() => ({
+            session: sessionStorage.getItem('foggle:pkce:v1'),
+            code: sessionStorage.getItem('foggle:pkce-code:v1'),
+          }))
+          expect(stored.session).toBeNull()
+          expect(stored.code).toBeNull()
         } finally {
           await browser.close()
         }

@@ -94,11 +94,13 @@ export async function fetchRollups(input: {
   readonly projectId: string
   readonly accessToken: string
   readonly fetchImpl?: typeof fetch
+  readonly signal?: AbortSignal
 }): Promise<RollupReadResult> {
   const fetchImpl = input.fetchImpl ?? fetch
   try {
     const response = await fetchImpl(rollupsUrl(input.apiUrl, input.projectId), {
       headers: { Authorization: `Bearer ${input.accessToken}` },
+      signal: input.signal,
     })
     if (!response.ok) {
       return { ok: false, status: response.status, error: `Rollup read failed (${response.status})` }

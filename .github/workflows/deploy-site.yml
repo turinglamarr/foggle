@@ -70,12 +70,16 @@ jobs:
       - name: Inject dev Studio cloud config
         if: (github.event_name == 'workflow_dispatch' && inputs.stage || 'dev') == 'dev'
         env:
-          FOGGLE_INGEST_URL: https://x5yh4fhkgdyeo6otjxl37uqdrm0othhc.lambda-url.us-east-1.on.aws/
-          FOGGLE_API_URL: https://t2y3wqi981.execute-api.us-east-1.amazonaws.com
-          FOGGLE_COGNITO_DOMAIN: https://foggle-auth-dev-233370254899.auth.us-east-1.amazoncognito.com
-          FOGGLE_CLIENT_ID: 2h1djs1gaqpbs9e44i2piuht6n
-          FOGGLE_PROJECT_ID: ''
+          FOGGLE_INGEST_URL: ${{ vars.FOGGLE_INGEST_URL }}
+          FOGGLE_API_URL: ${{ vars.FOGGLE_API_URL }}
+          FOGGLE_COGNITO_DOMAIN: ${{ vars.FOGGLE_COGNITO_DOMAIN }}
+          FOGGLE_CLIENT_ID: ${{ vars.FOGGLE_CLIENT_ID }}
+          FOGGLE_PROJECT_ID: ${{ vars.FOGGLE_PROJECT_ID }}
         run: |
+          test -n "${FOGGLE_INGEST_URL}"
+          test -n "${FOGGLE_API_URL}"
+          test -n "${FOGGLE_COGNITO_DOMAIN}"
+          test -n "${FOGGLE_CLIENT_ID}"
           WRITE_KEY="$(aws ssm get-parameter --name /foggle/dev/studio-demo-write-key --with-decryption --query Parameter.Value --output text)"
           test -n "${WRITE_KEY}"
           echo "::add-mask::${WRITE_KEY}"
