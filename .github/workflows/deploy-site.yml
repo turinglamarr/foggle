@@ -1,0 +1,86 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'site-light/**'
+      - 'dashboard/**'
+      - 'demo/**'
+      - 'docs/**'
+      - 'scripts/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'README.md'
+      - 'spec/**'
+      - '.github/workflows/deploy-site.yml'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Deploy stage
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+        default: dev
+
+permissions: {}
+
+concurrency:
+  group: deploy-site-${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: site-${{ github.event_name == 'workflow_dispatch' && inputs.stage || 'dev' }}
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      AWS_REGION: us-east-1
+      SITE_DEPLOY_ROLE_ARN: ${{ vars.SITE_DEPLOY_ROLE_ARN }}
+      SITE_BUCKET_NAME: ${{ vars.SITE_BUCKET_NAME }}
+      SITE_DISTRIBUTION_ID: ${{ vars.SITE_DISTRIBUTION_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Require GitHub Environment variables
+        run: |
+          test -n "${SITE_DEPLOY_ROLE_ARN}"
+          test -n "${SITE_BUCKET_NAME}"
+          test -n "${SITE_DISTRIBUTION_ID}"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.SITE_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm fixture
+      - run: node scripts/build-pages.mjs
+      - name: Sync static assets
+        run: |
+          aws s3 sync publish/ "s3://${SITE_BUCKET_NAME}" \
+            --delete \
+            --cache-control "public, max-age=86400"
+      - name: Sync HTML and Markdown with no-cache
+        run: |
+          aws s3 cp publish/ "s3://${SITE_BUCKET_NAME}" \
+            --recursive \
+            --exclude "*" \
+            --include "*.html" \
+            --include "*.md" \
+            --cache-control "no-cache, max-age=0, must-revalidate"
+      - name: Invalidate CloudFront
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${SITE_DISTRIBUTION_ID}" \
+            --paths "/*"
