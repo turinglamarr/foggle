@@ -20,7 +20,15 @@ await build({
   format: 'iife',
   outfile: resolve(out, 'bundle.js'),
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    __FOGGLE_INGEST_URL__: JSON.stringify(process.env.FOGGLE_INGEST_URL ?? ''),
+    __FOGGLE_WRITE_KEY__: JSON.stringify(process.env.FOGGLE_WRITE_KEY ?? ''),
+    __FOGGLE_API_URL__: JSON.stringify(process.env.FOGGLE_API_URL ?? ''),
+    __FOGGLE_COGNITO_DOMAIN__: JSON.stringify(process.env.FOGGLE_COGNITO_DOMAIN ?? ''),
+    __FOGGLE_CLIENT_ID__: JSON.stringify(process.env.FOGGLE_CLIENT_ID ?? ''),
+    __FOGGLE_PROJECT_ID__: JSON.stringify(process.env.FOGGLE_PROJECT_ID ?? ''),
+  },
   alias: {
     foggle: resolve(root, 'packages/react/src/index.ts'),
     '@foggle/core': resolve(root, 'packages/core/src/index.ts'),

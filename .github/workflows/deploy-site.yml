@@ -67,6 +67,32 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-east-1
+      - name: Inject dev Studio cloud config
+        if: (github.event_name == 'workflow_dispatch' && inputs.stage || 'dev') == 'dev'
+        env:
+          FOGGLE_INGEST_URL: https://x5yh4fhkgdyeo6otjxl37uqdrm0othhc.lambda-url.us-east-1.on.aws/
+          FOGGLE_API_URL: https://t2y3wqi981.execute-api.us-east-1.amazonaws.com
+          FOGGLE_COGNITO_DOMAIN: https://foggle-auth-dev-233370254899.auth.us-east-1.amazoncognito.com
+          FOGGLE_CLIENT_ID: 2h1djs1gaqpbs9e44i2piuht6n
+          FOGGLE_PROJECT_ID: ''
+        run: |
+          WRITE_KEY="$(aws ssm get-parameter --name /foggle/dev/studio-demo-write-key --with-decryption --query Parameter.Value --output text)"
+          test -n "${WRITE_KEY}"
+          echo "::add-mask::${WRITE_KEY}"
+          export FOGGLE_WRITE_KEY="${WRITE_KEY}"
+          node --input-type=module -e '
+            import { writeFileSync } from "node:fs";
+            const config = {
+              ingestUrl: process.env.FOGGLE_INGEST_URL ?? "",
+              writeKey: process.env.FOGGLE_WRITE_KEY ?? "",
+              apiUrl: process.env.FOGGLE_API_URL ?? "",
+              cognitoDomain: process.env.FOGGLE_COGNITO_DOMAIN ?? "",
+              clientId: process.env.FOGGLE_CLIENT_ID ?? "",
+              projectId: process.env.FOGGLE_PROJECT_ID ?? "",
+            };
+            if (!config.writeKey) throw new Error("missing write key");
+            writeFileSync("publish/studio/cloud-config.json", `${JSON.stringify(config)}\n`);
+          '
       - name: Sync static assets
         run: |
           aws s3 sync publish/ "s3://${SITE_BUCKET}" \
@@ -80,6 +106,13 @@ jobs:
             --include "*.html" \
             --cache-control "no-cache, max-age=0, must-revalidate" \
             --content-type "text/html; charset=utf-8" \
+            --metadata-directive REPLACE
+      - name: Upload Studio cloud config with no-cache
+        if: (github.event_name == 'workflow_dispatch' && inputs.stage || 'dev') == 'dev'
+        run: |
+          aws s3 cp publish/studio/cloud-config.json "s3://${SITE_BUCKET}/studio/cloud-config.json" \
+            --cache-control "no-cache, max-age=0, must-revalidate" \
+            --content-type "application/json; charset=utf-8" \
             --metadata-directive REPLACE
       - name: Upload Markdown with no-cache
         run: |

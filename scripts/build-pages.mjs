@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 //   /brand/     site/brand/ Icon A, Foggy v2-C, and favicon files
 //   /light/     site-light/ landing
 //   /studio/    dashboard/dist (foggle Studio)
+//   /auth/callback/  dashboard/dist-auth (Cognito PKCE callback)
 //   /README.md  and /spec/MVP.md, still linked from README, the guide, and the engineers FAQ
 //   /.nojekyll  skip Jekyll processing on Pages
 
@@ -36,6 +37,8 @@ cpSync(resolve(root, 'site'), out, {
 cpSync(resolve(root, 'docs/guide.md'), resolve(out, 'docs/guide.md'))
 cpSync(resolve(root, 'site-light'), resolve(out, 'light'), { recursive: true })
 cpSync(resolve(root, 'dashboard/dist'), resolve(out, 'studio'), { recursive: true })
+mkdirSync(resolve(out, 'auth/callback'), { recursive: true })
+cpSync(resolve(root, 'dashboard/dist-auth'), resolve(out, 'auth/callback'), { recursive: true })
 cpSync(resolve(root, 'README.md'), resolve(out, 'README.md'))
 mkdirSync(resolve(out, 'spec'), { recursive: true })
 cpSync(resolve(root, 'spec/MVP.md'), resolve(out, 'spec/MVP.md'))
