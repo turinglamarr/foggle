@@ -6,7 +6,7 @@ import { cloudSink, FoggleProvider, FoggleSlot, useFoggleRuntime } from 'foggle'
 import type { FoggleConfig, FoggleEvent, FoggleSink, FoggleStatsSync } from 'foggle'
 import { cloudConfigFromDefines, ingestReady, loadCloudConfig } from './cloudConfig'
 import type { CloudConfig } from './cloudConfig'
-import { BASE_CONFIG, DEMO_BUILD_ID, DEMO_USER_ID, WIDGET_LABELS } from './config'
+import { BASE_CONFIG, DEMO_BUILD_ID, STUDIO_LOCAL_USER_ID, WIDGET_LABELS } from './config'
 import { createDemoStatsSync } from './eventStore'
 import { formatCurrency, formatPoints } from './lib/format'
 import { Icon } from './lib/icons'
@@ -653,7 +653,7 @@ const DemoSurface = memo(function DemoSurface({
       <FoggleProvider
         key={`${sessionKey}-${mode}-${consentEpoch}`}
         config={MODE_CONFIGS[mode]}
-        userId={DEMO_USER_ID}
+        userId={STUDIO_LOCAL_USER_ID}
         buildId={DEMO_BUILD_ID}
         consent={consent}
         statsSync={statsSync}
