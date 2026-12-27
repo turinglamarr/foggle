@@ -36,11 +36,11 @@ export const GOLF_FUNNEL_MODEL = {
   actorKind: 'person',
   suppressedGroups: 2,
   steps: [
-    { label: 'Tee shot', pct: 100, countLabel: '18,420 holes' },
-    { label: 'Approach to green', pct: 71, countLabel: '13,078 holes' },
-    { label: 'Green reading started', pct: 44, countLabel: '8,105 holes', snag: true },
-    { label: 'First putt taken', pct: 28, countLabel: '5,158 holes' },
-    { label: 'Holed out', pct: 22, countLabel: '4,052 holes' },
+    { label: 'Tee shot', percent: 100, countLabel: '18,420 holes' },
+    { label: 'Approach to green', percent: 71, countLabel: '13,078 holes' },
+    { label: 'Green reading started', percent: 44, countLabel: '8,105 holes', snag: true },
+    { label: 'First putt taken', percent: 28, countLabel: '5,158 holes' },
+    { label: 'Holed out', percent: 22, countLabel: '4,052 holes' },
   ],
   suggestedPrompts: [
     'Where do players skip reading the green?',
@@ -89,11 +89,11 @@ export const FACTORY_FUNNEL_MODEL = {
   actorKind: 'device',
   suppressedGroups: 4,
   steps: [
-    { label: 'Infeed', pct: 98 },
-    { label: 'Press', pct: 92 },
-    { label: 'Weld', pct: 65, snag: true },
-    { label: 'Inspect', pct: 63 },
-    { label: 'Pack', pct: 62 },
+    { label: 'Infeed', percent: 98 },
+    { label: 'Press', percent: 92 },
+    { label: 'Weld', percent: 65, snag: true },
+    { label: 'Inspect', percent: 63 },
+    { label: 'Pack', percent: 62 },
   ],
   suggestedPrompts: [
     'Why does station 3 stall after changeover?',
@@ -142,10 +142,10 @@ export const AGRI_FUNNEL_MODEL = {
   actorKind: 'device',
   suppressedGroups: 1,
   steps: [
-    { label: 'Schedule fired', pct: 100, countLabel: '21' },
-    { label: 'Valve D-3 opened', pct: 76, countLabel: '16' },
-    { label: 'Flow detected', pct: 57, countLabel: '12', snag: true },
-    { label: 'Cycle completed', pct: 57, countLabel: '12' },
+    { label: 'Schedule fired', percent: 100, countLabel: '21' },
+    { label: 'Valve D-3 opened', percent: 76, countLabel: '16' },
+    { label: 'Flow detected', percent: 57, countLabel: '12', snag: true },
+    { label: 'Cycle completed', percent: 57, countLabel: '12' },
   ],
   suggestedPrompts: [
     'Why did valve D-3 stop opening overnight?',

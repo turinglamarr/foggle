@@ -18,8 +18,8 @@ export interface QueryCardRequest {
   readonly event?: string
   readonly events?: readonly string[]
   readonly groupBy?: readonly string[]
-  readonly filters?: ReadonlyArray<{ readonly key: string; readonly op: string; readonly value: unknown }>
-  readonly measures?: ReadonlyArray<{ readonly fn: string; readonly key?: string }>
+  readonly filters?: ReadonlyArray<{ readonly key: string; readonly operator: string; readonly value: unknown }>
+  readonly measures?: ReadonlyArray<{ readonly function: string; readonly key?: string }>
   readonly steps?: readonly string[]
   readonly first?: string
   readonly then?: string
@@ -83,7 +83,7 @@ const COUNT_NOUN: Readonly<Record<string, string>> = {
   $route: 'routes',
   $metric: 'metrics',
   event: 'events',
-  dt: 'days',
+  date: 'days',
 }
 
 function requestBody(request: NonNullable<QueryCardInput['request']>): QueryCardRequest | undefined {
@@ -232,7 +232,7 @@ function barItems(
 function countLabelFor(request: QueryCardRequest, itemCount: number, rowCount: number): string {
   const group = request.groupBy?.[0] ?? ''
   const noun = COUNT_NOUN[group] ?? 'groups'
-  const count = group === 'dt' ? rowCount : itemCount
+  const count = group === 'date' ? rowCount : itemCount
   return `${count} ${noun}`
 }
 
@@ -251,7 +251,7 @@ function suppressionFields(response: QueryCardResponse): Readonly<Record<string,
 function breakdownTitle(request: QueryCardRequest, catalog: QueryCardInput['catalog']): string {
   const eventLabel = request.event === undefined ? undefined : displayLabel(request.event, catalog)
   const group = request.groupBy?.[0]
-  if (group === 'dt' && eventLabel !== undefined) return eventLabel
+  if (group === 'date' && eventLabel !== undefined) return eventLabel
   if (eventLabel !== undefined && group !== undefined) return `${eventLabel} by ${displayLabel(group, catalog)}`
   if (group !== undefined) return `${displayLabel(group, catalog)} breakdown`
   if (eventLabel !== undefined) return eventLabel
@@ -264,7 +264,7 @@ function breakdownModel(
   catalog: QueryCardInput['catalog'],
 ): Readonly<Record<string, unknown>> {
   const rows = response.rows ?? []
-  const spark = request.groupBy?.[0] === 'dt'
+  const spark = request.groupBy?.[0] === 'date'
   const items = spark ? [sparklineItem(request, rows, catalog)] : barItems(rows, catalog)
   return {
     title: breakdownTitle(request, catalog),
@@ -300,7 +300,7 @@ function funnelSteps(
     const pct = start <= 0 ? 0 : Math.round((count / start) * 100)
     return {
       label,
-      pct,
+      percent: pct,
       countLabel: formatCount(count),
       ...(index === snagIndex && index > 0 && (drops[snagIndex] ?? 0) >= 50 ? { snag: true } : {}),
     }
@@ -375,8 +375,8 @@ function sequenceModel(
   return {
     title: sequenceTitle(request, catalog),
     steps: [
-      { label: first, pct: 100 },
-      { label: then, pct },
+      { label: first, percent: 100 },
+      { label: then, percent: pct },
     ],
     insight: `${pct}% of ${groupLabelText} completed ${then} within ${within} day after ${first}.`,
     suggestedPrompts: [],

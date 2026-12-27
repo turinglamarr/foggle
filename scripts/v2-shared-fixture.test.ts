@@ -115,7 +115,7 @@ interface NegativeCase {
     readonly to?: string
     readonly template?: string
     readonly groupBy?: readonly string[]
-    readonly filters?: ReadonlyArray<{ readonly key?: string; readonly op?: string }>
+    readonly filters?: ReadonlyArray<{ readonly key?: string; readonly operator?: string }>
     readonly events?: readonly string[]
   }
   readonly caller?: string
@@ -253,7 +253,7 @@ describe('v2 shared fixture contract', () => {
       const expectedModel = entry.card.model as
         | {
             readonly items?: ReadonlyArray<{ readonly valueLabel?: string; readonly barPct?: number; readonly sparkPoints?: readonly number[] }>
-            readonly steps?: ReadonlyArray<{ readonly pct?: number; readonly countLabel?: string }>
+            readonly steps?: ReadonlyArray<{ readonly percent?: number; readonly countLabel?: string }>
             readonly kpis?: ReadonlyArray<{ readonly value?: string; readonly label?: string }>
             readonly suppressedGroups?: number
             readonly actorKind?: string
@@ -274,9 +274,9 @@ describe('v2 shared fixture contract', () => {
         })),
       )
       expect(
-        model?.steps?.map((step) => ({ pct: step.pct, countLabel: step.countLabel })),
+        model?.steps?.map((step) => ({ percent: step.percent, countLabel: step.countLabel })),
         entry.id,
-      ).toEqual(expectedModel?.steps?.map((step) => ({ pct: step.pct, countLabel: step.countLabel })))
+      ).toEqual(expectedModel?.steps?.map((step) => ({ percent: step.percent, countLabel: step.countLabel })))
       const labels = [
         ...(model?.items ?? []).map((item) => (item as { label?: string }).label),
         ...(model?.steps ?? []).map((step) => (step as { label?: string }).label),

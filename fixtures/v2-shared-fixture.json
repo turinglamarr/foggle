@@ -5210,16 +5210,16 @@
             "filters": [
               {
                 "key": "$metric",
-                "op": "eq",
+                "operator": "eq",
                 "value": "LCP"
               }
             ],
             "measures": [
               {
-                "fn": "count"
+                "function": "count"
               },
               {
-                "fn": "p75",
+                "function": "p75",
                 "key": "value"
               }
             ]
@@ -5302,7 +5302,7 @@
             ],
             "measures": [
               {
-                "fn": "count"
+                "function": "count"
               }
             ]
           }
@@ -5403,14 +5403,14 @@
             "template": "aggregate",
             "event": "putting.analysis_opened",
             "groupBy": [
-              "dt"
+              "date"
             ],
             "measures": [
               {
-                "fn": "count"
+                "function": "count"
               },
               {
-                "fn": "unique_actors"
+                "function": "unique_actors"
               }
             ]
           }
@@ -5551,7 +5551,7 @@
             ],
             "measures": [
               {
-                "fn": "unique_actors"
+                "function": "unique_actors"
               }
             ]
           }
@@ -5663,10 +5663,10 @@
             ],
             "measures": [
               {
-                "fn": "count"
+                "function": "count"
               },
               {
-                "fn": "unique_actors"
+                "function": "unique_actors"
               }
             ]
           }
@@ -5793,18 +5793,18 @@
             "steps": [
               {
                 "label": "round.started",
-                "pct": 100,
+                "percent": 100,
                 "countLabel": "1,830"
               },
               {
                 "label": "putting.analysis_opened",
-                "pct": 33,
+                "percent": 33,
                 "countLabel": "612",
                 "snag": true
               },
               {
                 "label": "hole.logged",
-                "pct": 30,
+                "percent": 30,
                 "countLabel": "540"
               }
             ],
@@ -5845,7 +5845,7 @@
             ],
             "measures": [
               {
-                "fn": "count"
+                "function": "count"
               }
             ]
           }
@@ -6005,11 +6005,11 @@
             "steps": [
               {
                 "label": "station.qc_fail",
-                "pct": 100
+                "percent": 100
               },
               {
                 "label": "pallet.scanned",
-                "pct": 62
+                "percent": 62
               }
             ],
             "insight": "62% of L2 actors scanned a pallet within 1 day after a QC fail.",
@@ -6101,12 +6101,12 @@
             "steps": [
               {
                 "label": "valve.alert",
-                "pct": 100,
+                "percent": 100,
                 "countLabel": "6"
               },
               {
                 "label": "plot.harvested",
-                "pct": 83,
+                "percent": 83,
                 "countLabel": "5"
               }
             ],
@@ -6149,7 +6149,7 @@
             ],
             "measures": [
               {
-                "fn": "count"
+                "function": "count"
               }
             ]
           }
@@ -6411,7 +6411,7 @@
           "filters": [
             {
               "key": "strokes",
-              "op": "like",
+              "operator": "like",
               "value": "4"
             }
           ]
@@ -6449,7 +6449,7 @@
           "template": "aggregate",
           "measures": [
             {
-              "fn": "count"
+              "function": "count"
             }
           ]
         },
@@ -6579,7 +6579,7 @@
     "builtinResolution": {
       "enum": [
         "event",
-        "dt",
+        "date",
         "$widget",
         "$route",
         "$metric"
@@ -6587,7 +6587,7 @@
       "order": "Resolve against the built-in enum first. Any other key must be in propertyAllowlist and match ^[A-Za-z_][A-Za-z0-9_]{0,63}$.",
       "mapping": {
         "event": "event column",
-        "dt": "dt partition, YYYY-MM-DD UTC",
+        "date": "dt partition, YYYY-MM-DD UTC",
         "$widget": "json path $.widget in properties_json",
         "$route": "json path $.route in properties_json",
         "$metric": "json path $.metric in properties_json"
