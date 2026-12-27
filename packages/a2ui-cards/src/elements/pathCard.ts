@@ -1,9 +1,32 @@
 import { html } from 'lit'
 import { FoggleCardBase } from './cardBase.js'
 import { readFunnelSlots, suppressionNote, type FunnelSlots } from './cardSlots.js'
+import { MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
 import { clampFinite } from './svgGeometry.js'
 
 export class FogglePathCard extends FoggleCardBase {
+  static override properties = {
+    ...FoggleCardBase.properties,
+    aiPrompt: { type: String, attribute: 'ai-prompt' },
+    copyConfirmed: { state: true },
+  }
+
+  declare aiPrompt: string | undefined
+  declare copyConfirmed: boolean
+  private copyTimer: number | undefined
+
+  constructor() {
+    super()
+    this.aiPrompt = undefined
+    this.copyConfirmed = false
+  }
+
+  override disconnectedCallback(): void {
+    this.clearCopyTimer()
+    this.copyConfirmed = false
+    super.disconnectedCallback()
+  }
+
   override render() {
     const state = this.cardState()
     if (state === 'loading') return this.renderLoading()
@@ -105,8 +128,46 @@ export class FogglePathCard extends FoggleCardBase {
             (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,
           )}
         </div>
+        ${copyCta(this.aiPrompt, this.copyConfirmed, (prompt) => this.copyAiPrompt(prompt))}
       </section>
     `
+  }
+
+  private copyAiPrompt(prompt: string): void {
+    const safePrompt = sanitizePrompt(prompt, MAX_AI_PROMPT_BYTES) ?? prompt
+    void writeClipboard(safePrompt)
+    this.clearCopyTimer()
+    this.copyConfirmed = true
+    this.copyTimer = window.setTimeout(() => {
+      this.copyConfirmed = false
+      this.copyTimer = undefined
+    }, 2000)
+    this.emitAction('copy_ai_prompt', { prompt: safePrompt })
+  }
+
+  private clearCopyTimer(): void {
+    if (this.copyTimer === undefined) return
+    window.clearTimeout(this.copyTimer)
+    this.copyTimer = undefined
+  }
+}
+
+function copyCta(
+  aiPrompt: string | undefined,
+  copyConfirmed: boolean,
+  onCopy: (prompt: string) => void,
+) {
+  const prompt = typeof aiPrompt === 'string' ? aiPrompt.trim() : ''
+  if (prompt.length === 0) return html``
+  const label = copyConfirmed ? 'Copied prompt for your AI' : 'Copy prompt for your AI'
+  return html`<button type="button" class="btn-primary" data-primary-cta="true" aria-label=${label} aria-live="polite" @click=${() => onCopy(prompt)}>${label}</button>`
+}
+
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    await navigator.clipboard?.writeText(text)
+  } catch {
+    return
   }
 }
 

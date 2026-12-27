@@ -1,16 +1,21 @@
 const UNSAFE_PROMPT = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/g
 const MAX_PROMPT_BYTES = 200
+export const MAX_AI_PROMPT_BYTES = 1500
 
 export function utf8Bytes(value: string): number {
   return new TextEncoder().encode(value).length
 }
 
-export function sanitizePrompt(raw: unknown): string | undefined {
+function sanitizePromptWithLimit(raw: unknown, maxBytes: number): string | undefined {
   if (typeof raw !== 'string') return undefined
   const stripped = raw.replace(UNSAFE_PROMPT, '').trim()
   if (stripped.length === 0) return undefined
-  if (utf8Bytes(stripped) > MAX_PROMPT_BYTES) return undefined
+  if (utf8Bytes(stripped) > maxBytes) return undefined
   return stripped
+}
+
+export function sanitizePrompt(raw: unknown, maxBytes = MAX_PROMPT_BYTES): string | undefined {
+  return sanitizePromptWithLimit(raw, maxBytes)
 }
 
 function capUtf8Bytes(value: string, maxBytes: number): string {

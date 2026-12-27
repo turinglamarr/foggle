@@ -1,4 +1,4 @@
-import { sanitizePrompt } from '../security/promptGuard.js'
+import { MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
 import { isPollutionKey, ownKeys, readOwn } from '../security/prototype.js'
 import {
   isSafeActionId,
@@ -19,6 +19,7 @@ type PayloadGuard = (payload: Readonly<Record<string, unknown>>) => Readonly<Rec
 
 const PAYLOAD_GUARDS: Readonly<Record<string, PayloadGuard>> = {
   send_prompt: guardSendPrompt,
+  copy_ai_prompt: guardCopyAiPrompt,
   approve_property: guardApproveProperty,
   approve_all_properties: guardApproveAll,
   ignore_property: guardIgnoreProperty,
@@ -46,12 +47,25 @@ function ownString(payload: Readonly<Record<string, unknown>>, key: string): str
   return value
 }
 
+function guardPromptPayload(
+  payload: Readonly<Record<string, unknown>>,
+  sanitize: (raw: unknown) => string | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+  const prompt = sanitize(readOwn(payload, 'prompt'))
+  if (prompt === undefined) return undefined
+  return { prompt }
+}
+
 function guardSendPrompt(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
-  const prompt = sanitizePrompt(readOwn(payload, 'prompt'))
-  if (prompt === undefined) return undefined
-  return { prompt }
+  return guardPromptPayload(payload, sanitizePrompt)
+}
+
+function guardCopyAiPrompt(
+  payload: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> | undefined {
+  return guardPromptPayload(payload, (raw) => sanitizePrompt(raw, MAX_AI_PROMPT_BYTES))
 }
 
 function optionalDescription(
