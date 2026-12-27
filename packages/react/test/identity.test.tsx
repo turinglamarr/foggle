@@ -12,6 +12,7 @@ import { useFoggleRuntime } from '../src/context.js'
 import type { FoggleRuntime } from '../src/context.js'
 
 const USER_SIG = `1700000000.${'ab'.repeat(32)}`
+const USER_SIG_2 = `1700000001.${'cd'.repeat(32)}`
 
 const config: FoggleConfig = {
   version: 1,
@@ -209,6 +210,48 @@ describe('FoggleProvider identity stitching', () => {
       const interaction = rendered.sink.events.filter((event) => event.event === '$interaction').at(-1)
       expect(interaction?.user).toBe('signed-C')
       expect(interaction?.userSig).toBe(USER_SIG)
+    } finally {
+      rendered.unmount()
+    }
+  })
+
+  it('keeps signed-in identity suppressed after reset when only signedInUserSig refreshes', async () => {
+    const rendered = await renderWithRuntime({
+      signedInUserId: 'signed-A',
+      signedInUserSig: USER_SIG,
+    })
+    try {
+      const identifyCount = rendered.sink.events.filter((event) => event.event === '$identify').length
+      rendered.runtime()?.reset()
+      await rendered.rerender({
+        signedInUserId: 'signed-A',
+        signedInUserSig: USER_SIG_2,
+      })
+      rendered.runtime()?.recordInteraction('hero')
+      await rendered.flush()
+      const laterIdentify = rendered.sink.events.filter((event) => event.event === '$identify')
+      const interaction = rendered.sink.events.filter((event) => event.event === '$interaction').at(-1)
+      expect(laterIdentify).toHaveLength(identifyCount)
+      expect(interaction?.user).toBeUndefined()
+      expect(interaction?.userSig).toBeUndefined()
+    } finally {
+      rendered.unmount()
+    }
+  })
+
+  it('keeps signed-in identity suppressed after reset when identify input is invalid', async () => {
+    const rendered = await renderWithRuntime({
+      signedInUserId: 'signed-A',
+      signedInUserSig: USER_SIG,
+    })
+    try {
+      rendered.runtime()?.reset()
+      expect(rendered.runtime()?.identify({ userId: 'invalid@email.com' })).toBe(false)
+      rendered.runtime()?.recordInteraction('hero')
+      await rendered.flush()
+      const interaction = rendered.sink.events.filter((event) => event.event === '$interaction').at(-1)
+      expect(interaction?.user).toBeUndefined()
+      expect(interaction?.userSig).toBeUndefined()
     } finally {
       rendered.unmount()
     }

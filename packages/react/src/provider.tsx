@@ -563,12 +563,11 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   const lastSignedInUserId = useRef(signedInUserId)
   const lastSignedInUserSig = useRef(signedInUserSig)
   const lastUserId = useRef(userId)
-  if (
-    lastSignedInUserId.current !== signedInUserId ||
-    lastSignedInUserSig.current !== signedInUserSig
-  ) {
+  if (lastSignedInUserId.current !== signedInUserId) {
     suppressSignedIn.current = false
     lastSignedInUserId.current = signedInUserId
+  }
+  if (lastSignedInUserSig.current !== signedInUserSig) {
     lastSignedInUserSig.current = signedInUserSig
   }
   if (lastUserId.current !== userId) {
@@ -722,8 +721,10 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
 
   const identifyUser = useCallback(
     (input: IdentifyInput): boolean => {
+      const accepted = identity.identify(input)
+      if (!accepted) return false
       suppressSignedIn.current = false
-      return identity.identify(input)
+      return true
     },
     [identity],
   )
@@ -742,8 +743,10 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   useEffect(() => {
     const previous = previousSignedInUserId.current
     previousSignedInUserId.current = signedInUserId
-    if (previous !== undefined && previous !== signedInUserId) resetIdentity()
+    const userIdChanged = previous !== signedInUserId
+    if (previous !== undefined && userIdChanged) resetIdentity()
     if (signedInUserId === undefined) return
+    if (suppressSignedIn.current && !userIdChanged) return
     identifyUser({
       userId: signedInUserId,
       ...(signedInUserSig === undefined ? {} : { userSig: signedInUserSig }),
