@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Assembles publish/: the exact tree GitHub Pages serves, and the tree
+// Assembles publish/: the exact tree the live site serves, and the tree
 // `site/serve.mjs` previews locally. Always rebuilds the Studio bundle first
 // so no stale dist can leak into the deploy. The standalone demo stays in
 // `demo/` for local work and as Studio's shared Northstar source; it is not
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 //   /studio/    dashboard/dist (foggle Studio)
 //   /auth/callback/  dashboard/dist-auth (Cognito PKCE callback)
 //   /README.md  and /spec/MVP.md, still linked from README, the guide, and the engineers FAQ
-//   /.nojekyll  skip Jekyll processing on Pages
+//   /.nojekyll  keep the published tree free of Jekyll processing
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const out = resolve(root, 'publish')
