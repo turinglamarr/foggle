@@ -6,7 +6,9 @@ import {
   STORAGE_KEYS,
   clearAnonymousId,
   createEmitter,
+  createIdentityController,
   getOrCreateSessionId,
+  parseIdentifyInput,
   isSafePropertyKey,
   localStorageSafe,
   memoryStorage,
@@ -15,7 +17,13 @@ import {
   sinkConsentState,
   utf8Bytes,
 } from '@foggle/core'
-import type { FogglePrimitive, FoggleSink, FoggleStorage } from '@foggle/core'
+import type {
+  FogglePrimitive,
+  FoggleSink,
+  FoggleStorage,
+  IdentifyInput,
+  IdentityController,
+} from '@foggle/core'
 import {
   applyImpression,
   applyInteraction,
@@ -47,8 +55,17 @@ import { observeVitals } from './vitals.js'
 
 export interface FoggleProviderProps {
   config: FoggleConfig
-  /** Stable pseudonymous key. Never a raw email or id. */
+  /** Stable pseudonymous key. Never a raw email or id. Used for on-device personalization. */
   userId: string
+  /** Signed-in pseudonymous id. Omit or undefined while signed out. */
+  signedInUserId?: string
+  /** Server-minted identity token for signedInUserId, bound to the current anon. Refreshed at least every 15 minutes. */
+  signedInUserSig?: string
+  /**
+   * When true, copy `userId` into event `user`. Defaults to false so the
+   * personalization key stays off the wire unless the host opts in.
+   */
+  sendUserIdAsIdentity?: boolean
   /** Server-resolved profile. When absent, the profile is resolved on device. */
   profile?: Profile
   /** Router adapter or manual source. Defaults to the History API. */
@@ -367,10 +384,21 @@ function intervalReady(
   return now - lastReorder >= cooldownMs
 }
 
+function optedInEventUser(
+  sendUserIdAsIdentity: boolean | undefined,
+  userId: string,
+): string | undefined {
+  if (sendUserIdAsIdentity !== true) return undefined
+  return userId
+}
+
 export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   const {
     config,
     userId,
+    signedInUserId,
+    signedInUserSig,
+    sendUserIdAsIdentity,
     profile,
     source: sourceProp,
     storage,
@@ -523,7 +551,12 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     if (!profile) store.set(STORAGE_KEYS.profile, resolved)
   }, [profile, resolved, store])
 
-  const session = useMemo(() => getOrCreateSessionId(sessionStore), [sessionStore])
+  const [sessionEpoch, setSessionEpoch] = useState(0)
+  const session = useMemo(
+    () => getOrCreateSessionId(sessionStore),
+    [sessionStore, sessionEpoch],
+  )
+  const eventUser = optedInEventUser(sendUserIdAsIdentity, userId)
 
   // Consent is read live from refs so the emitter survives prop changes.
   const consentRef = useRef<boolean | (() => boolean) | undefined>(consent)
@@ -559,6 +592,10 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     })
   }, [readSinkConsent, sinks])
 
+  const identityHolder = useRef<IdentityController | undefined>(undefined)
+  const signedInRef = useRef({ userId: signedInUserId, userSig: signedInUserSig })
+  signedInRef.current = { userId: signedInUserId, userSig: signedInUserSig }
+
   const emitter = useMemo(
     () =>
       createEmitter({
@@ -574,6 +611,16 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         },
         anonymousConsent: () => resolveExplicitConsent(),
         anonymousId: () => resolveAnonymousId({ consent: resolveExplicitConsent(), storage: store }),
+        identity: () => {
+          const signedInUserId = signedInRef.current.userId
+          if (signedInUserId === undefined) return identityHolder.current?.read()
+          return parseIdentifyInput({
+            userId: signedInUserId,
+            ...(signedInRef.current.userSig === undefined
+              ? {}
+              : { userSig: signedInRef.current.userSig }),
+          })
+        },
       }),
     [
       sinks,
@@ -588,14 +635,72 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     ],
   )
 
+  const identity = useMemo(
+    () =>
+      createIdentityController({
+        emitter,
+        sinks: sinks ?? [],
+        storage: store,
+        sessionStorage: sessionStore,
+        readExplicitConsent: resolveExplicitConsent,
+        anonymousId: () => resolveAnonymousId({ consent: resolveExplicitConsent(), storage: store }),
+      }),
+    [emitter, sinks, store, sessionStore, resolveExplicitConsent],
+  )
+  identityHolder.current = identity
+
+  const rotateSession = useCallback((): void => {
+    setSessionEpoch((epoch) => epoch + 1)
+  }, [])
+
+  const resetIdentity = useCallback((): void => {
+    identity.reset()
+    rotateSession()
+  }, [identity, rotateSession])
+
+  const identifyUser = useCallback(
+    (input: IdentifyInput): boolean => identity.identify(input),
+    [identity],
+  )
+
   // Revoking consent (boolean or function form) clears any persisted anonymousId.
   // Omitted consent keeps anonymousId off. Event collection still defaults on.
   // Sinks that queue events drop the batch or strip anon immediately.
+  const previousEventConsent = useRef<boolean | undefined>(undefined)
+  const previousExplicitConsent = useRef<boolean | undefined>(undefined)
   useEffect(() => {
     notifySinks()
     clearAnonymousIdUnlessGranted()
-    if (!resolveEventConsent()) void emitter.flush()
-  }, [consent, emitter, notifySinks, clearAnonymousIdUnlessGranted, resolveEventConsent])
+    const eventAllowed = resolveEventConsent()
+    const explicit = resolveExplicitConsent()
+    const mounted = previousEventConsent.current !== undefined
+    const collectionRevoked = mounted && previousEventConsent.current !== false && !eventAllowed
+    const identityRevoked = mounted && previousExplicitConsent.current === true && explicit !== true
+    previousEventConsent.current = eventAllowed
+    previousExplicitConsent.current = explicit
+    if (!collectionRevoked && !identityRevoked) return
+    resetIdentity()
+  }, [
+    consent,
+    emitter,
+    notifySinks,
+    clearAnonymousIdUnlessGranted,
+    resolveEventConsent,
+    resolveExplicitConsent,
+    resetIdentity,
+  ])
+
+  const previousSignedInUserId = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const previous = previousSignedInUserId.current
+    previousSignedInUserId.current = signedInUserId
+    if (previous !== undefined && previous !== signedInUserId) resetIdentity()
+    if (signedInUserId === undefined) return
+    identifyUser({
+      userId: signedInUserId,
+      ...(signedInUserSig === undefined ? {} : { userSig: signedInUserSig }),
+    })
+  }, [signedInUserId, signedInUserSig, identifyUser, resetIdentity])
 
   useEffect(() => {
     const stop = emitter.start({ flushIntervalMs: flushIntervalMs ?? 5000 })
@@ -633,7 +738,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   useEffect(() => {
     emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
       event: '$navigation',
-      user: userId,
+      user: eventUser,
       session,
       properties: compactWebProperties({
         route,
@@ -641,7 +746,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         bucket: navigationProfile.current.bucket,
       }),
     })
-  }, [emitter, route, session, userId])
+  }, [emitter, route, session, eventUser])
 
   const seen = useRef(new Set<string>())
 
@@ -653,7 +758,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       setStats((current) => applyImpression(current, id, position, nowFn()))
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$impression',
-        user: userId,
+        user: eventUser,
         session,
         properties: compactWebProperties({
           widget: id,
@@ -668,7 +773,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         }),
       })
     },
-    [config, emitter, nowFn, resolved, route, session, userId],
+    [config, emitter, nowFn, resolved, route, session, eventUser],
   )
 
   // One emit path for interactions. Engagement types also move stats. Ranking
@@ -691,7 +796,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       }
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$interaction',
-        user: userId,
+        user: eventUser,
         session,
         properties: boundInteractionProperties(
           compactWebProperties({
@@ -708,7 +813,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         ),
       })
     },
-    [config, emitter, nowFn, resolved, route, session, userId],
+    [config, emitter, nowFn, resolved, route, session, eventUser],
   )
 
   const recordInteraction = useCallback(
@@ -729,7 +834,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       setStats((current) => applySignal(current, id, signal, { value, now: nowFn() }))
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$interaction',
-        user: userId,
+        user: eventUser,
         session,
         properties: compactWebProperties({
           widget: id,
@@ -743,7 +848,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         }),
       })
     },
-    [config, emitter, nowFn, resolved, route, session, userId],
+    [config, emitter, nowFn, resolved, route, session, eventUser],
   )
 
   const recordLoad = useCallback(
@@ -751,7 +856,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       const widget = config.widgets.find((w) => w.id === id)
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$load',
-        user: userId,
+        user: eventUser,
         session,
         properties: compactWebProperties({
           widget: id,
@@ -768,7 +873,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         }),
       })
     },
-    [config, emitter, resolved, route, session, userId],
+    [config, emitter, resolved, route, session, eventUser],
   )
 
   const recordError = useCallback(
@@ -776,7 +881,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       const widget = config.widgets.find((w) => w.id === id)
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$error',
-        user: userId,
+        user: eventUser,
         session,
         properties: compactWebProperties({
           widget: id,
@@ -791,14 +896,14 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         }),
       })
     },
-    [config, emitter, resolved, route, session, userId],
+    [config, emitter, resolved, route, session, eventUser],
   )
 
   const recordVital = useCallback(
     (snapshot: VitalSnapshot) => {
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$vital',
-        user: userId,
+        user: eventUser,
         session,
         properties: compactWebProperties({
           metric: snapshot.name,
@@ -811,7 +916,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         }),
       })
     },
-    [emitter, resolved, route, session, userId],
+    [emitter, resolved, route, session, eventUser],
   )
 
   // Keep the observer attached across route changes so measuring stays continuous.
@@ -841,6 +946,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       recordVital,
       loadWidget,
       autoTrack,
+      identify: identifyUser,
+      reset: resetIdentity,
     }),
     [
       config,
@@ -856,6 +963,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       recordVital,
       loadWidget,
       autoTrack,
+      identifyUser,
+      resetIdentity,
     ],
   )
 

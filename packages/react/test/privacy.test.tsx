@@ -23,6 +23,7 @@ async function navigationEvent(redact: string[]): Promise<Record<string, unknown
     createElement(FoggleProvider, {
       config: { ...config, privacy: { redact } },
       userId: 'user-1',
+      sendUserIdAsIdentity: true,
       storage: memoryStorage(),
       sinks: [sink],
       consent: true,
