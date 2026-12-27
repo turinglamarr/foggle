@@ -4,7 +4,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
-import { STORAGE_KEYS, memorySink, memoryStorage } from '@foggle/core'
+import { STORAGE_KEYS, memorySink, memoryStorage, utf8Bytes } from '@foggle/core'
 import type { FoggleEvent, FoggleSink } from '@foggle/core'
 import type { FoggleConfig, StatsMap } from '@foggle/web'
 import { FoggleProvider } from '../src/provider.js'
@@ -295,5 +295,183 @@ describe('autoTrack detail and env propagation', () => {
 
     root.unmount()
     host.remove()
+  })
+})
+
+async function recordManualInteraction(
+  meta: Record<string, unknown>,
+): Promise<FoggleEvent | undefined> {
+  const sink = memorySink()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+
+  function Probe() {
+    const runtime = useFoggleRuntime()
+    return createElement('button', {
+      type: 'button',
+      onClick: () => {
+        runtime?.recordInteraction('wallet.balance', 'click', 0, meta)
+      },
+    })
+  }
+
+  root.render(
+    createElement(
+      FoggleProvider,
+      {
+        config,
+        userId: 'user-1',
+        storage: memoryStorage(),
+        sinks: [sink],
+        consent: true,
+        autoTrack: false,
+        vitals: false,
+        flushIntervalMs: 20,
+        initialLocation: '/wallet',
+      },
+      createElement(Probe),
+    ),
+  )
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  host.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  const interaction = sink.events.find((event) => event.event === '$interaction')
+  root.unmount()
+  host.remove()
+  return interaction
+}
+
+describe('interaction meta allowlist and wire safety', () => {
+  it('drops unrecognized meta keys and keeps the 13 auto-track keys', async () => {
+    const interaction = await recordManualInteraction({
+      source: 'manual',
+      element: 'button',
+      role: 'switch',
+      action: 'wallet.open',
+      widgetName: 'Wallet balance',
+      component: 'Wallet',
+      description: 'Balance and actions',
+      userAgent: 'test-agent',
+      platform: 'test-platform',
+      language: 'en',
+      viewport: '800x600',
+      url: 'https://example.com/wallet',
+      key: 'Enter',
+      Password: 'secret-password',
+      PASSWORD: 'secret-password',
+      apiKey: 'secret-api-key',
+      accessToken: 'secret-token',
+      creditCard: '4111111111111111',
+      ssn: '123-45-6789',
+      customKey: 'should-drop',
+      detail: { Text: 'typed secret', note: 'private note', action: 'wallet.open' },
+    })
+    const properties = interaction?.properties ?? {}
+    expect(interaction).toBeDefined()
+    expect(properties.source).toBe('manual')
+    expect(properties.element).toBe('button')
+    expect(properties.role).toBe('switch')
+    expect(properties.action).toBe('wallet.open')
+    expect(properties.widgetName).toBe('Wallet balance')
+    expect(properties.component).toBe('Wallet')
+    expect(properties.description).toBe('Balance and actions')
+    expect(properties.userAgent).toBe('test-agent')
+    expect(properties.platform).toBe('test-platform')
+    expect(properties.language).toBe('en')
+    expect(properties.viewport).toBe('800x600')
+    expect(properties.url).toBe('https://example.com/wallet')
+    expect(properties.key).toBe('Enter')
+    expect(properties).not.toHaveProperty('Password')
+    expect(properties).not.toHaveProperty('PASSWORD')
+    expect(properties).not.toHaveProperty('apiKey')
+    expect(properties).not.toHaveProperty('accessToken')
+    expect(properties).not.toHaveProperty('creditCard')
+    expect(properties).not.toHaveProperty('ssn')
+    expect(properties).not.toHaveProperty('customKey')
+    expect(properties).not.toHaveProperty('Text')
+    expect(properties).not.toHaveProperty('note')
+    expect(JSON.stringify(properties).includes('secret-password')).toBe(false)
+    expect(JSON.stringify(properties).includes('typed secret')).toBe(false)
+  })
+
+  it('keeps only non-character control keys on $interaction properties', async () => {
+    const dropped = await recordManualInteraction({ key: 'S', source: 'manual' })
+    expect(dropped).toBeDefined()
+    expect(dropped?.properties?.source).toBe('manual')
+    expect(dropped?.properties).not.toHaveProperty('key')
+
+    const keptKeys = ['Enter', ' ', 'Escape', 'Tab', 'ArrowDown'] as const
+    const kept = await Promise.all(
+      keptKeys.map((key) => recordManualInteraction({ key, source: 'manual' })),
+    )
+    kept.forEach((event, index) => {
+      expect(event?.properties?.key).toBe(keptKeys[index])
+      expect(event?.properties?.source).toBe('manual')
+    })
+  })
+
+  it('strips control and bidi characters and still delivers oversized $interaction events', async () => {
+    const stripped = await recordManualInteraction({
+      source: 'man\u0000ual',
+      description: 'Balance\u202E and actions',
+      element: 'but\u0007ton',
+    })
+    expect(stripped).toBeDefined()
+    expect(stripped?.properties?.source).toBe('manual')
+    expect(stripped?.properties?.description).toBe('Balance and actions')
+    expect(stripped?.properties?.element).toBe('button')
+    expect(stripped?.properties?.widget).toBe('wallet.balance')
+
+    const longValue = '"'.repeat(400)
+    const oversized = await recordManualInteraction({
+      source: longValue,
+      element: longValue,
+      role: longValue,
+      action: longValue,
+      widgetName: longValue,
+      component: longValue,
+      description: longValue,
+      userAgent: longValue,
+      platform: longValue,
+      language: longValue,
+      viewport: longValue,
+      url: `https://example.com/${'x'.repeat(400)}`,
+      key: 'Enter',
+    })
+    const properties = oversized?.properties ?? {}
+    expect(oversized).toBeDefined()
+    expect(properties.widget).toBe('wallet.balance')
+    expect(properties.slot).toBe('home')
+    expect(properties.position).toBe(0)
+    expect(properties.interaction_type).toBe('click')
+    expect(properties.interacted).toBe(true)
+    expect(typeof properties.route).toBe('string')
+    expect(typeof properties.profile).toBe('string')
+    expect(typeof properties.bucket).toBe('string')
+    expect(Object.keys(properties).length).toBeLessThanOrEqual(32)
+    expect(utf8Bytes(JSON.stringify(properties))).toBeLessThanOrEqual(4096)
+  })
+
+  it('keeps only sanitized http and https urls and strips matrix path params', async () => {
+    const dropped = await Promise.all(
+      [
+        'data:text/html,secret',
+        'javascript:alert(1)',
+        'blob:https://app.example.com/uuid',
+      ].map((url) => recordManualInteraction({ url, source: 'manual' })),
+    )
+    dropped.forEach((event) => {
+      expect(event).toBeDefined()
+      expect(event?.properties?.source).toBe('manual')
+      expect(event?.properties).not.toHaveProperty('url')
+    })
+
+    const kept = await recordManualInteraction({
+      source: 'manual',
+      url: 'https://user:pass@app.example.com/path;jsessionid=123/next;v=1?token=secret#frag',
+    })
+    expect(kept?.properties?.url).toBe('https://app.example.com/path/next')
+    expect(kept?.properties?.source).toBe('manual')
   })
 })
