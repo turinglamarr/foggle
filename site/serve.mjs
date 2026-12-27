@@ -4,8 +4,8 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
 
-// Serves the assembled Pages bundle (publish/), which is the same tree the
-// GitHub Pages workflow deploys: landing at /, docs at /docs/, deck at /deck/,
+// Serves the assembled site bundle (publish/), which is the same tree
+// deploy-site.yml publishes: landing at /, docs at /docs/, deck at /deck/,
 // engineers at /engineers/, light at /light/ and Studio at /studio/.
 // Run `pnpm site` to assemble the bundle first; re-run it after editing
 // site files.
