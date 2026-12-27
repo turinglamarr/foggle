@@ -405,17 +405,7 @@ export function readFunnelSlots(model: Readonly<Record<string, unknown>>): Funne
   return {
     title: readModelString(model, 'title', preset === 'product-web' ? 'Most common path' : 'Step sequence'),
     steps: readFunnelSteps(model, preset),
-    insight: readModelString(
-      model,
-      'insight',
-      readModelString(
-        model,
-        'pathNote',
-        preset === 'product-web'
-          ? 'Most people drop off between Pricing and Checkout. Fixing the Safari snag should help right away.'
-          : 'The largest drop-off is marked on the step list.',
-      ),
-    ),
+    insight: readFunnelInsight(model, preset),
     suggestedPrompts: readFunnelPrompts(model, preset),
     suppressedGroups: Math.max(0, Math.floor(readModelNumber(model, 'suppressedGroups', 0))),
     actorKind: readActorKind(model),
@@ -427,6 +417,24 @@ export function readFunnelSlots(model: Readonly<Record<string, unknown>>): Funne
     errorTitle: preset === 'product-web' ? 'Could not load the most common path' : 'Could not load step sequence',
     errorCopy: 'Retry to refresh the drop-off steps for this chat.',
   }
+}
+
+function explicitEmptyArray(model: Readonly<Record<string, unknown>>, key: string): boolean {
+  const raw = presentArray(model, key)
+  if (raw === undefined) return false
+  return raw.length === 0
+}
+
+function defaultFunnelInsight(model: Readonly<Record<string, unknown>>, preset: CardPreset): string {
+  if (explicitEmptyArray(model, 'steps')) return ''
+  if (preset === 'product-web') {
+    return 'Most people drop off between Pricing and Checkout. Fixing the Safari snag should help right away.'
+  }
+  return 'The largest drop-off is marked on the step list.'
+}
+
+function readFunnelInsight(model: Readonly<Record<string, unknown>>, preset: CardPreset): string {
+  return readModelString(model, 'insight', readModelString(model, 'pathNote', defaultFunnelInsight(model, preset)))
 }
 
 function productWebPrompts(preset: CardPreset): readonly string[] {

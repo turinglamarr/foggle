@@ -28,11 +28,7 @@ export class FoggleConformanceCard extends FoggleCardBase {
       <section class="card-editorial" aria-busy="true" aria-label=${slots.loadingAria}>
         <span class="live-line skel-copy" aria-hidden="true">${slots.windowLabel}</span>
         <span class="hero-h1 skel-copy" aria-hidden="true">${slots.headline}</span>
-        <div class="kpi-row">
-          ${slots.kpis.map(
-            (kpi) => html`<div class="kpi-item"><span class="kpi-num skel-copy" aria-hidden="true">${kpi.value}</span><span class="kpi-lbl skel-copy" aria-hidden="true">${kpi.label}</span></div>`,
-          )}
-        </div>
+        ${kpiRow(slots.kpis, true)}
         ${this.renderLoadingHero(slots)}
       </section>
     `
@@ -79,16 +75,7 @@ export class FoggleConformanceCard extends FoggleCardBase {
       <section class="card-editorial" aria-label=${slots.ariaLabel}>
         <span class="live-line"><span class="dot ${slots.statusTone}"></span>${slots.windowLabel}</span>
         <h1 class="hero-h1">${slots.headline}</h1>
-        <div class="kpi-row" role="group" aria-label="Key metrics">
-          ${slots.kpis.map(
-            (kpi) => html`
-              <div class="kpi-item">
-                <span class="kpi-num">${kpi.value}</span>
-                <span class="kpi-lbl">${kpi.label}</span>
-              </div>
-            `,
-          )}
-        </div>
+        ${kpiRow(slots.kpis, false)}
         ${this.renderHero(slots)}
       </section>
     `
@@ -190,6 +177,31 @@ export class FoggleConformanceCard extends FoggleCardBase {
     if (this.theme === 'dark') return false
     return document.documentElement.getAttribute('data-theme') === 'light'
   }
+}
+
+function kpiRow(kpis: MetricSummarySlots['kpis'], loading: boolean) {
+  if (kpis.length === 0) return html``
+  if (loading) {
+    return html`
+      <div class="kpi-row">
+        ${kpis.map(
+          (kpi) => html`<div class="kpi-item"><span class="kpi-num skel-copy" aria-hidden="true">${kpi.value}</span><span class="kpi-lbl skel-copy" aria-hidden="true">${kpi.label}</span></div>`,
+        )}
+      </div>
+    `
+  }
+  return html`
+    <div class="kpi-row" role="group" aria-label="Key metrics">
+      ${kpis.map(
+        (kpi) => html`
+          <div class="kpi-item">
+            <span class="kpi-num">${kpi.value}</span>
+            <span class="kpi-lbl">${kpi.label}</span>
+          </div>
+        `,
+      )}
+    </div>
+  `
 }
 
 function prefersReducedMotion(): boolean {

@@ -18,6 +18,9 @@ import agriPayload from '../fixtures/agri-missed-irrigation.json'
 
 registerFoggleA2uiElements()
 
+const PATH_CTA_PROMPT =
+  'Here is my product overview from Foggle. Suggest the single most useful fix and explain why.'
+
 const params = new URLSearchParams(location.search)
 const view = params.get('view') ?? 'chat-dark-520'
 const theme = view.includes('light') ? 'light' : 'dark'
@@ -52,6 +55,10 @@ function renderView(stage: HTMLElement, currentView: string): void {
   }
   if (currentView === 'openurl') {
     renderOpenUrlSheet(stage)
+    return
+  }
+  if (currentView === 'path-cta-520' || currentView === 'path-cta-340' || currentView === 'path-cta-empty') {
+    renderPathCta(stage, currentView)
     return
   }
   if (currentView === 'golf' || currentView === 'golf-340') {
@@ -312,6 +319,23 @@ function renderDomain(
   stage.append(heading, chatStage)
 }
 
+function renderPathCta(stage: HTMLElement, currentView: string): void {
+  const heading = takeHeading(stage)
+  const chatStage = document.createElement('div')
+  chatStage.className = 'chat-stage'
+  const column = document.createElement('div')
+  column.className = 'chat-column'
+  const assistant = document.createElement('div')
+  assistant.className = 'msg-assistant'
+  const state = currentView === 'path-cta-empty' ? 'empty' : 'populated'
+  assistant.append(
+    card('foggle-path-card', 'foggle_path_cta', state, { aiPrompt: PATH_CTA_PROMPT }),
+  )
+  column.append(assistant)
+  chatStage.append(column)
+  stage.append(heading, chatStage)
+}
+
 function card(
   tag: string,
   surfaceId: string,
@@ -320,9 +344,10 @@ function card(
     readonly health?: string
     readonly mobileCtaFirst?: boolean
     readonly model?: Readonly<Record<string, unknown>>
+    readonly aiPrompt?: string
   } = {},
 ): HTMLElement {
-  const element = document.createElement(tag) as FoggleCardBase
+  const element = document.createElement(tag) as FoggleCardBase & { aiPrompt?: string }
   element.setAttribute('surface-id', surfaceId)
   element.setAttribute('state', state)
   element.setAttribute('upgrade-url', 'https://foggle.turinglamarr.xyz/pricing')
@@ -330,5 +355,9 @@ function card(
   if (options.health !== undefined) element.setAttribute('health', options.health)
   if (options.mobileCtaFirst === true) element.setAttribute('mobile-cta-first', '')
   if (options.model !== undefined) element.dataModel = options.model
+  if (options.aiPrompt !== undefined) {
+    const pathCard = element as FoggleCardBase & { aiPrompt?: string }
+    pathCard.aiPrompt = options.aiPrompt
+  }
   return element
 }

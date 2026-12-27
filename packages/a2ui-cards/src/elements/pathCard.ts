@@ -1,7 +1,8 @@
 import { html } from 'lit'
 import { FoggleCardBase } from './cardBase.js'
-import { readFunnelSlots, suppressionNote, type FunnelSlots } from './cardSlots.js'
+import { readFunnelSlots, suppressionNote, type FunnelSlots, type FunnelStep } from './cardSlots.js'
 import { MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
+import { readOwn } from '../security/prototype.js'
 import { clampFinite } from './svgGeometry.js'
 
 export class FogglePathCard extends FoggleCardBase {
@@ -40,28 +41,23 @@ export class FogglePathCard extends FoggleCardBase {
     return readFunnelSlots(this.model())
   }
 
+  private safeAiPrompt(): string | undefined {
+    return sanitizePrompt(this.aiPrompt, MAX_AI_PROMPT_BYTES)
+  }
+
   private renderLoading() {
     const slots = this.slots()
-    const steps = slots.steps.length > 0 ? slots.steps : PRODUCT_LOADING_STEPS
-    const prompts = slots.suggestedPrompts.length > 0 ? slots.suggestedPrompts : PRODUCT_LOADING_PROMPTS
+    const steps = loadingFunnelSteps(this.model(), slots)
+    const prompts = loadingFunnelPrompts(this.model(), slots)
     const note = suppressionNote(slots.actorKind, slots.suppressedGroups)
     return html`
       <section class="card-surface" aria-busy="true" aria-label="Loading step sequence">
         <span class="section-title skel-copy" aria-hidden="true">${slots.title}</span>
-        <ul class="path-list">
-          ${steps.map(
-            (step) => html`<li class="path-row"><span class="path-name skel-copy" aria-hidden="true">${step.label}</span><span class="skel skel-w-full skel-h-6"></span><span class="path-pct skel-copy" aria-hidden="true">${'pct' in step ? `${step.pct}%` : '100%'}</span></li>`,
-          )}
-        </ul>
-        <p class="path-note skel-copy" aria-hidden="true">${slots.insight}</p>
+        ${pathList(steps, loadingStepRow)}
+        ${insightNote(slots.insight, true)}
         ${note === undefined ? html`` : html`<p class="path-note skel-copy" aria-hidden="true">${note}</p>`}
-        ${prompts.length === 0
-          ? html``
-          : html`
-              <div class="pills-grid">
-                ${prompts.map((prompt) => html`<span class="pill-btn skel-copy" aria-hidden="true">${prompt}</span>`)}
-              </div>
-            `}
+        ${promptPills(prompts, (prompt) => html`<span class="pill-btn skel-copy" aria-hidden="true">${prompt}</span>`)}
+        ${copyCtaSkeleton(this.safeAiPrompt())}
       </section>
     `
   }
@@ -73,6 +69,7 @@ export class FogglePathCard extends FoggleCardBase {
         <h2 class="state-title">${slots.emptyTitle}</h2>
         <p class="state-copy">${slots.emptyCopy}</p>
         <button type="button" class="btn-primary" data-primary-cta="true" aria-label="Check local setup" @click=${() => this.emitAction('run_first_check', { card: 'path' })}>Check local setup</button>
+        ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
       </section>
     `
   }
@@ -106,43 +103,35 @@ export class FogglePathCard extends FoggleCardBase {
     return html`
       <section class="card-surface" aria-label=${slots.title}>
         <h2 class="section-title">${slots.title}</h2>
-        <ul class="path-list">
-          ${slots.steps.map((step) => {
-            const width = clampFinite(step.pct, 0, 100, 0)
-            return html`
-              <li class="path-row">
-                <span class="path-name">${step.label}</span>
-                <svg class="path-bar ${step.snag === true ? 'snag' : ''}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
-                  <rect class="track" x="0" y="0" width="100" height="6" rx="3"></rect>
-                  <rect class="fill" x="0" y="0" width=${width} height="6" rx="3"></rect>
-                </svg>
-                <span class="path-pct">${width}%</span>
-              </li>
-            `
-          })}
-        </ul>
-        <p class="path-note">${slots.insight}</p>
+        ${pathList(slots.steps, (step) => populatedStepRow(step))}
+        ${insightNote(slots.insight, false)}
         ${note === undefined ? html`` : html`<p class="path-note">${note}</p>`}
-        <div class="pills-grid">
-          ${slots.suggestedPrompts.map(
-            (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,
-          )}
-        </div>
-        ${copyCta(this.aiPrompt, this.copyConfirmed, (prompt) => this.copyAiPrompt(prompt))}
+        ${promptPills(
+          slots.suggestedPrompts,
+          (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,
+        )}
+        ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
       </section>
     `
   }
 
-  private copyAiPrompt(prompt: string): void {
-    const safePrompt = sanitizePrompt(prompt, MAX_AI_PROMPT_BYTES) ?? prompt
-    void writeClipboard(safePrompt)
+  private async copyAiPrompt(): Promise<void> {
+    const safePrompt = this.safeAiPrompt()
+    if (safePrompt === undefined) return
+    this.emitAction('copy_ai_prompt', { prompt: safePrompt })
+    const copied = await writeClipboard(safePrompt)
+    if (!copied) return
+    if (!this.isConnected) return
+    this.showCopyConfirmation()
+  }
+
+  private showCopyConfirmation(): void {
     this.clearCopyTimer()
     this.copyConfirmed = true
     this.copyTimer = window.setTimeout(() => {
       this.copyConfirmed = false
       this.copyTimer = undefined
     }, 2000)
-    this.emitAction('copy_ai_prompt', { prompt: safePrompt })
   }
 
   private clearCopyTimer(): void {
@@ -153,25 +142,87 @@ export class FogglePathCard extends FoggleCardBase {
 }
 
 function copyCta(
-  aiPrompt: string | undefined,
+  safePrompt: string | undefined,
   copyConfirmed: boolean,
-  onCopy: (prompt: string) => void,
+  onCopy: () => void,
 ) {
-  const prompt = typeof aiPrompt === 'string' ? aiPrompt.trim() : ''
-  if (prompt.length === 0) return html``
+  if (safePrompt === undefined) return html``
   const label = copyConfirmed ? 'Copied prompt for your AI' : 'Copy prompt for your AI'
-  return html`<button type="button" class="btn-primary" data-primary-cta="true" aria-label=${label} aria-live="polite" @click=${() => onCopy(prompt)}>${label}</button>`
+  return html`<button type="button" class="btn-primary" data-primary-cta="true" aria-label=${label} aria-live="polite" @click=${() => onCopy()}>${label}</button>`
 }
 
-async function writeClipboard(text: string): Promise<void> {
+function copyCtaSkeleton(safePrompt: string | undefined) {
+  if (safePrompt === undefined) return html``
+  return html`<span class="skel skel-h-48 skel-w-full" aria-hidden="true"></span>`
+}
+
+function pathList(steps: readonly FunnelStep[], row: (step: FunnelStep) => unknown) {
+  if (steps.length === 0) return html``
+  return html`<ul class="path-list">${steps.map((step) => row(step))}</ul>`
+}
+
+function promptPills(prompts: readonly string[], pill: (prompt: string) => unknown) {
+  if (prompts.length === 0) return html``
+  return html`<div class="pills-grid">${prompts.map((prompt) => pill(prompt))}</div>`
+}
+
+function insightNote(insight: string, loading: boolean) {
+  if (insight.length === 0) return html``
+  if (loading) return html`<p class="path-note skel-copy" aria-hidden="true">${insight}</p>`
+  return html`<p class="path-note">${insight}</p>`
+}
+
+function loadingStepRow(step: FunnelStep) {
+  return html`<li class="path-row"><span class="path-name skel-copy" aria-hidden="true">${step.label}</span><span class="skel skel-w-full skel-h-6"></span><span class="path-pct skel-copy" aria-hidden="true">${step.pct}%</span></li>`
+}
+
+function populatedStepRow(step: FunnelStep) {
+  const width = clampFinite(step.pct, 0, 100, 0)
+  return html`
+    <li class="path-row">
+      <span class="path-name">${step.label}</span>
+      <svg class="path-bar ${step.snag === true ? 'snag' : ''}" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="track" x="0" y="0" width="100" height="6" rx="3"></rect>
+        <rect class="fill" x="0" y="0" width=${width} height="6" rx="3"></rect>
+      </svg>
+      <span class="path-pct">${width}%</span>
+    </li>
+  `
+}
+
+function loadingFunnelSteps(model: Readonly<Record<string, unknown>>, slots: FunnelSlots): readonly FunnelStep[] {
+  const raw = readOwn(model, 'steps')
+  if (Array.isArray(raw) && raw.length === 0) return []
+  if (slots.steps.length > 0) return slots.steps
+  return PRODUCT_LOADING_STEPS
+}
+
+function loadingFunnelPrompts(model: Readonly<Record<string, unknown>>, slots: FunnelSlots): readonly string[] {
+  const suggested = readOwn(model, 'suggestedPrompts')
+  const raw = suggested !== undefined ? suggested : readOwn(model, 'prompts')
+  if (Array.isArray(raw) && raw.length === 0) return []
+  if (slots.suggestedPrompts.length > 0) return slots.suggestedPrompts
+  return PRODUCT_LOADING_PROMPTS
+}
+
+async function writeClipboard(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard?.writeText(text)
+    const clipboard = navigator.clipboard
+    if (clipboard === undefined) return false
+    if (typeof clipboard.writeText !== 'function') return false
+    await clipboard.writeText(text)
+    return true
   } catch {
-    return
+    return false
   }
 }
 
-const PRODUCT_LOADING_STEPS = [{ label: 'a' }, { label: 'b' }, { label: 'c' }, { label: 'd' }] as const
+const PRODUCT_LOADING_STEPS: readonly FunnelStep[] = [
+  { label: 'a', pct: 100 },
+  { label: 'b', pct: 100 },
+  { label: 'c', pct: 100 },
+  { label: 'd', pct: 100 },
+]
 const PRODUCT_LOADING_PROMPTS = ['a', 'b', 'c', 'd'] as const
 
 export const pathCardTag = 'foggle-path-card'

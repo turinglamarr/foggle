@@ -72,6 +72,7 @@ describe('empty array props do not leak product-web demo defaults', () => {
     })
     const text = card.shadowRoot?.textContent ?? ''
     expect(card.shadowRoot?.querySelectorAll('.kpi-item').length).toBe(0)
+    expect(card.shadowRoot?.querySelector('.kpi-row')).toBeNull()
     expect(text).not.toContain('412')
     expect(text).not.toContain('99%')
     expect(text).not.toContain('~1 sec')
@@ -85,6 +86,7 @@ describe('empty array props do not leak product-web demo defaults', () => {
     })
     const text = card.shadowRoot?.textContent ?? ''
     expect(card.shadowRoot?.querySelectorAll('.hl-row').length).toBe(0)
+    expect(card.shadowRoot?.querySelector('.hl-list')).toBeNull()
     expect(demoHits(text)).toEqual([])
   })
 
@@ -101,7 +103,34 @@ describe('empty array props do not leak product-web demo defaults', () => {
     const text = card.shadowRoot?.textContent ?? ''
     expect(card.shadowRoot?.querySelectorAll('.path-row').length).toBe(0)
     expect(card.shadowRoot?.querySelectorAll('.pill-btn').length).toBe(0)
+    expect(card.shadowRoot?.querySelector('.path-list')).toBeNull()
+    expect(card.shadowRoot?.querySelector('.pills-grid')).toBeNull()
     expect(demoHits(text)).toEqual([])
+  })
+
+  it('omits the default drop-off insight when steps is []', async () => {
+    expect(readFunnelSlots({ steps: [] }).insight).toBe('')
+    expect(readFunnelSlots({ preset: 'neutral', steps: [] }).insight).toBe('')
+    const card = await mountCard<FogglePathCard>('foggle-path-card', {
+      preset: 'neutral',
+      steps: [],
+      suggestedPrompts: [],
+    })
+    const text = card.shadowRoot?.textContent ?? ''
+    expect(text).not.toContain('The largest drop-off is marked on the step list.')
+    expect(card.shadowRoot?.querySelector('.path-note')).toBeNull()
+  })
+
+  it('draws no loading placeholders when steps and suggestedPrompts are []', async () => {
+    const card = document.createElement('foggle-path-card') as FogglePathCard
+    card.state = 'loading'
+    card.dataModel = { steps: [], suggestedPrompts: [] }
+    document.body.append(card)
+    await card.updateComplete
+    expect(card.shadowRoot?.querySelectorAll('.path-row').length).toBe(0)
+    expect(card.shadowRoot?.querySelectorAll('.pill-btn').length).toBe(0)
+    expect(card.shadowRoot?.querySelector('.path-list')).toBeNull()
+    expect(card.shadowRoot?.querySelector('.pills-grid')).toBeNull()
   })
 
   it('renders an empty legend when heroVisual.legend is []', () => {
