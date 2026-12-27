@@ -8,6 +8,8 @@ export interface FoggleEventV2 {
   session?: string
   anon?: string
   user?: string
+  /** Server-minted identity token. Never stored, logged, or sent without `user`. */
+  userSig?: string
   buildId?: string
   sampleRate?: number
   redacted?: readonly string[]
@@ -22,8 +24,13 @@ export interface FoggleSink {
   flush?(): Promise<void>
   enabled?(): boolean
   /**
+   * Drop queued events, in-flight retries, and scheduled flushes without sending.
+   * Used by `reset()` so a logout cannot ship the previous person's ids.
+   */
+  drop?(): void
+  /**
    * Apply a consent transition immediately. `true` keeps queued events as-is,
-   * `undefined` strips `anon`, and `false` drops the queued batch.
+   * `undefined` strips `anon`, `user`, and `userSig`, and `false` drops the queued batch.
    */
   onConsentChange?(consent: boolean | undefined): void
   /**

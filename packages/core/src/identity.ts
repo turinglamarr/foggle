@@ -1,5 +1,7 @@
+import type { Emitter } from './events.js'
 import { STORAGE_KEYS, localStorageSafe, sessionStorageSafe } from './storage.js'
-import type { FoggleStorage } from './types.js'
+import type { FogglePrimitive, FoggleSink, FoggleStorage } from './types.js'
+import { MAX_IDENTITY_BYTES, isSafeUserSig, utf8Bytes } from './validate.js'
 
 export interface AnonymousIdOptions {
   readonly consent: boolean
@@ -68,4 +70,101 @@ export function clearAnonymousId(
   key: string = STORAGE_KEYS.anon,
 ): void {
   storage.remove(key)
+}
+
+const UNSAFE_IDENTITY_TEXT = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/
+
+export interface SignedInIdentity {
+  readonly user: string
+  readonly userSig?: string
+}
+
+export interface IdentifyInput {
+  readonly userId: string
+  readonly userSig?: string
+  readonly traits?: Readonly<Record<string, FogglePrimitive>>
+}
+
+export interface IdentityController {
+  identify(input: IdentifyInput): boolean
+  reset(): void
+  read(): SignedInIdentity | undefined
+}
+
+export interface IdentityControllerOptions {
+  readonly emitter: Emitter
+  readonly sinks?: readonly FoggleSink[]
+  readonly storage?: FoggleStorage
+  readonly sessionStorage?: FoggleStorage
+  readonly readExplicitConsent: () => boolean
+  readonly anonymousId?: () => string | undefined
+}
+
+export function normalizeUserId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const normalized = value.trim().normalize('NFKC')
+  if (normalized.length === 0) return undefined
+  if (normalized.includes('@')) return undefined
+  if (utf8Bytes(normalized) > MAX_IDENTITY_BYTES) return undefined
+  if (UNSAFE_IDENTITY_TEXT.test(normalized)) return undefined
+  return normalized
+}
+
+export function parseIdentifyInput(input: IdentifyInput): SignedInIdentity | undefined {
+  const user = normalizeUserId(input.userId)
+  if (user === undefined) return undefined
+  if (input.userSig === undefined) return { user }
+  if (!isSafeUserSig(input.userSig)) return undefined
+  return { user, userSig: input.userSig }
+}
+
+function dropQueuedEvents(emitter: Emitter, sinks: readonly FoggleSink[]): void {
+  emitter.drop()
+  sinks.forEach((sink) => {
+    sink.drop?.()
+  })
+}
+
+function clearSessionId(storage: FoggleStorage): void {
+  storage.remove(STORAGE_KEYS.session)
+}
+
+/**
+ * Memory-only signed-in identity. `user` and `userSig` never touch storage,
+ * cookies, or logs. `identify` emits `$identify`; `reset` drops queues and
+ * rotates `anon` and the tab session.
+ */
+export function createIdentityController(options: IdentityControllerOptions): IdentityController {
+  const storage = options.storage ?? localStorageSafe()
+  const sessionStore = options.sessionStorage ?? sessionStorageSafe()
+  const sinks = options.sinks ?? []
+  const memory: { current: SignedInIdentity | undefined } = { current: undefined }
+
+  const identify = (input: IdentifyInput): boolean => {
+    const parsed = parseIdentifyInput(input)
+    if (parsed === undefined) return false
+    memory.current = parsed
+    const anon = options.readExplicitConsent()
+      ? (options.anonymousId?.() ?? resolveAnonymousId({ consent: true, storage }))
+      : undefined
+    return options.emitter.emit({
+      event: '$identify',
+      ...(anon === undefined ? {} : { anon }),
+      user: parsed.user,
+      ...(parsed.userSig === undefined ? {} : { userSig: parsed.userSig }),
+    })
+  }
+
+  const reset = (): void => {
+    dropQueuedEvents(options.emitter, sinks)
+    memory.current = undefined
+    clearAnonymousId(storage)
+    clearSessionId(sessionStore)
+  }
+
+  return {
+    identify,
+    reset,
+    read: () => memory.current,
+  }
 }

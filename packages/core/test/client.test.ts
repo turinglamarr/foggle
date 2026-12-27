@@ -6,9 +6,11 @@ import { isSafeEventName, sanitizeProperties, validateEventV2 } from '../src/val
 describe('v2 validation', () => {
   it('accepts reserved web events and dotted custom names', () => {
     expect(isSafeEventName('$impression')).toBe(true)
+    expect(isSafeEventName('$identify')).toBe(true)
     expect(isSafeEventName('pallet.scanned')).toBe(true)
     expect(isSafeEventName('$custom')).toBe(false)
     expect(isSafeEventName('$user')).toBe(false)
+    expect(isSafeEventName('$alias')).toBe(false)
   })
 
   it('rejects nested properties and identity keys', () => {

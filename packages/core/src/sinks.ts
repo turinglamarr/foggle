@@ -56,7 +56,12 @@ export function beaconSink(url: string): FoggleSink {
 export function consoleSink(prefix = '[foggle]'): FoggleSink {
   return {
     send(batch) {
-      console.debug(prefix, batch)
+      const withoutSig = batch.map((event) => {
+        if (event.userSig === undefined) return event
+        const { userSig: _dropped, ...rest } = event
+        return rest
+      })
+      console.debug(prefix, withoutSig)
     },
   }
 }
