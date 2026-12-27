@@ -1,6 +1,7 @@
 import { html } from 'lit'
 import { FoggleCardBase } from './cardBase.js'
 import { readBreakdownSlots, suppressionNote, type BreakdownItem, type BreakdownSlots } from './cardSlots.js'
+import { readOwn } from '../security/prototype.js'
 import { clampFinite, sparklinePaths } from './svgGeometry.js'
 
 export class FoggleHighlightsCard extends FoggleCardBase {
@@ -19,7 +20,7 @@ export class FoggleHighlightsCard extends FoggleCardBase {
 
   private renderLoading() {
     const slots = this.slots()
-    const rows = slots.items.length > 0 ? slots.items : PRODUCT_LOADING_ROWS
+    const rows = loadingHighlightRows(this.model(), slots)
     const note = suppressionNote(slots.actorKind, slots.suppressedGroups)
     return html`
       <section class="card-editorial tight" aria-busy="true" aria-label="Loading breakdown">
@@ -27,20 +28,10 @@ export class FoggleHighlightsCard extends FoggleCardBase {
           <span class="section-title skel-copy" aria-hidden="true">${slots.title}</span>
           <span class="section-count skel-copy" aria-hidden="true">${slots.countLabel}</span>
         </div>
-        <ul class="hl-list">
-          ${rows.map((row) => this.renderLoadingRow(row, slots.rowVisual))}
-        </ul>
+        ${highlightList(rows, (row) => this.renderLoadingRow(row, slots.rowVisual))}
         ${slots.footnote === undefined ? html`` : html`<p class="path-note skel-copy" aria-hidden="true">${slots.footnote}</p>`}
         ${note === undefined ? html`` : html`<p class="path-note skel-copy" aria-hidden="true">${note}</p>`}
-        ${slots.suggestedPrompts.length === 0
-          ? html``
-          : html`
-              <div class="pills-grid">
-                ${slots.suggestedPrompts.map(
-                  (prompt) => html`<span class="pill-btn skel-copy" aria-hidden="true">${prompt}</span>`,
-                )}
-              </div>
-            `}
+        ${highlightPills(slots.suggestedPrompts, (prompt) => html`<span class="pill-btn skel-copy" aria-hidden="true">${prompt}</span>`)}
       </section>
     `
   }
@@ -108,20 +99,13 @@ export class FoggleHighlightsCard extends FoggleCardBase {
           <h2 class="section-title">${slots.title}</h2>
           <span class="section-count">${slots.countLabel}</span>
         </div>
-        <ul class="hl-list">
-          ${slots.items.map((row) => this.renderRow(row, slots.rowVisual))}
-        </ul>
+        ${highlightList(slots.items, (row) => this.renderRow(row, slots.rowVisual))}
         ${slots.footnote === undefined ? html`` : html`<p class="path-note">${slots.footnote}</p>`}
         ${note === undefined ? html`` : html`<p class="path-note">${note}</p>`}
-        ${slots.suggestedPrompts.length === 0
-          ? html``
-          : html`
-              <div class="pills-grid">
-                ${slots.suggestedPrompts.map(
-                  (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,
-                )}
-              </div>
-            `}
+        ${highlightPills(
+          slots.suggestedPrompts,
+          (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,
+        )}
       </section>
     `
   }
@@ -168,6 +152,26 @@ const PRODUCT_LOADING_ROWS: readonly BreakdownItem[] = [
   { label: 'row-2', valueLabel: '', eyebrow: 'Needs a look', detail: 'detail' },
   { label: 'row-3', valueLabel: '', eyebrow: 'Quiet corners', detail: 'detail' },
 ]
+
+function loadingHighlightRows(
+  model: Readonly<Record<string, unknown>>,
+  slots: BreakdownSlots,
+): readonly BreakdownItem[] {
+  const raw = readOwn(model, 'items')
+  if (Array.isArray(raw) && raw.length === 0) return []
+  if (slots.items.length > 0) return slots.items
+  return PRODUCT_LOADING_ROWS
+}
+
+function highlightList(rows: readonly BreakdownItem[], row: (item: BreakdownItem) => unknown) {
+  if (rows.length === 0) return html``
+  return html`<ul class="hl-list">${rows.map((item) => row(item))}</ul>`
+}
+
+function highlightPills(prompts: readonly string[], pill: (prompt: string) => unknown) {
+  if (prompts.length === 0) return html``
+  return html`<div class="pills-grid">${prompts.map((prompt) => pill(prompt))}</div>`
+}
 
 function rowStatusText(row: BreakdownItem): string {
   if (row.statusLabel === undefined) return row.valueLabel

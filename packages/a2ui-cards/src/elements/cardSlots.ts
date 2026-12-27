@@ -192,9 +192,15 @@ function productWebKpis(model: Readonly<Record<string, unknown>>): readonly Metr
   ]
 }
 
+function presentArray(model: Readonly<Record<string, unknown>>, key: string): readonly unknown[] | undefined {
+  const raw = readOwn(model, key)
+  if (!Array.isArray(raw)) return undefined
+  return raw
+}
+
 function readKpis(model: Readonly<Record<string, unknown>>, preset: CardPreset): readonly MetricKpi[] {
-  const raw = readOwn(model, 'kpis')
-  if (Array.isArray(raw) && raw.length > 0) return raw.slice(0, 3).flatMap(kpiFromUnknown)
+  const raw = presentArray(model, 'kpis')
+  if (raw !== undefined) return raw.slice(0, 3).flatMap(kpiFromUnknown)
   if (preset === 'product-web') return productWebKpis(model)
   return [{ value: '0', label: 'events' }]
 }
@@ -271,7 +277,7 @@ function readLegend(
 ): readonly { readonly tone: string; readonly label: string }[] {
   const hero = asRecord(readOwn(model, 'heroVisual'))
   const raw = hero === undefined ? undefined : readOwn(hero, 'legend')
-  if (Array.isArray(raw) && raw.length > 0) return raw.slice(0, 3).flatMap(legendFromUnknown)
+  if (Array.isArray(raw)) return raw.slice(0, 3).flatMap(legendFromUnknown)
   if (preset === 'product-web') {
     return [
       { tone: 'ok', label: 'Core flows' },
@@ -322,8 +328,8 @@ function optionalNumber(record: Readonly<Record<string, unknown>>, key: string):
 }
 
 function readBreakdownItems(model: Readonly<Record<string, unknown>>, preset: CardPreset): readonly BreakdownItem[] {
-  const raw = readOwn(model, 'items')
-  if (Array.isArray(raw) && raw.length > 0) return raw.slice(0, 5).flatMap(breakdownFromUnknown)
+  const raw = presentArray(model, 'items')
+  if (raw !== undefined) return raw.slice(0, 5).flatMap(breakdownFromUnknown)
   if (preset === 'product-web') return PRODUCT_WEB_HIGHLIGHTS
   return []
 }
@@ -376,30 +382,31 @@ function funnelFromUnknown(entry: unknown): readonly FunnelStep[] {
 }
 
 function readFunnelSteps(model: Readonly<Record<string, unknown>>, preset: CardPreset): readonly FunnelStep[] {
-  const raw = readOwn(model, 'steps')
-  if (Array.isArray(raw) && raw.length > 0) return raw.slice(0, 5).flatMap(funnelFromUnknown)
+  const raw = presentArray(model, 'steps')
+  if (raw !== undefined) return raw.slice(0, 5).flatMap(funnelFromUnknown)
   if (preset === 'product-web') return PRODUCT_WEB_STEPS
   return []
 }
 
+function readFunnelPromptSource(model: Readonly<Record<string, unknown>>): unknown {
+  const suggested = readOwn(model, 'suggestedPrompts')
+  if (suggested !== undefined) return suggested
+  return readOwn(model, 'prompts')
+}
+
+function readFunnelPrompts(model: Readonly<Record<string, unknown>>, preset: CardPreset): readonly string[] {
+  const raw = readFunnelPromptSource(model)
+  if (raw === undefined) return productWebPrompts(preset)
+  return sanitizePromptList(raw, 4)
+}
+
 export function readFunnelSlots(model: Readonly<Record<string, unknown>>): FunnelSlots {
   const preset = readPreset(model)
-  const prompts = sanitizePromptList(readOwn(model, 'suggestedPrompts') ?? readOwn(model, 'prompts'), 4)
   return {
     title: readModelString(model, 'title', preset === 'product-web' ? 'Most common path' : 'Step sequence'),
     steps: readFunnelSteps(model, preset),
-    insight: readModelString(
-      model,
-      'insight',
-      readModelString(
-        model,
-        'pathNote',
-        preset === 'product-web'
-          ? 'Most people drop off between Pricing and Checkout. Fixing the Safari snag should help right away.'
-          : 'The largest drop-off is marked on the step list.',
-      ),
-    ),
-    suggestedPrompts: prompts.length > 0 ? prompts : productWebPrompts(preset),
+    insight: readFunnelInsight(model, preset),
+    suggestedPrompts: readFunnelPrompts(model, preset),
     suppressedGroups: Math.max(0, Math.floor(readModelNumber(model, 'suppressedGroups', 0))),
     actorKind: readActorKind(model),
     emptyTitle: preset === 'product-web' ? 'No visitor path yet' : 'No step sequence recorded yet',
@@ -410,6 +417,24 @@ export function readFunnelSlots(model: Readonly<Record<string, unknown>>): Funne
     errorTitle: preset === 'product-web' ? 'Could not load the most common path' : 'Could not load step sequence',
     errorCopy: 'Retry to refresh the drop-off steps for this chat.',
   }
+}
+
+function explicitEmptyArray(model: Readonly<Record<string, unknown>>, key: string): boolean {
+  const raw = presentArray(model, key)
+  if (raw === undefined) return false
+  return raw.length === 0
+}
+
+function defaultFunnelInsight(model: Readonly<Record<string, unknown>>, preset: CardPreset): string {
+  if (explicitEmptyArray(model, 'steps')) return ''
+  if (preset === 'product-web') {
+    return 'Most people drop off between Pricing and Checkout. Fixing the Safari snag should help right away.'
+  }
+  return 'The largest drop-off is marked on the step list.'
+}
+
+function readFunnelInsight(model: Readonly<Record<string, unknown>>, preset: CardPreset): string {
+  return readModelString(model, 'insight', readModelString(model, 'pathNote', defaultFunnelInsight(model, preset)))
 }
 
 function productWebPrompts(preset: CardPreset): readonly string[] {

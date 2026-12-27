@@ -89,7 +89,7 @@ export class FogglePropertyApprovalCard extends FoggleCardBase {
         <span class="live-line skel-copy" aria-hidden="true">${slots.eyebrow}</span>
         <h2 class="state-title skel-copy" aria-hidden="true">${slots.headline}</h2>
         <p class="state-copy skel-copy" aria-hidden="true">${slots.copy}</p>
-        <ul class="hl-list">${skeletonRows.map((row) => this.renderLoadingRow(row))}</ul>
+        ${approvalList(skeletonRows, (row) => this.renderLoadingRow(row))}
         ${showMore
           ? html`
               <p class="path-note skel-copy" aria-hidden="true">${moreWaitingCopy(remaining, slots.pendingTruncated)}</p>
@@ -148,7 +148,7 @@ export class FogglePropertyApprovalCard extends FoggleCardBase {
         <span class="live-line"><span class="dot gold"></span>${this.progressEyebrow(slots)}</span>
         <h2 class="state-title">${slots.headline}</h2>
         <p class="state-copy">${slots.copy}</p>
-        <ul class="hl-list">${rows.map((row) => this.renderRow(row, undecided.length === 1))}</ul>
+        ${approvalList(rows, (row) => this.renderRow(row, undecided.length === 1))}
         ${remaining === 0 && slots.pendingTruncated === false
           ? html``
           : html`
@@ -279,6 +279,11 @@ export class FogglePropertyApprovalCard extends FoggleCardBase {
     window.clearTimeout(this.undoTimer)
     this.undoTimer = undefined
   }
+}
+
+function approvalList(rows: readonly PendingPropertyRow[], row: (item: PendingPropertyRow) => unknown) {
+  if (rows.length === 0) return html``
+  return html`<ul class="hl-list">${rows.map((item) => row(item))}</ul>`
 }
 
 const LOADING_ROWS: readonly PendingPropertyRow[] = [

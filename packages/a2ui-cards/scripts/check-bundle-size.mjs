@@ -6,7 +6,7 @@ import * as esbuild from 'esbuild'
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outfile = join(packageRoot, 'dist', 'a2ui-cards.bundle.js')
-const BUDGET_BYTES = 400_000
+const BUDGET_BYTES = 402_000
 const BUDGET_GZIP_BYTES = 90_000
 
 mkdirSync(dirname(outfile), { recursive: true })

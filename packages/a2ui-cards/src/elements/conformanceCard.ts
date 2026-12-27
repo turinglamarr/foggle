@@ -28,11 +28,7 @@ export class FoggleConformanceCard extends FoggleCardBase {
       <section class="card-editorial" aria-busy="true" aria-label=${slots.loadingAria}>
         <span class="live-line skel-copy" aria-hidden="true">${slots.windowLabel}</span>
         <span class="hero-h1 skel-copy" aria-hidden="true">${slots.headline}</span>
-        <div class="kpi-row">
-          ${slots.kpis.map(
-            (kpi) => html`<div class="kpi-item"><span class="kpi-num skel-copy" aria-hidden="true">${kpi.value}</span><span class="kpi-lbl skel-copy" aria-hidden="true">${kpi.label}</span></div>`,
-          )}
-        </div>
+        ${kpiRow(slots.kpis, true)}
         ${this.renderLoadingHero(slots)}
       </section>
     `
@@ -79,16 +75,7 @@ export class FoggleConformanceCard extends FoggleCardBase {
       <section class="card-editorial" aria-label=${slots.ariaLabel}>
         <span class="live-line"><span class="dot ${slots.statusTone}"></span>${slots.windowLabel}</span>
         <h1 class="hero-h1">${slots.headline}</h1>
-        <div class="kpi-row" role="group" aria-label="Key metrics">
-          ${slots.kpis.map(
-            (kpi) => html`
-              <div class="kpi-item">
-                <span class="kpi-num">${kpi.value}</span>
-                <span class="kpi-lbl">${kpi.label}</span>
-              </div>
-            `,
-          )}
-        </div>
+        ${kpiRow(slots.kpis, false)}
         ${this.renderHero(slots)}
       </section>
     `
@@ -130,11 +117,7 @@ export class FoggleConformanceCard extends FoggleCardBase {
           <span class="gp-title">${slots.heroTitle}</span>
           <span class="gp-score">${slots.scoreLabel}</span>
           <p class="gp-sub">${slots.subtitle}</p>
-          <div class="gp-legend" aria-label=${`Legend: ${slots.legend.map((item) => item.label).join(', ')}`}>
-            ${slots.legend.map(
-              (item) => html`<span class="gp-leg-item"><span class="dot ${item.tone}"></span>${item.label}</span>`,
-            )}
-          </div>
+          ${legendList(slots.legend)}
         </div>
         <div class="gp-canvas-wrap">
           <canvas aria-hidden="true"></canvas>
@@ -190,6 +173,42 @@ export class FoggleConformanceCard extends FoggleCardBase {
     if (this.theme === 'dark') return false
     return document.documentElement.getAttribute('data-theme') === 'light'
   }
+}
+
+function legendList(legend: MetricSummarySlots['legend']) {
+  if (legend.length === 0) return html``
+  return html`
+    <div class="gp-legend" aria-label=${`Legend: ${legend.map((item) => item.label).join(', ')}`}>
+      ${legend.map(
+        (item) => html`<span class="gp-leg-item"><span class="dot ${item.tone}"></span>${item.label}</span>`,
+      )}
+    </div>
+  `
+}
+
+function kpiRow(kpis: MetricSummarySlots['kpis'], loading: boolean) {
+  if (kpis.length === 0) return html``
+  if (loading) {
+    return html`
+      <div class="kpi-row">
+        ${kpis.map(
+          (kpi) => html`<div class="kpi-item"><span class="kpi-num skel-copy" aria-hidden="true">${kpi.value}</span><span class="kpi-lbl skel-copy" aria-hidden="true">${kpi.label}</span></div>`,
+        )}
+      </div>
+    `
+  }
+  return html`
+    <div class="kpi-row" role="group" aria-label="Key metrics">
+      ${kpis.map(
+        (kpi) => html`
+          <div class="kpi-item">
+            <span class="kpi-num">${kpi.value}</span>
+            <span class="kpi-lbl">${kpi.label}</span>
+          </div>
+        `,
+      )}
+    </div>
+  `
 }
 
 function prefersReducedMotion(): boolean {

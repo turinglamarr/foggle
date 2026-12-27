@@ -10,7 +10,11 @@ Four chat-host cards ship as Flow's Slice 1 v2 visual system:
 - `<foggle-entitlement-card>` (informational only; `upgradeUrl` is `https:`-only)
 - `<foggle-property-approval-card>` (owner pending-property inbox)
 
-Each card is a standalone chat card with its own outer frame. Cards accept `surfaceId`, `state`, `dataModel`, `upgradeUrl`, and `health`. Interactive buttons emit `foggle-action` with `{ bubbles: true, composed: true }`. Path follow-up buttons emit `actionId: "send_prompt"` so the host can drop that prompt straight into the open conversation. Cards never embed a second chat input or a copy-prompt CTA. Styles use `--foggle-*` Obsidian Dark tokens, Light parity, and `@container foggle-card` breakpoints at `460px` and `320px`.
+Each card is a standalone chat card with its own outer frame. Cards accept `surfaceId`, `state`, `dataModel`, `upgradeUrl`, and `health`. Interactive buttons emit `foggle-action` with `{ bubbles: true, composed: true, detail: { surfaceId, actionId, payload } }`. Path follow-up buttons emit `actionId: "send_prompt"` so the host can drop that prompt straight into the open conversation. `<foggle-path-card>` also accepts `aiPrompt` (`ai-prompt`). The card sanitizes that string with `sanitizePrompt(aiPrompt, 1500)` and shows a primary `Copy prompt for your AI` button (`min-height: 48px`) in `populated` and `empty` states when the result is defined. In `empty` state that copy button is the only primary CTA, and `Check local setup` becomes secondary. Loading shows a matching `48px` skeleton. A click copies the sanitized prompt when `navigator.clipboard.writeText` resolves, confirms in place with `Copied prompt for your AI` for `2000ms` (`aria-live="polite"`), and emits `actionId: "copy_ai_prompt"` with `{ prompt }`. The button stays hidden when `aiPrompt` is omitted, empty, whitespace, oversized, or only control, bidi, zero-width, or BOM characters. Confirmation does not appear when clipboard write is missing, rejected, or throws. Cards never embed a second chat input.
+
+Array fields in `dataModel` keep product-web demo defaults only when the key is omitted. An explicit empty array (`kpis: []`, `items: []`, `steps: []`, `suggestedPrompts: []`, `heroVisual.legend: []`, `pending: []`) renders empty and does not fill `412`, `99%`, `~1 sec`, Landing/Pricing/Checkout/Completed, or the demo highlight rows and prompt pills. Empty arrays also skip the matching list containers and the default path drop-off insight. Loading on `<foggle-path-card>` draws placeholder rows only when `steps` is omitted. Loading pills follow the resolved `suggestedPrompts` list, so a neutral card with omitted prompts draws none. Loading on `<foggle-highlights-card>` draws placeholder rows only when `items` is omitted.
+
+Styles use `--foggle-*` Obsidian Dark tokens, Light parity, and `@container foggle-card` breakpoints at `460px` and `320px`.
 
 The package also keeps the A2UI v1.0 payload builder and validator for the four analytics cards plus the `foggle_members` confirmation card.
 
@@ -27,7 +31,7 @@ Mount a Flow card:
 
 ```html
 <foggle-conformance-card surface-id="foggle_conformance_acme" health="healthy"></foggle-conformance-card>
-<foggle-path-card surface-id="foggle_path_acme"></foggle-path-card>
+<foggle-path-card surface-id="foggle_path_acme" ai-prompt="Here is my product overview from Foggle. Suggest the single most useful fix."></foggle-path-card>
 ```
 
 Or mount the generic A2UI surface and set `messages` to `card.messages`. Listen for `foggle-action` on Flow cards and `a2ui-action` on the generic surface.

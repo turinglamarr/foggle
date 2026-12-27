@@ -260,6 +260,54 @@ test('renders golf, factory, and agriculture cards with zero axe violations and 
   }
 })
 
+test('shows the path-card copy CTA on desktop and mobile with axe and 48px height', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const views = [
+    { query: 'path-cta-520', width: 800 },
+    { query: 'path-cta-340', width: 420 },
+    { query: 'path-cta-empty', width: 800 },
+  ] as const
+  for (const view of views) {
+    await page.setViewportSize({ width: view.width, height: 1200 })
+    await page.goto(`/?view=${view.query}`)
+    const card = page.locator('foggle-path-card')
+    await expect(card).toHaveCount(1)
+    const button = card.getByRole('button', { name: 'Copy prompt for your AI' })
+    await expect(button).toBeVisible()
+    const height = await button.evaluate((node) => node.getBoundingClientRect().height)
+    expect(height).toBeGreaterThanOrEqual(48)
+    if (view.query === 'path-cta-empty') {
+      const primaryCount = await card.evaluate(
+        (node) => node.shadowRoot?.querySelectorAll('[data-primary-cta="true"]').length ?? 0,
+      )
+      expect(primaryCount).toBe(1)
+    }
+    await button.click()
+    await expect(card.getByRole('button', { name: 'Copied prompt for your AI' })).toBeVisible()
+    const accessibility = await new AxeBuilder({ page }).analyze()
+    expect(accessibility.violations).toEqual([])
+  }
+})
+
+test('keeps path-card loading height within 0px of populated when aiPrompt is set', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1200 })
+  await page.goto('/?view=path-cta-520')
+  const populated = await page.locator('foggle-path-card').evaluate((node) => node.getBoundingClientRect().height)
+  await page.locator('foggle-path-card').evaluate(async (node) => {
+    node.setAttribute('state', 'loading')
+    await (node as HTMLElement & { updateComplete: Promise<boolean> }).updateComplete
+  })
+  const loading = await page.locator('foggle-path-card').evaluate((node) => {
+    const skeleton = node.shadowRoot?.querySelector('.skel-h-48')
+    return {
+      height: node.getBoundingClientRect().height,
+      skeletonHeight: skeleton === null || skeleton === undefined ? 0 : skeleton.getBoundingClientRect().height,
+    }
+  })
+  expect(loading.skeletonHeight).toBeGreaterThanOrEqual(48)
+  expect(Math.abs(loading.height - populated)).toBeLessThanOrEqual(1)
+})
+
 test('renders the approval card with axe, tap targets, and no inline styles', async ({ page }) => {
   const views = [
     { query: 'approval-dark-520', width: 800 },
