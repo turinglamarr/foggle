@@ -1,7 +1,7 @@
 import type { Emitter } from './events.js'
 import { STORAGE_KEYS, localStorageSafe, sessionStorageSafe } from './storage.js'
 import type { FogglePrimitive, FoggleSink, FoggleStorage } from './types.js'
-import { MAX_IDENTITY_BYTES, isSafeUserSig, utf8Bytes } from './validate.js'
+import { isSafeUserSig, normalizeUserId } from './validate.js'
 
 export interface AnonymousIdOptions {
   readonly consent: boolean
@@ -72,8 +72,6 @@ export function clearAnonymousId(
   storage.remove(key)
 }
 
-const UNSAFE_IDENTITY_TEXT = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/
-
 export interface SignedInIdentity {
   readonly user: string
   readonly userSig?: string
@@ -98,16 +96,6 @@ export interface IdentityControllerOptions {
   readonly sessionStorage?: FoggleStorage
   readonly readExplicitConsent: () => boolean
   readonly anonymousId?: () => string | undefined
-}
-
-export function normalizeUserId(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const normalized = value.trim().normalize('NFKC')
-  if (normalized.length === 0) return undefined
-  if (normalized.includes('@')) return undefined
-  if (utf8Bytes(normalized) > MAX_IDENTITY_BYTES) return undefined
-  if (UNSAFE_IDENTITY_TEXT.test(normalized)) return undefined
-  return normalized
 }
 
 export function parseIdentifyInput(input: IdentifyInput): SignedInIdentity | undefined {

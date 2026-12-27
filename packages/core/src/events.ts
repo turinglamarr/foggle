@@ -1,6 +1,6 @@
 import { shortId } from './hash.js'
 import type { FoggleEventV2, FogglePrimitive, FoggleSink } from './types.js'
-import { isSafeEventName, isSafeUserSig, sanitizeProperties } from './validate.js'
+import { isSafeEventName, isSafeUserSig, normalizeUserId, sanitizeProperties } from './validate.js'
 
 export type EmitInput = Omit<FoggleEventV2, 'id' | 'ts' | 'v'> &
   Partial<Pick<FoggleEventV2, 'id' | 'ts' | 'v'>>
@@ -33,6 +33,27 @@ export function sinkConsentState(
   if (!eventConsent) return false
   if (!anonymousConsent) return undefined
   return true
+}
+
+function signedIdentity(
+  user: string,
+  rawUserSig: unknown,
+): { readonly user: string; readonly userSig?: string } {
+  if (!isSafeUserSig(rawUserSig)) return { user }
+  return { user, userSig: rawUserSig }
+}
+
+function emitIdentity(
+  explicit: boolean,
+  memoryIdentity: { readonly user: string; readonly userSig?: string } | undefined,
+  callerUser: unknown,
+  callerUserSig: unknown,
+): { readonly user?: string; readonly userSig?: string } {
+  if (!explicit) return {}
+  if (memoryIdentity?.user !== undefined) return signedIdentity(memoryIdentity.user, memoryIdentity.userSig)
+  const user = normalizeUserId(callerUser)
+  if (user === undefined) return {}
+  return signedIdentity(user, callerUserSig)
 }
 
 function withoutAnon(event: FoggleEventV2): FoggleEventV2 {
@@ -145,9 +166,9 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     const anon = explicit
       ? (nonEmptyAnon(callerAnon) ?? nonEmptyAnon(resolveAnon()))
       : undefined
-    const user = explicit ? (memoryIdentity?.user ?? nonEmptyAnon(callerUser)) : undefined
-    const rawUserSig = memoryIdentity?.userSig ?? callerUserSig
-    const userSig = user !== undefined && isSafeUserSig(rawUserSig) ? rawUserSig : undefined
+    const sourced = emitIdentity(explicit, memoryIdentity, callerUser, callerUserSig)
+    const user = sourced.user
+    const userSig = sourced.userSig
     const drafted = redactEvent(
       {
         ...inputWithoutIds,

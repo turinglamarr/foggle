@@ -4,14 +4,13 @@ import { createEmitter } from '../src/events.js'
 import {
   createIdentityController,
   getOrCreateSessionId,
-  normalizeUserId,
   parseIdentifyInput,
   resolveAnonymousId,
 } from '../src/identity.js'
 import { memorySink } from '../src/sinks.js'
 import { STORAGE_KEYS, memoryStorage } from '../src/storage.js'
 import type { FoggleEvent } from '../src/types.js'
-import { isSafeEventName, isSafeUserSig, validateEventV2 } from '../src/validate.js'
+import { isSafeEventName, isSafeUserSig, normalizeUserId, validateEventV2 } from '../src/validate.js'
 
 const USER_SIG = `1700000000.${'ab'.repeat(32)}`
 
@@ -331,5 +330,39 @@ describe('cloudSink consent stripping of user and userSig', () => {
     expect(parsed.events[0]?.userSig).toBeUndefined()
     expect(parsed.events[0]?.anon).toBeUndefined()
     sink.dispose()
+  })
+})
+
+describe('emit identity sourcing', () => {
+  it('drops user and userSig when a direct emit user fails normalizeUserId', async () => {
+    const sink = memorySink()
+    const emitter = createEmitter({
+      sinks: [sink],
+      consent: () => true,
+      anonymousConsent: () => true,
+      anonymousId: () => 'a_direct',
+    })
+    emitter.emit({ event: 'x.one', user: 'bad\nuser' })
+    emitter.emit({ event: 'x.one', user: 'mail@example.com', userSig: USER_SIG })
+    await emitter.flush()
+    expect(sink.events).toHaveLength(2)
+    expect(sink.events.every((event) => event.user === undefined)).toBe(true)
+    expect(sink.events.every((event) => event.userSig === undefined)).toBe(true)
+  })
+
+  it('never attaches a caller userSig to a memory identity user', async () => {
+    const sink = memorySink()
+    const emitter = createEmitter({
+      sinks: [sink],
+      consent: () => true,
+      anonymousConsent: () => true,
+      anonymousId: () => 'a_memory',
+      identity: () => ({ user: 'a' }),
+    })
+    emitter.emit({ event: 'x.one', user: 'b', userSig: USER_SIG })
+    await emitter.flush()
+    expect(sink.events).toHaveLength(1)
+    expect(sink.events[0]?.user).toBe('a')
+    expect(sink.events[0]?.userSig).toBeUndefined()
   })
 })

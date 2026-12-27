@@ -128,6 +128,16 @@ export function isSafeUserSig(value: unknown): value is string {
   return USER_SIG_PATTERN.test(value)
 }
 
+export function normalizeUserId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const normalized = value.trim().normalize('NFKC')
+  if (normalized.length === 0) return undefined
+  if (normalized.includes('@')) return undefined
+  if (utf8Bytes(normalized) > MAX_IDENTITY_BYTES) return undefined
+  if (UNSAFE_TEXT.test(normalized)) return undefined
+  return normalized
+}
+
 function isSafeOptionalUserSig(value: unknown): boolean {
   if (value === undefined) return true
   return isSafeUserSig(value)
