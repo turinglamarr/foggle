@@ -278,7 +278,7 @@ describe('autoTrack detail and env propagation', () => {
     const afterSpace = storage.get<StatsMap>(STORAGE_KEYS.stats)
     host.querySelector('[data-rank="enter"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await new Promise((resolve) => setTimeout(resolve, 40))
-    const afterEnter = storage.get<StatsMap>(STORAGE_KEYS.rankingStats)
+    const afterEnter = storage.get<StatsMap>(STORAGE_KEYS.stats)
 
     const spaceEvent = sink.events.find(
       (event) => event.event === '$interaction' && event.properties?.key === ' ',
@@ -289,7 +289,9 @@ describe('autoTrack detail and env propagation', () => {
     expect(spaceEvent).toBeDefined()
     expect(enterEvent).toBeDefined()
     expect(afterSpace?.['wallet.balance']?.interactions).toBe(1)
-    expect(afterEnter?.['wallet.balance']?.signals?.enter?.count ?? 0).toBeGreaterThan(0)
+    expect(afterSpace?.['wallet.balance']?.signals?.enter?.count ?? 0).toBe(0)
+    expect(afterSpace?.['wallet.balance']?.signals?.space?.count ?? 0).toBe(1)
+    expect(afterEnter?.['wallet.balance']?.signals?.enter?.count ?? 0).toBe(1)
 
     root.unmount()
     host.remove()

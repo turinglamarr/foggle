@@ -7,11 +7,13 @@ import {
   clearAnonymousId,
   createEmitter,
   getOrCreateSessionId,
+  isSafePropertyKey,
   localStorageSafe,
   memoryStorage,
   resolveAnonymousId,
   sessionStorageSafe,
   sinkConsentState,
+  utf8Bytes,
 } from '@foggle/core'
 import type { FogglePrimitive, FoggleSink, FoggleStorage } from '@foggle/core'
 import {
@@ -38,7 +40,7 @@ import type {
   WidgetScorer,
 } from '@foggle/web'
 import { FoggleContext } from './context.js'
-import { resolveAutoTrack } from './autoTrack.js'
+import { resolveAutoTrack, stripQuery } from './autoTrack.js'
 import type { AutoTrackOptions } from './autoTrack.js'
 import type { FoggleRuntime, LoadResultInfo } from './context.js'
 import { observeVitals } from './vitals.js'
@@ -97,6 +99,112 @@ function compactWebProperties(
     if (value === undefined) return acc
     return { ...acc, [key]: value }
   }, {})
+}
+
+const MAX_PROPERTY_STRING_BYTES = 256
+
+const CORE_INTERACTION_KEYS: ReadonlySet<string> = new Set([
+  'widget',
+  'slot',
+  'position',
+  'interaction_type',
+  'interacted',
+  'route',
+  'profile',
+  'bucket',
+  'value',
+  'load_mode',
+])
+
+const SENSITIVE_META_KEYS: ReadonlySet<string> = new Set([
+  'value',
+  'text',
+  'textContent',
+  'innerText',
+  'innerHTML',
+  'outerHTML',
+  'input',
+  'password',
+  'email',
+  'user',
+  'query',
+  'hash',
+  'href',
+  'defaultValue',
+])
+
+function clipUtf8(value: string, maxBytes: number): string {
+  if (utf8Bytes(value) <= maxBytes) return value
+  const clipped = new TextDecoder().decode(new TextEncoder().encode(value).slice(0, maxBytes))
+  if (clipped.endsWith('\uFFFD')) return clipped.slice(0, -1)
+  return clipped
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function nestedMetaEntries(value: unknown): readonly (readonly [string, unknown])[] {
+  if (!isPlainRecord(value)) return []
+  return Object.entries(value)
+}
+
+function collectMetaEntries(
+  meta: Record<string, unknown>,
+): readonly (readonly [string, unknown])[] {
+  return Object.entries(meta).flatMap(([key, value]) => {
+    if (key === 'detail' || key === 'env') return nestedMetaEntries(value)
+    return [[key, value] as const]
+  })
+}
+
+function viewportFromUnknown(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (!isPlainRecord(value)) return undefined
+  if (typeof value.width !== 'number' || typeof value.height !== 'number') return undefined
+  return `${value.width}x${value.height}`
+}
+
+function primitiveMetaValue(key: string, value: unknown): FogglePrimitive | undefined {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value !== 'string') return undefined
+  const cleaned = key === 'url' || key === 'route' ? stripQuery(value) : value
+  const clipped = clipUtf8(cleaned, MAX_PROPERTY_STRING_BYTES)
+  if (clipped.length === 0) return undefined
+  return clipped
+}
+
+function keepViewportProperty(
+  acc: Record<string, FogglePrimitive>,
+  value: unknown,
+): Record<string, FogglePrimitive> {
+  const viewport = viewportFromUnknown(value)
+  if (viewport === undefined) return acc
+  return { ...acc, viewport: clipUtf8(viewport, MAX_PROPERTY_STRING_BYTES) }
+}
+
+function keepMetaProperty(
+  acc: Record<string, FogglePrimitive>,
+  key: string,
+  value: unknown,
+): Record<string, FogglePrimitive> {
+  if (CORE_INTERACTION_KEYS.has(key) || SENSITIVE_META_KEYS.has(key)) return acc
+  if (!isSafePropertyKey(key)) return acc
+  if (key === 'viewport') return keepViewportProperty(acc, value)
+  const primitive = primitiveMetaValue(key, value)
+  if (primitive === undefined) return acc
+  return { ...acc, [key]: primitive }
+}
+
+function flatInteractionMeta(
+  meta: Record<string, unknown> | undefined,
+): Record<string, FogglePrimitive> {
+  if (meta === undefined) return {}
+  return collectMetaEntries(meta).reduce(
+    (acc, [key, value]) => keepMetaProperty(acc, key, value),
+    {} as Record<string, FogglePrimitive>,
+  )
 }
 
 function emitWebEvent(
@@ -492,6 +600,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         user: userId,
         session,
         properties: compactWebProperties({
+          ...flatInteractionMeta(meta),
           widget: id,
           slot: widget?.slot,
           position,
