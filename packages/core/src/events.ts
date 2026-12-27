@@ -1,6 +1,6 @@
 import { shortId } from './hash.js'
 import type { FoggleEventV2, FogglePrimitive, FoggleSink } from './types.js'
-import { isSafeEventName, sanitizeProperties } from './validate.js'
+import { isSafeEventName, isSafeUserSig, normalizeUserId, sanitizeProperties } from './validate.js'
 
 export type EmitInput = Omit<FoggleEventV2, 'id' | 'ts' | 'v'> &
   Partial<Pick<FoggleEventV2, 'id' | 'ts' | 'v'>>
@@ -35,10 +35,41 @@ export function sinkConsentState(
   return true
 }
 
+function signedIdentity(
+  user: string,
+  rawUserSig: unknown,
+): { readonly user: string; readonly userSig?: string } {
+  if (!isSafeUserSig(rawUserSig)) return { user }
+  return { user, userSig: rawUserSig }
+}
+
+function emitIdentity(
+  explicit: boolean,
+  memoryIdentity: { readonly user: string; readonly userSig?: string } | undefined,
+  callerUser: unknown,
+  callerUserSig: unknown,
+): { readonly user?: string; readonly userSig?: string } {
+  if (!explicit) return {}
+  if (memoryIdentity?.user !== undefined) return signedIdentity(memoryIdentity.user, memoryIdentity.userSig)
+  const user = normalizeUserId(callerUser)
+  if (user === undefined) return {}
+  return signedIdentity(user, callerUserSig)
+}
+
 function withoutAnon(event: FoggleEventV2): FoggleEventV2 {
   if (event.anon === undefined) return event
   const { anon: _dropped, ...rest } = event
   return rest
+}
+
+function withoutUser(event: FoggleEventV2): FoggleEventV2 {
+  if (event.user === undefined && event.userSig === undefined) return event
+  const { user: _droppedUser, userSig: _droppedSig, ...rest } = event
+  return rest
+}
+
+export function withoutSignedIdentity(event: FoggleEventV2): FoggleEventV2 {
+  return withoutUser(withoutAnon(event))
 }
 
 export function redactEvent(event: FoggleEventV2, fields: readonly string[] = []): FoggleEventV2 {
@@ -65,11 +96,14 @@ export interface EmitterOptions {
   consent?: boolean | (() => boolean)
   anonymousId?: string | (() => string | undefined)
   anonymousConsent?: boolean | (() => boolean)
+  /** Memory-only signed-in identity. Attached only when explicit consent is true. */
+  identity?: () => { readonly user: string; readonly userSig?: string } | undefined
 }
 
 export interface Emitter {
   emit(input: EmitInput): boolean
   flush(): Promise<void>
+  drop(): void
   start(opts?: { flushIntervalMs?: number }): () => void
   pending(): number
 }
@@ -87,7 +121,7 @@ export function createEmitter(opts: EmitterOptions): Emitter {
   const random = opts.random ?? Math.random
   const sample = opts.sample ?? 1
   const maxBatch = opts.maxBatch ?? 20
-  const runtime = { buffer: [] as readonly FoggleEventV2[] }
+  const runtime = { buffer: [] as readonly FoggleEventV2[], generation: 0 }
 
   const hasConsent = (): boolean => {
     const consent = opts.consent
@@ -126,29 +160,46 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     if (sample < 1 && random() >= sample) return false
     const accepted = acceptedInput(input)
     if (accepted === undefined) return false
-    const { anon: callerAnon, ...inputWithoutAnon } = accepted
-    const anon = hasExplicitConsent()
+    const { anon: callerAnon, user: callerUser, userSig: callerUserSig, ...inputWithoutIds } = accepted
+    const explicit = hasExplicitConsent()
+    const memoryIdentity = explicit ? opts.identity?.() : undefined
+    const anon = explicit
       ? (nonEmptyAnon(callerAnon) ?? nonEmptyAnon(resolveAnon()))
       : undefined
-    const event = redactEvent(
+    const sourced = emitIdentity(explicit, memoryIdentity, callerUser, callerUserSig)
+    const user = sourced.user
+    const userSig = sourced.userSig
+    const drafted = redactEvent(
       {
-        ...inputWithoutAnon,
+        ...inputWithoutIds,
         v: 2,
         id: accepted.id ?? `e_${shortId(now(), random())}`,
         ts: accepted.ts ?? now(),
         sampleRate: sample,
         ...(opts.buildId ? { buildId: opts.buildId } : {}),
         ...(anon ? { anon } : {}),
+        ...(user ? { user } : {}),
+        ...(userSig ? { userSig } : {}),
       },
       opts.redact,
     )
+    const event = drafted.user === undefined ? withoutUser(drafted) : drafted
     runtime.buffer = [...runtime.buffer, event]
     if (runtime.buffer.length >= maxBatch) void flush()
     return true
   }
 
+  const drop = (): void => {
+    runtime.generation += 1
+    runtime.buffer = []
+    opts.sinks.forEach((sink) => {
+      sink.drop?.()
+    })
+  }
+
   const flush = async (): Promise<void> => {
     notifySinks()
+    const generation = runtime.generation
     if (!hasConsent()) {
       runtime.buffer = []
       return
@@ -156,7 +207,8 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     if (runtime.buffer.length === 0) return
     const batch = runtime.buffer
     runtime.buffer = []
-    const outbound = hasExplicitConsent() ? batch : batch.map(withoutAnon)
+    if (runtime.generation !== generation) return
+    const outbound = hasExplicitConsent() ? batch : batch.map(withoutSignedIdentity)
     await Promise.all(
       opts.sinks
         .filter((sink) => sink.enabled?.() ?? true)
@@ -170,7 +222,7 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     return () => clearInterval(timer)
   }
 
-  return { emit, flush, start, pending: () => runtime.buffer.length }
+  return { emit, flush, drop, start, pending: () => runtime.buffer.length }
 }
 
 export function trackProperties(

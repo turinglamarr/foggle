@@ -18,6 +18,7 @@ export {
   resolveAnonymousId,
   clearAnonymousId,
   sessionStorageSafe,
+  createIdentityController,
 } from '@foggle/core'
 export { productWebAdapter, toWebEventView } from '@foggle/web'
 
@@ -32,6 +33,9 @@ export type {
   CloudSinkOverflowPolicy,
   CloudSinkFlushOptions,
   AnonymousIdOptions,
+  IdentifyInput,
+  IdentityController,
+  SignedInIdentity,
 } from '@foggle/core'
 
 export type {

@@ -2,7 +2,8 @@ import type { FoggleConfig } from '@foggle/web'
 
 /** Bump together with dashboard/build.mjs when widget code changes. */
 export const DEMO_BUILD_ID = 'northstar-2026.12'
-export const DEMO_USER_ID = 'northstar-user-7f1'
+/** On-device personalization key only. Studio never sends this as event `user`. */
+export const STUDIO_LOCAL_USER_ID = 'studio-local'
 
 export const BASE_CONFIG: FoggleConfig = {
   version: 1,

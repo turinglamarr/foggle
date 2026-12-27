@@ -58,6 +58,7 @@ export interface CloudSinkFlushOptions {
 export interface CloudSink extends FoggleSink {
   send(batch: FoggleEvent[]): Promise<void>
   flush(options?: CloudSinkFlushOptions): Promise<void>
+  drop(): void
   dispose(): void
   pending(): number
   onConsentChange(consent: boolean | undefined): void
@@ -83,6 +84,27 @@ function clampNonNegativeInt(value: number | undefined, fallback: number): numbe
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
+  })
+}
+
+interface RetryWaiter {
+  readonly timer: ReturnType<typeof setTimeout>
+  readonly resolve: () => void
+}
+
+function cancellableSleep(
+  ms: number,
+  runtime: {
+    readonly readRetryWaiters: () => readonly RetryWaiter[]
+    readonly replaceRetryWaiters: (next: readonly RetryWaiter[]) => void
+  },
+): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      runtime.replaceRetryWaiters(runtime.readRetryWaiters().filter((waiter) => waiter.timer !== timer))
+      resolve()
+    }, ms)
+    runtime.replaceRetryWaiters([...runtime.readRetryWaiters(), { timer, resolve }])
   })
 }
 
@@ -174,6 +196,16 @@ function withoutAnon(event: FoggleEvent): FoggleEvent {
   return rest
 }
 
+function withoutUser(event: FoggleEvent): FoggleEvent {
+  if (event.user === undefined && event.userSig === undefined) return event
+  const { user: _droppedUser, userSig: _droppedSig, ...rest } = event
+  return rest
+}
+
+function withoutSignedIdentity(event: FoggleEvent): FoggleEvent {
+  return withoutUser(withoutAnon(event))
+}
+
 function readEventConsent(gate: boolean | (() => boolean) | undefined): boolean {
   if (typeof gate === 'function') return gate()
   return gate !== false
@@ -196,7 +228,7 @@ function sanitizeEvents(
 ): readonly FoggleEvent[] {
   if (consent === false) return []
   if (consent === true) return events
-  return events.map(withoutAnon)
+  return events.map(withoutSignedIdentity)
 }
 
 interface DeliveryDeps {
@@ -208,6 +240,7 @@ interface DeliveryDeps {
   readonly fetchImpl: typeof fetch
   readonly sleepImpl: (ms: number) => Promise<void>
   readonly isDisposed: () => boolean
+  readonly readDropGeneration: () => number
   readonly readConsent: () => boolean | undefined
 }
 
@@ -231,15 +264,23 @@ function retryBatch(
 ): readonly FoggleEvent[] {
   if (consent === false) return []
   if (consent === true) return chunk
-  return chunk.map(withoutAnon)
+  return chunk.map(withoutSignedIdentity)
+}
+
+function droppedOrDisposed(deps: DeliveryDeps, generation: number): boolean {
+  if (deps.isDisposed()) return true
+  return deps.readDropGeneration() !== generation
 }
 
 async function sendWithRetry(
   chunk: readonly FoggleEvent[],
   deps: DeliveryDeps,
   attempt: number,
+  generation: number,
 ): Promise<void> {
-  if (deps.isDisposed()) throw new DeliveryError('foggle cloudSink disposed', false, undefined)
+  if (droppedOrDisposed(deps, generation)) {
+    throw new DeliveryError('foggle cloudSink dropped', false, undefined)
+  }
   const outbound = attempt === 0 ? chunk : retryBatch(chunk, deps.readConsent())
   if (outbound.length === 0) return
   const body = serializePayload(deps.writeKey, outbound)
@@ -247,12 +288,12 @@ async function sendWithRetry(
     new DeliveryError(describeError(error), retryable, error)
 
   const retry = async (error: unknown): Promise<void> => {
-    if (deps.isDisposed()) throw giveUp(error, false)
+    if (droppedOrDisposed(deps, generation)) throw giveUp(error, false)
     if (attempt >= deps.maxRetries) throw giveUp(error, true)
     const delay = Math.min(MAX_RETRY_DELAY_MS, deps.retryBaseDelayMs * 2 ** attempt)
     await deps.sleepImpl(delay)
-    if (deps.isDisposed()) throw giveUp(error, false)
-    return sendWithRetry(outbound, deps, attempt + 1)
+    if (droppedOrDisposed(deps, generation)) throw giveUp(error, false)
+    return sendWithRetry(outbound, deps, attempt + 1, generation)
   }
 
   try {
@@ -264,7 +305,7 @@ async function sendWithRetry(
       keepalive: true,
       redirect: 'error',
     })
-    if (response.ok || deps.isDisposed()) return
+    if (response.ok || droppedOrDisposed(deps, generation)) return
     const statusError = new Error(`foggle cloudSink HTTP ${response.status}`)
     if (!isRetryableStatus(response.status)) throw giveUp(statusError, false)
     return retry(statusError)
@@ -308,9 +349,12 @@ function createSinkRuntime() {
   const cell = {
     queue: [] as readonly FoggleEvent[],
     disposed: false,
+    dropGeneration: 0,
     activeFlush: undefined as Promise<void> | undefined,
     lastConsent: true as boolean | undefined,
     boundConsent: undefined as (() => boolean | undefined) | undefined,
+    intervalTimer: undefined as ReturnType<typeof setInterval> | undefined,
+    retryWaiters: [] as readonly RetryWaiter[],
   }
   return {
     readQueue: () => cell.queue,
@@ -318,9 +362,24 @@ function createSinkRuntime() {
       cell.queue = next
     },
     isDisposed: () => cell.disposed,
+    readDropGeneration: () => cell.dropGeneration,
+    bumpDropGeneration: () => {
+      cell.dropGeneration += 1
+      cell.queue = []
+      cell.activeFlush = undefined
+    },
     markDisposed: () => {
       cell.disposed = true
       cell.queue = []
+      cell.dropGeneration += 1
+    },
+    readIntervalTimer: () => cell.intervalTimer,
+    replaceIntervalTimer: (next: ReturnType<typeof setInterval> | undefined) => {
+      cell.intervalTimer = next
+    },
+    readRetryWaiters: () => cell.retryWaiters,
+    replaceRetryWaiters: (next: readonly RetryWaiter[]) => {
+      cell.retryWaiters = next
     },
     readActiveFlush: () => cell.activeFlush,
     replaceActiveFlush: (next: Promise<void> | undefined) => {
@@ -358,10 +417,10 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
   const retryBaseDelayMs = clampNonNegativeInt(options.retryBaseDelayMs, DEFAULT_RETRY_BASE_DELAY_MS)
   const contentType: CloudSinkContentType = options.contentType ?? 'text/plain'
   const fetchImpl = options.fetchImpl ?? fetchFromGlobal
-  const sleepImpl = options.sleepImpl ?? defaultSleep
   const beaconFn = resolveBeaconFn(options.beaconImpl)
   const bufferedByInterval = (options.flushIntervalMs ?? 0) > 0
   const runtime = createSinkRuntime()
+  const sleepImpl = options.sleepImpl ?? ((ms: number) => cancellableSleep(ms, runtime))
 
   const optionConsent = (): boolean | undefined => {
     if (options.consent === undefined && options.anonymousConsent === undefined) {
@@ -388,6 +447,7 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
     fetchImpl,
     sleepImpl,
     isDisposed: runtime.isDisposed,
+    readDropGeneration: runtime.readDropGeneration,
     readConsent: liveConsent,
   }
 
@@ -417,17 +477,21 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
     useBeacon: boolean,
   ): Promise<void> => {
     if (runtime.isDisposed()) return
+    const generation = runtime.readDropGeneration()
     const consent = syncConsent()
     const outbound = sanitizeEvents(chunk, consent)
     if (outbound.length === 0) return
+    if (runtime.readDropGeneration() !== generation) return
     if (useBeacon && tryBeaconChunk(outbound, url, options.writeKey, contentType, beaconFn)) {
       options.onFlush?.(outbound.length)
       return
     }
     try {
-      await sendWithRetry(outbound, deliveryDeps, 0)
+      await sendWithRetry(outbound, deliveryDeps, 0, generation)
+      if (runtime.readDropGeneration() !== generation) return
       options.onFlush?.(outbound.length)
     } catch (error) {
+      if (runtime.readDropGeneration() !== generation) return
       options.onError?.(error, outbound)
     }
   }
@@ -436,13 +500,15 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
     syncConsent()
     if (runtime.readQueue().length === 0) return
     const snapshot = runtime.readQueue()
+    const generation = runtime.readDropGeneration()
     runtime.replaceQueue([])
     await deliverInOrder(
       chunkEvents(snapshot, maxBatchSize),
       (chunk) => deliverChunk(chunk, useBeacon),
-      runtime.isDisposed,
+      () => runtime.isDisposed() || runtime.readDropGeneration() !== generation,
     )
     if (runtime.isDisposed()) return
+    if (runtime.readDropGeneration() !== generation) return
     if (runtime.readQueue().length === 0) return
     await drainQueue(useBeacon)
   }
@@ -482,6 +548,17 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
           void flush()
         }, options.flushIntervalMs)
       : undefined
+  runtime.replaceIntervalTimer(timer)
+
+  const drop = (): void => {
+    if (runtime.isDisposed()) return
+    runtime.readRetryWaiters().forEach((waiter) => {
+      clearTimeout(waiter.timer)
+      waiter.resolve()
+    })
+    runtime.replaceRetryWaiters([])
+    runtime.bumpDropGeneration()
+  }
 
   const autoFlush = options.autoFlushOnUnload !== false
   const onPageHide = (): void => {
@@ -502,6 +579,11 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
 
   const dispose = (): void => {
     if (runtime.isDisposed()) return
+    runtime.readRetryWaiters().forEach((waiter) => {
+      clearTimeout(waiter.timer)
+      waiter.resolve()
+    })
+    runtime.replaceRetryWaiters([])
     runtime.markDisposed()
     if (timer !== undefined) clearInterval(timer)
     if (autoFlush && typeof window !== 'undefined') {
@@ -515,6 +597,7 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
   return {
     send,
     flush,
+    drop,
     dispose,
     pending: () => runtime.readQueue().length,
     onConsentChange,

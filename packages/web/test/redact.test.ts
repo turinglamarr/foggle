@@ -31,10 +31,16 @@ describe('web redaction', () => {
 
   it('drops listed envelope fields and property keys', () => {
     const redacted = redactWebEvent(
-      event('/pricing', { user: 'user-1', session: 'sess-1', properties: { route: '/pricing', widget: 'hero' } }),
+      event('/pricing', {
+        user: 'user-1',
+        userSig: `1700000000.${'ab'.repeat(32)}`,
+        session: 'sess-1',
+        properties: { route: '/pricing', widget: 'hero' },
+      }),
       ['user', 'widget'],
     )
     expect(redacted.user).toBeUndefined()
+    expect(redacted.userSig).toBeUndefined()
     expect(redacted.session).toBe('sess-1')
     expect(redacted.properties).toEqual({ route: '/pricing' })
     expect(redacted.redacted).toEqual(['user', 'widget'])

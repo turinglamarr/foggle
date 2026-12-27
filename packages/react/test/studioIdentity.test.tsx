@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FoggleEvent } from '@foggle/core'
 import { DemoExperience } from '../../../demo/src/experience'
 import type { CloudConfig } from '../../../demo/src/cloudConfig'
-import { DEMO_USER_ID } from '../../../demo/src/config'
 import { useLiveDemo } from '../../../demo/src/useLiveDemo'
 
 const LIVE: CloudConfig = {
@@ -44,7 +43,7 @@ describe('Studio cloudSink identity stitching', () => {
     sessionStorage.clear()
   })
 
-  it('posts anon and user together when consent is on', async () => {
+  it('posts anon-only traffic when consent is on and never sends user or userSig', async () => {
     const fetchImpl = vi.fn(async () => new Response('{"accepted":1}', { status: 202 }))
     vi.stubGlobal('fetch', fetchImpl)
     const host = document.createElement('div')
@@ -55,10 +54,11 @@ describe('Studio cloudSink identity stitching', () => {
     try {
       const events = postedEvents(fetchImpl)
       expect(events.length).toBeGreaterThan(0)
-      expect(events.every((event) => event.user === DEMO_USER_ID)).toBe(true)
       expect(
         events.every((event) => typeof event.anon === 'string' && event.anon.startsWith('a_')),
       ).toBe(true)
+      expect(events.every((event) => event.user === undefined)).toBe(true)
+      expect(events.every((event) => event.userSig === undefined)).toBe(true)
       expect(fetchImpl.mock.calls.every((call) => String(call[0]) === LIVE.ingestUrl)).toBe(true)
     } finally {
       root.unmount()

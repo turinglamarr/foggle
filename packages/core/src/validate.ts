@@ -7,6 +7,7 @@ export const RESERVED_WEB_EVENTS = [
   '$load',
   '$error',
   '$vital',
+  '$identify',
 ] as const
 
 export type ReservedWebEvent = (typeof RESERVED_WEB_EVENTS)[number]
@@ -30,6 +31,9 @@ const UNSAFE_TEXT = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-
 const MAX_EVENT_BYTES = 64
 const MAX_PROPERTY_KEYS = 32
 const MAX_STRING_BYTES = 256
+export const MAX_IDENTITY_BYTES = 256
+export const MAX_USER_SIG_CHARS = 80
+export const USER_SIG_PATTERN = /^[0-9]{1,12}\.[0-9a-f]{64}$/
 const MAX_PROPERTIES_JSON_BYTES = 4096
 const MAX_BUILD_ID_BYTES = 128
 const MAX_REDACTED_ENTRIES = 32
@@ -43,6 +47,7 @@ const ENVELOPE_KEYS = new Set([
   'session',
   'anon',
   'user',
+  'userSig',
   'buildId',
   'sampleRate',
   'redacted',
@@ -117,6 +122,27 @@ function isSafeOptionalString(value: unknown, maxBytes: number): boolean {
   return !UNSAFE_TEXT.test(value)
 }
 
+export function isSafeUserSig(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  if (value.length > MAX_USER_SIG_CHARS) return false
+  return USER_SIG_PATTERN.test(value)
+}
+
+export function normalizeUserId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const normalized = value.trim().normalize('NFKC')
+  if (normalized.length === 0) return undefined
+  if (normalized.includes('@')) return undefined
+  if (utf8Bytes(normalized) > MAX_IDENTITY_BYTES) return undefined
+  if (UNSAFE_TEXT.test(normalized)) return undefined
+  return normalized
+}
+
+function isSafeOptionalUserSig(value: unknown): boolean {
+  if (value === undefined) return true
+  return isSafeUserSig(value)
+}
+
 function isSafeRedacted(value: unknown): boolean {
   if (value === undefined) return true
   if (!Array.isArray(value)) return false
@@ -140,8 +166,14 @@ export function validateEventV2(event: FoggleEventV2): readonly string[] {
   const withEvent = collectError(withTs, !isSafeEventName(event.event), 'event name is invalid')
   const withSession = collectError(withEvent, !isSafeOptionalString(event.session, MAX_STRING_BYTES), 'session is invalid')
   const withAnon = collectError(withSession, !isSafeOptionalString(event.anon, MAX_STRING_BYTES), 'anon is invalid')
-  const withUser = collectError(withAnon, !isSafeOptionalString(event.user, MAX_STRING_BYTES), 'user is invalid')
-  const withBuild = collectError(withUser, !isSafeOptionalString(event.buildId, MAX_BUILD_ID_BYTES), 'buildId is invalid')
+  const withUser = collectError(withAnon, !isSafeOptionalString(event.user, MAX_IDENTITY_BYTES), 'user is invalid')
+  const withUserSig = collectError(withUser, !isSafeOptionalUserSig(event.userSig), 'userSig is invalid')
+  const withUserSigBound = collectError(
+    withUserSig,
+    event.userSig !== undefined && event.user === undefined,
+    'userSig requires user',
+  )
+  const withBuild = collectError(withUserSigBound, !isSafeOptionalString(event.buildId, MAX_BUILD_ID_BYTES), 'buildId is invalid')
   const withSample = collectError(
     withBuild,
     event.sampleRate !== undefined && !(Number.isFinite(event.sampleRate) && event.sampleRate > 0),

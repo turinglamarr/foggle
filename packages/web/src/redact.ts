@@ -1,6 +1,6 @@
 import type { FoggleEventV2, FogglePrimitive } from '@foggle/core'
 
-const ENVELOPE_FIELDS = new Set(['user', 'anon', 'session'])
+const ENVELOPE_FIELDS = new Set(['user', 'userSig', 'anon', 'session'])
 
 function isQueryField(field: string): boolean {
   return field === 'url.query' || field === 'route.query'
@@ -31,15 +31,22 @@ export function redactRouteQuery(event: FoggleEventV2): FoggleEventV2 {
 
 function redactEnvelopeField(event: FoggleEventV2, field: string): FoggleEventV2 {
   if (field === 'user') return dropEnvelopeUser(event)
+  if (field === 'userSig') return dropEnvelopeUserSig(event)
   if (field === 'anon') return dropEnvelopeAnon(event)
   if (field === 'session') return dropEnvelopeSession(event)
   return event
 }
 
 function dropEnvelopeUser(event: FoggleEventV2): FoggleEventV2 {
-  if (!Object.hasOwn(event, 'user')) return event
-  const { user: _dropped, ...rest } = event
+  if (!Object.hasOwn(event, 'user') && !Object.hasOwn(event, 'userSig')) return event
+  const { user: _dropped, userSig: _droppedSig, ...rest } = event
   return { ...rest, redacted: [...(event.redacted ?? []), 'user'] }
+}
+
+function dropEnvelopeUserSig(event: FoggleEventV2): FoggleEventV2 {
+  if (!Object.hasOwn(event, 'userSig')) return event
+  const { userSig: _dropped, ...rest } = event
+  return { ...rest, redacted: [...(event.redacted ?? []), 'userSig'] }
 }
 
 function dropEnvelopeAnon(event: FoggleEventV2): FoggleEventV2 {
