@@ -512,4 +512,38 @@ describe('cloudSink', () => {
     expect(headers.has('authorization')).toBe(false)
     sink.dispose()
   })
+
+  it('sends batches when default fetch requires this === globalThis', async () => {
+    const originalFetch = globalThis.fetch
+    const onFlush = vi.fn()
+    const onError = vi.fn()
+    const browserFetch = function fetch(
+      this: unknown,
+      _input: RequestInfo | URL,
+      _init?: RequestInit,
+    ): Promise<Response> {
+      if (this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+      }
+      return Promise.resolve(okResponse())
+    }
+    globalThis.fetch = browserFetch as typeof fetch
+    try {
+      const sink = cloudSink({
+        endpoint: 'https://in.foggle.dev/v1/events',
+        writeKey: 'test-write-key',
+        autoFlushOnUnload: false,
+        maxRetries: 0,
+        sleepImpl: async () => undefined,
+        onFlush,
+        onError,
+      })
+      await sink.send([makeEvent(1)])
+      expect(onError).not.toHaveBeenCalled()
+      expect(onFlush).toHaveBeenCalledWith(1)
+      sink.dispose()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
 })
