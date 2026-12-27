@@ -7,7 +7,7 @@ const IDENTITY_COLUMNS = new Set([
   'bucket',
   'received_at',
 ])
-const BUILTIN_KEYS = new Set(['event', 'dt', '$widget', '$route', '$metric'])
+const BUILTIN_KEYS = new Set(['event', 'date', '$widget', '$route', '$metric'])
 const DOLLAR_TO_PROPERTY: Readonly<Record<string, string>> = {
   $widget: 'widget',
   $route: 'route',
@@ -24,7 +24,7 @@ export interface QueryValidateRequest {
   readonly event?: string
   readonly events?: readonly string[]
   readonly groupBy?: readonly string[]
-  readonly filters?: ReadonlyArray<{ readonly key?: string; readonly op?: string; readonly value?: unknown }>
+  readonly filters?: ReadonlyArray<{ readonly key?: string; readonly operator?: string; readonly value?: unknown }>
 }
 
 export interface QueryValidateOptions {
@@ -79,7 +79,7 @@ function invalidFilterOp(filters: QueryValidateRequest['filters']): boolean {
   return (filters ?? []).some((filter) => {
     const record = filterRecord(filter)
     if (record === undefined) return true
-    return typeof record.op !== 'string' || !FILTER_OPS.has(record.op)
+    return typeof record.operator !== 'string' || !FILTER_OPS.has(record.operator)
   })
 }
 
@@ -143,7 +143,7 @@ export function validateQueryRequest(
 
 export function resolveBuiltinKey(key: string): string | undefined {
   if (key === 'event') return 'event column'
-  if (key === 'dt') return 'dt partition, YYYY-MM-DD UTC'
+  if (key === 'date') return 'dt partition, YYYY-MM-DD UTC'
   if (key === '$widget') return 'json path $.widget in properties_json'
   if (key === '$route') return 'json path $.route in properties_json'
   if (key === '$metric') return 'json path $.metric in properties_json'

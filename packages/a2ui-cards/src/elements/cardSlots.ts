@@ -63,7 +63,7 @@ export interface BreakdownSlots {
 
 export interface FunnelStep {
   readonly label: string
-  readonly pct: number
+  readonly percent: number
   readonly countLabel?: string
   readonly snag?: boolean
 }
@@ -112,10 +112,10 @@ const PRODUCT_WEB_HIGHLIGHTS: readonly BreakdownItem[] = [
 ]
 
 const PRODUCT_WEB_STEPS: readonly FunnelStep[] = [
-  { label: 'Landing', pct: 100 },
-  { label: 'Pricing', pct: 48 },
-  { label: 'Checkout', pct: 19, snag: true },
-  { label: 'Completed', pct: 11 },
+  { label: 'Landing', percent: 100 },
+  { label: 'Pricing', percent: 48 },
+  { label: 'Checkout', percent: 19, snag: true },
+  { label: 'Completed', percent: 11 },
 ]
 
 const PRODUCT_WEB_PROMPTS = [
@@ -179,15 +179,15 @@ function productWebKpis(model: Readonly<Record<string, unknown>>): readonly Metr
   return [
     {
       value: readModelString(model, 'activeToday', '412'),
-      label: readModelString(model, 'kpi1Label', 'active today'),
+      label: readModelString(model, 'activeTodayLabel', 'active today'),
     },
     {
       value: readModelString(model, 'smoothVisits', '99%'),
-      label: readModelString(model, 'kpi2Label', 'smooth visits'),
+      label: readModelString(model, 'smoothVisitsLabel', 'smooth visits'),
     },
     {
       value: readModelString(model, 'loadTime', '~1 sec'),
-      label: readModelString(model, 'kpi3Label', 'to load'),
+      label: readModelString(model, 'loadTimeLabel', 'to load'),
     },
   ]
 }
@@ -210,7 +210,7 @@ export function readMetricSummarySlots(
   health: 'healthy' | 'degraded',
 ): MetricSummarySlots {
   const preset = readPreset(model)
-  const score = readModelNumber(model, 'scorePct', health === 'degraded' ? 62 : 88)
+  const score = readModelNumber(model, 'scorePercent', health === 'degraded' ? 62 : 88)
   const productHeadline = health === 'degraded' ? 'Your product has a few snags today' : 'Your product is fast and healthy'
   const hero = asRecord(readOwn(model, 'heroVisual'))
   return {
@@ -369,12 +369,12 @@ function funnelFromUnknown(entry: unknown): readonly FunnelStep[] {
   const record = asRecord(entry)
   if (record === undefined) return []
   const label = firstString(record, ['label', 'name'])
-  const pct = optionalNumber(record, 'pct')
-  if (label === undefined || pct === undefined) return []
+  const percent = optionalNumber(record, 'percent')
+  if (label === undefined || percent === undefined) return []
   return [
     {
       label,
-      pct,
+      percent,
       countLabel: optionalString(record, 'countLabel'),
       snag: readOwn(record, 'snag') === true,
     },

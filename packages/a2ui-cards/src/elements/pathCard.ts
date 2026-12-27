@@ -180,11 +180,11 @@ function insightNote(insight: string, loading: boolean) {
 }
 
 function loadingStepRow(step: FunnelStep) {
-  return html`<li class="path-row"><span class="path-name skel-copy" aria-hidden="true">${step.label}</span><span class="skel skel-w-full skel-h-6"></span><span class="path-pct skel-copy" aria-hidden="true">${step.pct}%</span></li>`
+  return html`<li class="path-row"><span class="path-name skel-copy" aria-hidden="true">${step.label}</span><span class="skel skel-w-full skel-h-6"></span><span class="path-pct skel-copy" aria-hidden="true">${step.percent}%</span></li>`
 }
 
 function populatedStepRow(step: FunnelStep) {
-  const width = clampFinite(step.pct, 0, 100, 0)
+  const width = clampFinite(step.percent, 0, 100, 0)
   return html`
     <li class="path-row">
       <span class="path-name">${step.label}</span>
@@ -224,9 +224,9 @@ async function writeClipboard(text: string): Promise<boolean> {
 }
 
 const PRODUCT_LOADING_STEPS: readonly FunnelStep[] = [
-  { label: 'a', pct: 100 },
-  { label: 'b', pct: 100 },
-  { label: 'c', pct: 100 },
-  { label: 'd', pct: 100 },
+  { label: 'a', percent: 100 },
+  { label: 'b', percent: 100 },
+  { label: 'c', percent: 100 },
+  { label: 'd', percent: 100 },
 ]
 export const pathCardTag = 'foggle-path-card'
