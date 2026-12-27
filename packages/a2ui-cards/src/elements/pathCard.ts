@@ -68,7 +68,7 @@ export class FogglePathCard extends FoggleCardBase {
       <section class="card-surface" aria-label="Step sequence empty state">
         <h2 class="state-title">${slots.emptyTitle}</h2>
         <p class="state-copy">${slots.emptyCopy}</p>
-        <button type="button" class="btn-primary" data-primary-cta="true" aria-label="Check local setup" @click=${() => this.emitAction('run_first_check', { card: 'path' })}>Check local setup</button>
+        ${emptySetupButton(this.safeAiPrompt(), () => this.emitAction('run_first_check', { card: 'path' }))}
         ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
       </section>
     `
@@ -141,6 +141,13 @@ export class FogglePathCard extends FoggleCardBase {
   }
 }
 
+function emptySetupButton(safePrompt: string | undefined, onCheck: () => void) {
+  if (safePrompt === undefined) {
+    return html`<button type="button" class="btn-primary" data-primary-cta="true" aria-label="Check local setup" @click=${onCheck}>Check local setup</button>`
+  }
+  return html`<button type="button" class="btn-secondary" aria-label="Check local setup" @click=${onCheck}>Check local setup</button>`
+}
+
 function copyCta(
   safePrompt: string | undefined,
   copyConfirmed: boolean,
@@ -201,8 +208,7 @@ function loadingFunnelPrompts(model: Readonly<Record<string, unknown>>, slots: F
   const suggested = readOwn(model, 'suggestedPrompts')
   const raw = suggested !== undefined ? suggested : readOwn(model, 'prompts')
   if (Array.isArray(raw) && raw.length === 0) return []
-  if (slots.suggestedPrompts.length > 0) return slots.suggestedPrompts
-  return PRODUCT_LOADING_PROMPTS
+  return slots.suggestedPrompts
 }
 
 async function writeClipboard(text: string): Promise<boolean> {
@@ -223,6 +229,4 @@ const PRODUCT_LOADING_STEPS: readonly FunnelStep[] = [
   { label: 'c', pct: 100 },
   { label: 'd', pct: 100 },
 ]
-const PRODUCT_LOADING_PROMPTS = ['a', 'b', 'c', 'd'] as const
-
 export const pathCardTag = 'foggle-path-card'

@@ -222,6 +222,8 @@ describe('foggle-path-card Copy prompt for your AI', () => {
     stubClipboard(writeText)
     const withPrompt = await mountPathCard(LIVE_PROMPT, 'empty')
     expect(copyButton(withPrompt)?.textContent?.trim()).toBe('Copy prompt for your AI')
+    expect(withPrompt.shadowRoot?.querySelectorAll('[data-primary-cta="true"]').length).toBe(1)
+    expect(withPrompt.shadowRoot?.querySelector('.btn-secondary')?.textContent?.trim()).toBe('Check local setup')
     const action = nextAction(withPrompt)
     copyButton(withPrompt)?.click()
     await flushCopy()
@@ -238,6 +240,10 @@ describe('foggle-path-card Copy prompt for your AI', () => {
     expect(copyButton(withoutPrompt)).toBeNull()
     expect(withoutPrompt.shadowRoot?.textContent ?? '').not.toContain('Copy prompt for your AI')
     expect(withoutPrompt.shadowRoot?.textContent ?? '').toContain('Check local setup')
+    expect(withoutPrompt.shadowRoot?.querySelectorAll('[data-primary-cta="true"]').length).toBe(1)
+    expect(withoutPrompt.shadowRoot?.querySelector('[data-primary-cta="true"]')?.textContent?.trim()).toBe(
+      'Check local setup',
+    )
   })
 
   it('renders a 48px CTA skeleton while loading when aiPrompt is valid', async () => {

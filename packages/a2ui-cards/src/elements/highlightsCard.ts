@@ -1,6 +1,7 @@
 import { html } from 'lit'
 import { FoggleCardBase } from './cardBase.js'
 import { readBreakdownSlots, suppressionNote, type BreakdownItem, type BreakdownSlots } from './cardSlots.js'
+import { readOwn } from '../security/prototype.js'
 import { clampFinite, sparklinePaths } from './svgGeometry.js'
 
 export class FoggleHighlightsCard extends FoggleCardBase {
@@ -19,7 +20,7 @@ export class FoggleHighlightsCard extends FoggleCardBase {
 
   private renderLoading() {
     const slots = this.slots()
-    const rows = slots.items.length > 0 ? slots.items : PRODUCT_LOADING_ROWS
+    const rows = loadingHighlightRows(this.model(), slots)
     const note = suppressionNote(slots.actorKind, slots.suppressedGroups)
     return html`
       <section class="card-editorial tight" aria-busy="true" aria-label="Loading breakdown">
@@ -151,6 +152,16 @@ const PRODUCT_LOADING_ROWS: readonly BreakdownItem[] = [
   { label: 'row-2', valueLabel: '', eyebrow: 'Needs a look', detail: 'detail' },
   { label: 'row-3', valueLabel: '', eyebrow: 'Quiet corners', detail: 'detail' },
 ]
+
+function loadingHighlightRows(
+  model: Readonly<Record<string, unknown>>,
+  slots: BreakdownSlots,
+): readonly BreakdownItem[] {
+  const raw = readOwn(model, 'items')
+  if (Array.isArray(raw) && raw.length === 0) return []
+  if (slots.items.length > 0) return slots.items
+  return PRODUCT_LOADING_ROWS
+}
 
 function highlightList(rows: readonly BreakdownItem[], row: (item: BreakdownItem) => unknown) {
   if (rows.length === 0) return html``

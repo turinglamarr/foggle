@@ -121,6 +121,34 @@ describe('empty array props do not leak product-web demo defaults', () => {
     expect(card.shadowRoot?.querySelector('.path-note')).toBeNull()
   })
 
+  it('draws no loading pills when neutral steps are [] and suggestedPrompts is omitted', async () => {
+    const card = document.createElement('foggle-path-card') as FogglePathCard
+    card.state = 'loading'
+    card.dataModel = { preset: 'neutral', steps: [] }
+    document.body.append(card)
+    await card.updateComplete
+    expect(card.shadowRoot?.querySelectorAll('.path-row').length).toBe(0)
+    expect(card.shadowRoot?.querySelectorAll('.pill-btn').length).toBe(0)
+    expect(card.shadowRoot?.querySelector('.pills-grid')).toBeNull()
+  })
+
+  it('draws no loading highlight rows when items is []', async () => {
+    const card = document.createElement('foggle-highlights-card') as FoggleHighlightsCard
+    card.state = 'loading'
+    card.dataModel = { items: [] }
+    document.body.append(card)
+    await card.updateComplete
+    expect(card.shadowRoot?.querySelectorAll('.hl-row').length).toBe(0)
+    expect(card.shadowRoot?.querySelector('.hl-list')).toBeNull()
+  })
+
+  it('skips an empty legend container when heroVisual.legend is []', async () => {
+    const card = await mountCard<FoggleConformanceCard>('foggle-conformance-card', {
+      heroVisual: { kind: 'constellation', legend: [] },
+    })
+    expect(card.shadowRoot?.querySelector('.gp-legend')).toBeNull()
+  })
+
   it('draws no loading placeholders when steps and suggestedPrompts are []', async () => {
     const card = document.createElement('foggle-path-card') as FogglePathCard
     card.state = 'loading'

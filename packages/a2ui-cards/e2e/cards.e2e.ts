@@ -276,6 +276,12 @@ test('shows the path-card copy CTA on desktop and mobile with axe and 48px heigh
     await expect(button).toBeVisible()
     const height = await button.evaluate((node) => node.getBoundingClientRect().height)
     expect(height).toBeGreaterThanOrEqual(48)
+    if (view.query === 'path-cta-empty') {
+      const primaryCount = await card.evaluate(
+        (node) => node.shadowRoot?.querySelectorAll('[data-primary-cta="true"]').length ?? 0,
+      )
+      expect(primaryCount).toBe(1)
+    }
     await button.click()
     await expect(card.getByRole('button', { name: 'Copied prompt for your AI' })).toBeVisible()
     const accessibility = await new AxeBuilder({ page }).analyze()
