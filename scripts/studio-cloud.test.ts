@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   authReady,
+  cloudConfigFromDefines,
   ingestReady,
   isAllowedCloudUrl,
+  loadCloudConfig,
   mergeCloudConfig,
   parseCloudConfig,
 } from '../demo/src/cloudConfig.ts'
@@ -130,6 +132,27 @@ describe('cloud config', () => {
       clientId: LIVE.clientId,
       projectId: '',
     })
+  })
+
+  it('loads cloud-config.json and keeps an empty projectId for membership rollups', async () => {
+    const fetchImpl = vi.fn(async () => {
+      return new Response(JSON.stringify({ ...LIVE, projectId: '' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+    await expect(loadCloudConfig(fetchImpl, './cloud-config.json', false)).resolves.toEqual({
+      ...LIVE,
+      projectId: '',
+    })
+    expect(fetchImpl).toHaveBeenCalledWith('./cloud-config.json', { cache: 'no-store' })
+  })
+
+  it('falls back to baked defines when cloud-config.json is not readable', async () => {
+    const fetchImpl = vi.fn(async () => new Response('denied', { status: 403 })) as unknown as typeof fetch
+    await expect(loadCloudConfig(fetchImpl, './cloud-config.json', false)).resolves.toEqual(
+      cloudConfigFromDefines(false),
+    )
   })
 })
 
@@ -327,6 +350,26 @@ describe('rollup reads and suggestions', () => {
     await expect(
       fetchRollups({ apiUrl: LIVE.apiUrl, projectId: '', accessToken: 'tok', fetchImpl: okFetch }),
     ).resolves.toMatchObject({ ok: true })
+    expect(okFetch.mock.calls.map((call) => String(call[0]))).toEqual([
+      'https://api.example.test/v1/rollups?days=7',
+    ])
+    const projectFetch = vi.fn(async () => {
+      return new Response(JSON.stringify(sample), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+    await expect(
+      fetchRollups({
+        apiUrl: LIVE.apiUrl,
+        projectId: 'proj_abc',
+        accessToken: 'tok',
+        fetchImpl: projectFetch,
+      }),
+    ).resolves.toMatchObject({ ok: true })
+    expect(projectFetch.mock.calls.map((call) => String(call[0]))).toEqual([
+      'https://api.example.test/v1/rollups?days=7&projectId=proj_abc',
+    ])
     await expect(
       fetchRollups({
         apiUrl: LIVE.apiUrl,

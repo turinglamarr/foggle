@@ -7,11 +7,13 @@ import {
   clearAnonymousId,
   createEmitter,
   getOrCreateSessionId,
+  isSafePropertyKey,
   localStorageSafe,
   memoryStorage,
   resolveAnonymousId,
   sessionStorageSafe,
   sinkConsentState,
+  utf8Bytes,
 } from '@foggle/core'
 import type { FogglePrimitive, FoggleSink, FoggleStorage } from '@foggle/core'
 import {
@@ -97,6 +99,206 @@ function compactWebProperties(
     if (value === undefined) return acc
     return { ...acc, [key]: value }
   }, {})
+}
+
+const MAX_PROPERTY_STRING_BYTES = 256
+const MAX_PROPERTY_KEYS = 32
+const MAX_PROPERTIES_JSON_BYTES = 4096
+const UNSAFE_TEXT = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/g
+
+const CORE_INTERACTION_KEYS: ReadonlySet<string> = new Set([
+  'widget',
+  'slot',
+  'position',
+  'interaction_type',
+  'interacted',
+  'route',
+  'profile',
+  'bucket',
+  'value',
+  'load_mode',
+])
+
+const ALLOWED_INTERACTION_META_KEYS: ReadonlySet<string> = new Set([
+  'source',
+  'element',
+  'role',
+  'action',
+  'widgetName',
+  'component',
+  'description',
+  'userAgent',
+  'platform',
+  'language',
+  'viewport',
+  'url',
+  'key',
+])
+
+const ALLOWED_INTERACTION_KEY_VALUES: ReadonlySet<string> = new Set([
+  'Enter',
+  ' ',
+  'Space',
+  'Escape',
+  'Tab',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+])
+
+function clipUtf8(value: string, maxBytes: number): string {
+  if (utf8Bytes(value) <= maxBytes) return value
+  const clipped = new TextDecoder().decode(new TextEncoder().encode(value).slice(0, maxBytes))
+  if (clipped.endsWith('\uFFFD')) return clipped.slice(0, -1)
+  return clipped
+}
+
+function stripUnsafeText(value: string): string {
+  return value.replace(UNSAFE_TEXT, '')
+}
+
+function cleanedMetaString(value: string): string | undefined {
+  const clipped = clipUtf8(stripUnsafeText(value), MAX_PROPERTY_STRING_BYTES)
+  if (clipped.length === 0) return undefined
+  return clipped
+}
+
+function sanitizedInteractionUrl(value: string): string | undefined {
+  try {
+    const parsed = new URL(value)
+    const allowedProtocol = parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    if (!allowedProtocol) return undefined
+    const sanitizedPathname = parsed.pathname.replace(/;[^/]*/g, '')
+    return `${parsed.protocol}//${parsed.host}${sanitizedPathname}`
+  } catch {
+    return undefined
+  }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function nestedMetaEntries(value: unknown): readonly (readonly [string, unknown])[] {
+  if (!isPlainRecord(value)) return []
+  return Object.entries(value)
+}
+
+function collectMetaEntries(
+  meta: Record<string, unknown>,
+): readonly (readonly [string, unknown])[] {
+  return Object.entries(meta).flatMap(([key, value]) => {
+    if (key === 'detail' || key === 'env') return nestedMetaEntries(value)
+    return [[key, value] as const]
+  })
+}
+
+function viewportFromUnknown(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (!isPlainRecord(value)) return undefined
+  if (typeof value.width !== 'number' || typeof value.height !== 'number') return undefined
+  return `${value.width}x${value.height}`
+}
+
+function allowedInteractionKey(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  if (!ALLOWED_INTERACTION_KEY_VALUES.has(value)) return undefined
+  return value
+}
+
+function cleanedInteractionUrl(value: string): string | undefined {
+  const sanitized = sanitizedInteractionUrl(value)
+  if (sanitized === undefined) return undefined
+  return cleanedMetaString(sanitized)
+}
+
+function primitiveMetaValue(key: string, value: unknown): FogglePrimitive | undefined {
+  if (key === 'key') return allowedInteractionKey(value)
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value !== 'string') return undefined
+  if (key === 'url') return cleanedInteractionUrl(value)
+  return cleanedMetaString(value)
+}
+
+function keepViewportProperty(
+  acc: Record<string, FogglePrimitive>,
+  value: unknown,
+): Record<string, FogglePrimitive> {
+  const viewport = viewportFromUnknown(value)
+  if (viewport === undefined) return acc
+  const cleaned = cleanedMetaString(viewport)
+  if (cleaned === undefined) return acc
+  return { ...acc, viewport: cleaned }
+}
+
+function keepMetaProperty(
+  acc: Record<string, FogglePrimitive>,
+  key: string,
+  value: unknown,
+): Record<string, FogglePrimitive> {
+  if (!ALLOWED_INTERACTION_META_KEYS.has(key)) return acc
+  if (CORE_INTERACTION_KEYS.has(key)) return acc
+  if (!isSafePropertyKey(key)) return acc
+  if (key === 'viewport') return keepViewportProperty(acc, value)
+  const primitive = primitiveMetaValue(key, value)
+  if (primitive === undefined) return acc
+  return { ...acc, [key]: primitive }
+}
+
+function flatInteractionMeta(
+  meta: Record<string, unknown> | undefined,
+): Record<string, FogglePrimitive> {
+  if (meta === undefined) return {}
+  return collectMetaEntries(meta).reduce(
+    (acc, [key, value]) => keepMetaProperty(acc, key, value),
+    {} as Record<string, FogglePrimitive>,
+  )
+}
+
+function withinInteractionWireLimits(properties: Record<string, FogglePrimitive>): boolean {
+  if (Object.keys(properties).length > MAX_PROPERTY_KEYS) return false
+  return utf8Bytes(JSON.stringify(properties)) <= MAX_PROPERTIES_JSON_BYTES
+}
+
+function metaPropertyBytes(value: FogglePrimitive): number {
+  return utf8Bytes(JSON.stringify(value))
+}
+
+function largestMetaKey(properties: Record<string, FogglePrimitive>): string | undefined {
+  const metaKeys = Object.keys(properties).filter((key) => !CORE_INTERACTION_KEYS.has(key))
+  if (metaKeys.length === 0) return undefined
+  return metaKeys.reduce((largest, key) => {
+    if (metaPropertyBytes(properties[key]) > metaPropertyBytes(properties[largest])) return key
+    return largest
+  })
+}
+
+function withoutProperty(
+  properties: Record<string, FogglePrimitive>,
+  key: string,
+): Record<string, FogglePrimitive> {
+  return Object.entries(properties).reduce<Record<string, FogglePrimitive>>(
+    (acc, [entryKey, value]) => {
+      if (entryKey === key) return acc
+      return { ...acc, [entryKey]: value }
+    },
+    {},
+  )
+}
+
+function boundInteractionProperties(
+  properties: Record<string, FogglePrimitive>,
+): Record<string, FogglePrimitive> {
+  if (withinInteractionWireLimits(properties)) return properties
+  const dropKey = largestMetaKey(properties)
+  if (dropKey === undefined) return properties
+  return boundInteractionProperties(withoutProperty(properties, dropKey))
 }
 
 function emitWebEvent(
@@ -491,16 +693,19 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$interaction',
         user: userId,
         session,
-        properties: compactWebProperties({
-          widget: id,
-          slot: widget?.slot,
-          position,
-          interaction_type: type,
-          interacted: true,
-          route,
-          profile: resolved.profileId,
-          bucket: resolved.bucket,
-        }),
+        properties: boundInteractionProperties(
+          compactWebProperties({
+            ...flatInteractionMeta(meta),
+            widget: id,
+            slot: widget?.slot,
+            position,
+            interaction_type: type,
+            interacted: true,
+            route,
+            profile: resolved.profileId,
+            bucket: resolved.bucket,
+          }),
+        ),
       })
     },
     [config, emitter, nowFn, resolved, route, session, userId],

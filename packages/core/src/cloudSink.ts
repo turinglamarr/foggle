@@ -86,6 +86,10 @@ function defaultSleep(ms: number): Promise<void> {
   })
 }
 
+function fetchFromGlobal(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return globalThis.fetch(input, init)
+}
+
 function trimQueue(
   queue: readonly FoggleEvent[],
   maxQueueSize: number,
@@ -252,7 +256,8 @@ async function sendWithRetry(
   }
 
   try {
-    const response = await deps.fetchImpl(deps.url, {
+    const { fetchImpl } = deps
+    const response = await fetchImpl(deps.url, {
       method: 'POST',
       headers: { 'content-type': deps.contentType },
       body,
@@ -352,7 +357,7 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
   const maxRetries = clampNonNegativeInt(options.maxRetries, DEFAULT_MAX_RETRIES)
   const retryBaseDelayMs = clampNonNegativeInt(options.retryBaseDelayMs, DEFAULT_RETRY_BASE_DELAY_MS)
   const contentType: CloudSinkContentType = options.contentType ?? 'text/plain'
-  const fetchImpl = options.fetchImpl ?? fetch
+  const fetchImpl = options.fetchImpl ?? fetchFromGlobal
   const sleepImpl = options.sleepImpl ?? defaultSleep
   const beaconFn = resolveBeaconFn(options.beaconImpl)
   const bufferedByInterval = (options.flushIntervalMs ?? 0) > 0
