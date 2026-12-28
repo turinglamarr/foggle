@@ -198,7 +198,7 @@ describe('public rollup reads and suggestions', () => {
     await expect(fetchRollups({ apiUrl: LIVE.apiUrl, fetchImpl: failingFetch })).resolves.toEqual({
       ok: false,
       status: 503,
-      error: 'Rollup read failed (503)',
+      error: 'Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.',
     })
     await expect(fetchRollups({ apiUrl: LIVE.apiUrl, fetchImpl: malformedFetch })).resolves.toMatchObject({
       ok: false,
@@ -214,6 +214,25 @@ describe('public rollup reads and suggestions', () => {
     expect(suggestionsFromRollups({ ...sample, rollups: [] })[0]?.priority).toBe('high')
   })
 
+  it('writes every suggestion in plain English with no pipeline jargon', () => {
+    const parsed = parseRollupReadData(sample)
+    const busySample = parseRollupReadData({
+      ...sample,
+      rollups: sample.rollups.map((row) => ({ ...row, counts: 40 })),
+    })
+    const allSuggestions = [
+      ...suggestionsFromRollups({ ...sample, rollups: [] }),
+      ...(parsed === null ? [] : suggestionsFromRollups(parsed)),
+      ...(busySample === null ? [] : suggestionsFromRollups(busySample)),
+    ]
+    expect(allSuggestions.length).toBeGreaterThan(2)
+    allSuggestions.forEach((suggestion) => {
+      expect(`${suggestion.title} ${suggestion.detail}`).not.toMatch(
+        /dailyrollups|firehose|ingest|api url|dev backend|sign-in|sign in|cognito|rollup/i,
+      )
+    })
+  })
+
   it('gates UI states on apiUrl only, with no signed-out state', () => {
     expect(cloudUiStatus({ config: EMPTY, loading: false, error: '', data: null })).toBe('offline')
     expect(cloudUiStatus({ config: API_ONLY, loading: true, error: '', data: null })).toBe('loading')
@@ -222,7 +241,7 @@ describe('public rollup reads and suggestions', () => {
       cloudUiStatus({ config: API_ONLY, loading: false, error: '', data: parseRollupReadData(sample) }),
     ).toBe('live')
     expect(
-      cloudUiStatus({ config: LIVE, loading: false, error: 'Rollup read failed (503)', data: null }),
+      cloudUiStatus({ config: LIVE, loading: false, error: 'Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.', data: null }),
     ).toBe('error')
   })
 })
@@ -246,6 +265,9 @@ describe('CloudGlobalView markup', () => {
     truncated: false,
   })
 
+  const BANNED_GLOBAL_COPY =
+    /dailyrollups|firehose|ingest|api url|proj_|project|dev backend|sign-in|sign in|sign out|cognito|rollup|updatedat|fixture/i
+
   function renderGlobal(input: {
     readonly config: typeof EMPTY
     readonly loading?: boolean
@@ -264,26 +286,31 @@ describe('CloudGlobalView markup', () => {
     )
   }
 
-  it('renders live rollups when only apiUrl is configured, with no sign-in or Cognito copy', () => {
+  it('renders live public sample data when only apiUrl is configured, with plain-English copy', () => {
     const markup = renderGlobal({ config: API_ONLY, data })
-    expect(markup).toContain('Live cloud metrics')
-    expect(markup).toContain('proj_public')
+    expect(markup).toContain('Live public sample data')
+    expect(markup).toContain('2026-12-20 to 2026-12-26')
+    expect(markup).toContain('Last updated Dec 29, 2025')
+    expect(markup).not.toContain('proj_public')
     expect(markup).toContain('wallet.balance')
     expect(markup).toContain('Refresh')
-    expect(markup).not.toMatch(/sign in|sign out|cognito/i)
+    expect(markup).not.toMatch(BANNED_GLOBAL_COPY)
   })
 
   it('renders the error state with Refresh and no sign-out', () => {
-    const markup = renderGlobal({ config: LIVE, error: 'Rollup read failed (503)' })
-    expect(markup).toContain('Could not read live rollups')
-    expect(markup).toContain('Rollup read failed (503)')
-    expect(markup).not.toMatch(/sign in|sign out|cognito/i)
+    const markup = renderGlobal({
+      config: LIVE,
+      error: 'Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.',
+    })
+    expect(markup).toContain('Couldn’t load public sample data')
+    expect(markup).toContain('Try Refresh in a moment.')
+    expect(markup).not.toMatch(BANNED_GLOBAL_COPY)
   })
 
   it('renders offline copy without Cognito or sign-in when apiUrl is not set', () => {
     const markup = renderGlobal({ config: EMPTY })
     expect(markup).toContain('Global is offline')
-    expect(markup).toContain('no cloud API URL')
-    expect(markup).not.toMatch(/sign in|sign out|cognito/i)
+    expect(markup).toContain('Global isn’t connected in this build yet')
+    expect(markup).not.toMatch(BANNED_GLOBAL_COPY)
   })
 })

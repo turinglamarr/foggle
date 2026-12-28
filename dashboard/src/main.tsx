@@ -718,7 +718,7 @@ function Sidebar({
             type="button"
             className={`studio-scope-option${scope === 'global' ? ' is-active' : ''}`}
             aria-pressed={scope === 'global'}
-            title="Dev backend: global routing and global usage aggregates"
+            title="Global: public sample usage from Foggle Cloud"
             onClick={() => onScopeChange('global')}
           >
             Global
@@ -822,7 +822,7 @@ function Sidebar({
               </span>
               <span className="studio-capture-status" role="status">
                 <i className="studio-dot" aria-hidden="true" />
-                Cloud rollups
+                Public sample data
               </span>
             </div>
           </div>
@@ -854,7 +854,7 @@ function Topbar({
   const meta = VIEW_META[tab]
   const subtitle =
     scope === 'global'
-      ? 'Public read-only DailyRollups from Foggle Cloud. No sign-in needed.'
+      ? 'Live public sample data from Foggle Cloud.'
       : meta.subtitle
   const consent = controller.consent
   return (
@@ -894,9 +894,9 @@ function Topbar({
             {fromThisBuild} from this build
           </span>
         ) : (
-          <span className="studio-chip studio-chip-quiet" title="Global scope uses backend aggregates">
+          <span className="studio-chip studio-chip-quiet" title="Global shows public sample usage from Foggle Cloud">
             <Icon name="layers" size={13} />
-            Global · dev backend
+            Global · Foggle Cloud
           </span>
         )}
         <span className="studio-chip studio-chip-build" title="Build id attached to every emitted event">
@@ -2535,8 +2535,8 @@ function App() {
 
           <footer className="studio-foot">
             {scope === 'global'
-              ? `Global scope reads public DailyRollups from Foggle Cloud with no sign-in. Personalized scope shows live data from this browser for build ${BUILD_ID}.`
-              : 'Personalized scope uses this browser’s events. When cloud ingest is configured, the live demo also posts those events to Foggle Cloud. Bytes come from the real esbuild metafile of the demo widgets.'}
+              ? `Global shows public sample data from Foggle Cloud. Personalized shows live data from this browser for build ${BUILD_ID}.`
+              : 'Personalized scope uses this browser’s events. When Foggle Cloud is connected, the live demo also sends those events there. Bytes come from the real esbuild metafile of the demo widgets.'}
           </footer>
         </main>
       </div>

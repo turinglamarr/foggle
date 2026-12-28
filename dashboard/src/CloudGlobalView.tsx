@@ -23,9 +23,19 @@ export function cloudUiStatus(input: {
   return 'loading'
 }
 
+const UPDATED_AT_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'UTC',
+  timeZoneName: 'short',
+})
+
 function formatUpdatedAt(updatedAt: number | undefined): string {
   if (updatedAt === undefined || updatedAt <= 0) return 'not yet'
-  return new Date(updatedAt).toISOString()
+  return UPDATED_AT_FORMAT.format(new Date(updatedAt))
 }
 
 function SuggestionList({ suggestions }: { suggestions: readonly CloudSuggestion[] }) {
@@ -66,8 +76,8 @@ export function CloudGlobalView({
         <section className="studio-panel studio-global-panel" aria-label="Global source">
           <h2>Global is offline</h2>
           <p>
-            This build has no cloud API URL, so Studio stays in local fixture mode. Personalized
-            scope still uses this browser’s events.
+            Global isn’t connected in this build yet, so there’s no public sample data to
+            show. Personalized still uses this browser’s events.
           </p>
           <button type="button" className="studio-btn studio-btn-primary" onClick={onUsePersonalized}>
             Back to Personalized
@@ -81,8 +91,8 @@ export function CloudGlobalView({
     return (
       <div className="studio-stack">
         <section className="studio-panel studio-global-panel" aria-label="Global source">
-          <h2>Loading live rollups</h2>
-          <p>Fetching the last 7 days of DailyRollups.</p>
+          <h2>Loading public sample data</h2>
+          <p>Getting the last 7 days of public sample data from Foggle Cloud.</p>
         </section>
       </div>
     )
@@ -92,7 +102,7 @@ export function CloudGlobalView({
     return (
       <div className="studio-stack">
         <section className="studio-panel studio-global-panel" aria-label="Global source">
-          <h2>Could not read live rollups</h2>
+          <h2>Couldn’t load public sample data</h2>
           <p role="alert">{error}</p>
           <div className="studio-cloud-actions">
             <button type="button" className="studio-btn studio-btn-primary" onClick={onRefresh}>
@@ -109,12 +119,12 @@ export function CloudGlobalView({
 
   return (
     <div className="studio-stack">
-      <section className="studio-panel studio-global-panel" aria-label="Live cloud rollups">
+      <section className="studio-panel studio-global-panel" aria-label="Live public sample data">
         <div className="studio-cloud-head">
           <div>
-            <h2>Live cloud metrics</h2>
+            <h2>Live public sample data</h2>
             <p>
-              Project <code>{data?.projectId}</code> · {data?.startDate} to {data?.endDate}
+              {data?.startDate} to {data?.endDate}
             </p>
           </div>
           <div className="studio-cloud-actions">
@@ -124,8 +134,8 @@ export function CloudGlobalView({
           </div>
         </div>
         <p className="studio-cloud-meta">
-          updatedAt {formatUpdatedAt(updatedAt)}. Firehose and the rollup job usually lag 60–90
-          seconds behind ingest.
+          Last updated {formatUpdatedAt(updatedAt)}. New activity can take a minute or two to
+          show up.
         </p>
         <table className="studio-cloud-table">
           <thead>

@@ -57,6 +57,9 @@ interface RecordedRequest {
   readonly headers: Readonly<Record<string, string>>
 }
 
+const BANNED_GLOBAL_COPY =
+  /dailyrollups|firehose|ingest|api url|proj_|dev backend|sign-in|sign in|sign out|cognito|rollup|updatedat|fixture/i
+
 const SAMPLE_ROLLUPS = {
   projectId: 'proj_689b3f8250db7522838c60b9f1525cea',
   startDate: '2026-12-20',
@@ -247,6 +250,7 @@ describe('studio strict self CSP and public Global rollups', () => {
         await page.getByRole('button', { name: 'Global' }).click()
         await page.getByText('Global is offline').waitFor()
         expect(await page.getByRole('button', { name: 'Sign in' }).count()).toBe(0)
+        expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
       } finally {
         await browser.close()
       }
@@ -275,11 +279,17 @@ describe('studio strict self CSP and public Global rollups', () => {
           })
           await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
           await page.getByRole('button', { name: 'Global' }).click()
-          await page.getByText('Live cloud metrics').waitFor()
+          await page.getByRole('heading', { name: 'Live public sample data' }).waitFor()
           expect(await page.getByText('wallet.balance').count()).toBeGreaterThan(0)
           expect(await page.getByRole('button', { name: 'Refresh' }).count()).toBe(1)
           expect(await page.getByRole('button', { name: /sign in|sign out/i }).count()).toBe(0)
           expect(await page.getByText(/cognito|sign in/i).count()).toBe(0)
+          const globalText = await page.locator('.studio-app').innerText()
+          expect(globalText).toContain('Last updated')
+          expect(globalText).not.toMatch(BANNED_GLOBAL_COPY)
+          expect(await page.getByRole('button', { name: 'Global' }).getAttribute('title')).not.toMatch(
+            BANNED_GLOBAL_COPY,
+          )
           expect(rollupRequests.current.length).toBeGreaterThan(0)
           rollupRequests.current.forEach((recorded) => {
             expect(recorded.url).toBe('https://api.example.test/v1/public/studio-demo/rollups?days=7')
@@ -311,8 +321,9 @@ describe('studio strict self CSP and public Global rollups', () => {
           })
           await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
           await page.getByRole('button', { name: 'Global' }).click()
-          await page.getByText('Could not read live rollups').waitFor()
-          expect(await page.getByText('Rollup read failed (503)').count()).toBe(1)
+          await page.getByText('Couldn’t load public sample data').waitFor()
+          expect(await page.getByText('Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.').count()).toBe(1)
+          expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
           expect(await page.getByRole('button', { name: /sign in|sign out/i }).count()).toBe(0)
         } finally {
           await browser.close()
