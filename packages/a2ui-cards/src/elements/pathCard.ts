@@ -1,7 +1,7 @@
 import { html } from 'lit'
 import { FoggleCardBase } from './cardBase.js'
-import { readFunnelSlots, suppressionNote, type FunnelSlots, type FunnelStep } from './cardSlots.js'
-import { MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
+import { readFunnelSlots, cardNote, suppressionNote, type FunnelSlots, type FunnelStep } from './cardSlots.js'
+import { MAX_AI_PROMPT_BYTES, sanitizePrompt, sanitizePromptList } from '../security/promptGuard.js'
 import { readOwn } from '../security/prototype.js'
 import { clampFinite } from './svgGeometry.js'
 
@@ -55,7 +55,7 @@ export class FogglePathCard extends FoggleCardBase {
         <span class="section-title skel-copy" aria-hidden="true">${slots.title}</span>
         ${pathList(steps, loadingStepRow)}
         ${insightNote(slots.insight, true)}
-        ${note === undefined ? html`` : html`<p class="path-note skel-copy" aria-hidden="true">${note}</p>`}
+        ${cardNote(note, true)}
         ${promptPills(prompts, (prompt) => html`<span class="pill-btn skel-copy" aria-hidden="true">${prompt}</span>`)}
         ${copyCtaSkeleton(this.safeAiPrompt())}
       </section>
@@ -64,10 +64,13 @@ export class FogglePathCard extends FoggleCardBase {
 
   private renderEmpty() {
     const slots = this.slots()
+    const note = suppressionNote(slots.actorKind, slots.suppressedGroups)
     return html`
       <section class="card-surface" aria-label="Step sequence empty state">
         <h2 class="state-title">${slots.emptyTitle}</h2>
         <p class="state-copy">${slots.emptyCopy}</p>
+        ${cardNote(note)}
+        ${promptPills(emptyStatePrompts(this.model()), (prompt) => this.renderPromptPill(prompt))}
         ${emptySetupButton(this.safeAiPrompt(), () => this.emitAction('run_first_check', { card: 'path' }))}
         ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
       </section>
@@ -105,14 +108,15 @@ export class FogglePathCard extends FoggleCardBase {
         <h2 class="section-title">${slots.title}</h2>
         ${pathList(slots.steps, (step) => populatedStepRow(step))}
         ${insightNote(slots.insight, false)}
-        ${note === undefined ? html`` : html`<p class="path-note">${note}</p>`}
-        ${promptPills(
-          slots.suggestedPrompts,
-          (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,
-        )}
+        ${cardNote(note)}
+        ${promptPills(slots.suggestedPrompts, (prompt) => this.renderPromptPill(prompt))}
         ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
       </section>
     `
+  }
+
+  private renderPromptPill(prompt: string) {
+    return html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`
   }
 
   private async copyAiPrompt(): Promise<void> {
@@ -139,6 +143,12 @@ export class FogglePathCard extends FoggleCardBase {
     window.clearTimeout(this.copyTimer)
     this.copyTimer = undefined
   }
+}
+
+function emptyStatePrompts(model: Readonly<Record<string, unknown>>): readonly string[] {
+  const suggested = readOwn(model, 'suggestedPrompts')
+  const raw = suggested !== undefined ? suggested : readOwn(model, 'prompts')
+  return sanitizePromptList(raw, 4)
 }
 
 function emptySetupButton(safePrompt: string | undefined, onCheck: () => void) {

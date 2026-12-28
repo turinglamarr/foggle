@@ -1,6 +1,6 @@
 import { html } from 'lit'
 import { FoggleCardBase } from './cardBase.js'
-import { readBreakdownSlots, suppressionNote, type BreakdownItem, type BreakdownSlots } from './cardSlots.js'
+import { readBreakdownSlots, cardNote, suppressionNote, type BreakdownItem, type BreakdownSlots } from './cardSlots.js'
 import { readOwn } from '../security/prototype.js'
 import { clampFinite, sparklinePaths } from './svgGeometry.js'
 
@@ -29,8 +29,8 @@ export class FoggleHighlightsCard extends FoggleCardBase {
           <span class="section-count skel-copy" aria-hidden="true">${slots.countLabel}</span>
         </div>
         ${highlightList(rows, (row) => this.renderLoadingRow(row, slots.rowVisual))}
-        ${slots.footnote === undefined ? html`` : html`<p class="path-note skel-copy" aria-hidden="true">${slots.footnote}</p>`}
-        ${note === undefined ? html`` : html`<p class="path-note skel-copy" aria-hidden="true">${note}</p>`}
+        ${cardNote(slots.footnote, true)}
+        ${cardNote(note, true)}
         ${highlightPills(slots.suggestedPrompts, (prompt) => html`<span class="pill-btn skel-copy" aria-hidden="true">${prompt}</span>`)}
       </section>
     `
@@ -58,10 +58,12 @@ export class FoggleHighlightsCard extends FoggleCardBase {
 
   private renderEmpty() {
     const slots = this.slots()
+    const note = suppressionNote(slots.actorKind, slots.suppressedGroups)
     return html`
       <section class="card-surface" aria-label="Breakdown empty state">
         <h2 class="state-title">${slots.emptyTitle}</h2>
         <p class="state-copy">${slots.emptyCopy}</p>
+        ${cardNote(note)}
         <button type="button" class="btn-primary" data-primary-cta="true" aria-label="Check again" @click=${() => this.emitAction('refresh_highlights', { card: 'highlights' })}>Check again</button>
       </section>
     `
@@ -100,8 +102,8 @@ export class FoggleHighlightsCard extends FoggleCardBase {
           <span class="section-count">${slots.countLabel}</span>
         </div>
         ${highlightList(slots.items, (row) => this.renderRow(row, slots.rowVisual))}
-        ${slots.footnote === undefined ? html`` : html`<p class="path-note">${slots.footnote}</p>`}
-        ${note === undefined ? html`` : html`<p class="path-note">${note}</p>`}
+        ${cardNote(slots.footnote)}
+        ${cardNote(note)}
         ${highlightPills(
           slots.suggestedPrompts,
           (prompt) => html`<button type="button" class="pill-btn" aria-label=${prompt} @click=${() => this.emitAction('send_prompt', { prompt })}>${prompt}</button>`,

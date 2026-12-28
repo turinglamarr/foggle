@@ -1,3 +1,4 @@
+import { html } from 'lit'
 import { readOwn } from '../security/prototype.js'
 import { sanitizePromptList } from '../security/promptGuard.js'
 import { humanizePropertyKey, isSafePropertyKey, plainTypeLabel, sanitizeDescription } from '../security/propertyGuard.js'
@@ -440,6 +441,12 @@ function readFunnelInsight(model: Readonly<Record<string, unknown>>, preset: Car
 function productWebPrompts(preset: CardPreset): readonly string[] {
   if (preset === 'product-web') return [...PRODUCT_WEB_PROMPTS]
   return []
+}
+
+export function cardNote(text: string | undefined, loading = false) {
+  if (text === undefined) return html``
+  if (loading) return html`<p class="path-note skel-copy" aria-hidden="true">${text}</p>`
+  return html`<p class="path-note">${text}</p>`
 }
 
 export function suppressionNote(actorKind: 'person' | 'device', suppressedGroups: number): string | undefined {
