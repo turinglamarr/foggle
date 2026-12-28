@@ -22,13 +22,11 @@ function asViews(events: readonly FoggleEventV2[]): FoggleEvent[] {
 }
 import { WIDGET_LABELS } from '../../demo/src/config'
 import { DemoExperience } from '../../demo/src/experience'
-import { authReady, cloudConfigFromDefines, loadCloudConfig } from '../../demo/src/cloudConfig'
+import { cloudConfigFromDefines, loadCloudConfig } from '../../demo/src/cloudConfig'
 import type { CloudConfig } from '../../demo/src/cloudConfig'
 import { useLiveDemo } from '../../demo/src/useLiveDemo'
 import type { DemoController } from '../../demo/src/useLiveDemo'
 import { CloudGlobalView } from './CloudGlobalView'
-import { completePendingSignIn, hostedUiLogoutUrl, startHostedUiSignIn } from './cloudAuth'
-import { clearPkceStorage } from './cloudSession'
 import { fetchRollups } from './rollups'
 import type { RollupReadData } from './rollups'
 import '../../demo/src/styles.css'
@@ -856,7 +854,7 @@ function Topbar({
   const meta = VIEW_META[tab]
   const subtitle =
     scope === 'global'
-      ? 'Live DailyRollups from Foggle Cloud after Cognito sign-in.'
+      ? 'Public read-only DailyRollups from Foggle Cloud. No sign-in needed.'
       : meta.subtitle
   const consent = controller.consent
   return (
@@ -2327,7 +2325,6 @@ function App() {
   const [focusWidget, setFocusWidget] = useState<string | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>(cloudConfigFromDefines)
-  const [accessToken, setAccessToken] = useState('')
   const [cloudLoading, setCloudLoading] = useState(false)
   const [cloudError, setCloudError] = useState('')
   const [cloudData, setCloudData] = useState<RollupReadData | null>(null)
@@ -2407,28 +2404,15 @@ function App() {
 
   useEffect(() => {
     const abort = new AbortController()
-    void loadCloudConfig().then(async (config) => {
+    void loadCloudConfig().then((config) => {
       if (abort.signal.aborted) return
       setCloudConfig(config)
-      const pending = await completePendingSignIn({
-        config,
-        origin: window.location.origin,
-      })
-      if (abort.signal.aborted || pending === null) return
-      if (!pending.ok) {
-        setCloudError(pending.error)
-        setScope('global')
-        return
-      }
-      setAccessToken(pending.accessToken)
-      setScope('global')
-      window.history.replaceState(null, '', '/studio/')
     })
     return () => abort.abort()
   }, [])
 
   const refreshCloud = () => {
-    if (accessToken.length === 0 || !authReady(cloudConfig)) return
+    if (cloudConfig.apiUrl.length === 0) return
     rollupAbortRef.current?.abort()
     const abort = new AbortController()
     rollupAbortRef.current = abort
@@ -2436,8 +2420,6 @@ function App() {
     setCloudError('')
     void fetchRollups({
       apiUrl: cloudConfig.apiUrl,
-      projectId: cloudConfig.projectId,
-      accessToken,
       signal: abort.signal,
     }).then((result) => {
       if (abort.signal.aborted) return
@@ -2452,25 +2434,12 @@ function App() {
   }
 
   useEffect(() => {
-    if (accessToken.length === 0 || !authReady(cloudConfig)) return
+    if (cloudConfig.apiUrl.length === 0) return
     refreshCloud()
     return () => {
       rollupAbortRef.current?.abort()
     }
-  }, [accessToken, cloudConfig])
-
-  const handleSignIn = () => {
-    void startHostedUiSignIn(cloudConfig, window.location.origin)
-  }
-
-  const handleSignOut = () => {
-    rollupAbortRef.current?.abort()
-    clearPkceStorage()
-    setAccessToken('')
-    setCloudData(null)
-    setCloudError('')
-    window.location.assign(hostedUiLogoutUrl(cloudConfig, window.location.origin))
-  }
+  }, [cloudConfig])
 
   const openSuggestions = (filter: SuggestionFilter) => {
     setSuggestionFilter(filter)
@@ -2502,12 +2471,9 @@ function App() {
           {scope === 'global' ? (
             <CloudGlobalView
               config={cloudConfig}
-              accessToken={accessToken}
               loading={cloudLoading}
               error={cloudError}
               data={cloudData}
-              onSignIn={handleSignIn}
-              onSignOut={handleSignOut}
               onRefresh={refreshCloud}
               onUsePersonalized={() => selectScope('personalized')}
             />
@@ -2569,7 +2535,7 @@ function App() {
 
           <footer className="studio-foot">
             {scope === 'global'
-              ? `Global scope reads DailyRollups after Cognito sign-in. Personalized scope shows live data from this browser for build ${BUILD_ID}.`
+              ? `Global scope reads public DailyRollups from Foggle Cloud with no sign-in. Personalized scope shows live data from this browser for build ${BUILD_ID}.`
               : 'Personalized scope uses this browser’s events. When cloud ingest is configured, the live demo also posts those events to Foggle Cloud. Bytes come from the real esbuild metafile of the demo widgets.'}
           </footer>
         </main>

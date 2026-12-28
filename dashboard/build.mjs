@@ -86,18 +86,6 @@ const result = await build({
 copyFileSync(resolve(dashboard, 'index.html'), resolve(out, 'index.html'))
 cpSync(resolve(root, 'site/brand'), resolve(out, 'brand'), { recursive: true })
 
-const authOut = resolve(dashboard, 'dist-auth')
-rmSync(authOut, { recursive: true, force: true })
-mkdirSync(authOut, { recursive: true })
-await build({
-  entryPoints: [resolve(dashboard, 'src/callback.ts')],
-  bundle: true,
-  format: 'esm',
-  outfile: resolve(authOut, 'callback.js'),
-  logLevel: 'warning',
-})
-copyFileSync(resolve(dashboard, 'auth-callback/index.html'), resolve(authOut, 'index.html'))
-
 const warnings = result.warnings?.length ?? 0
 console.log(
   `foggle Studio built -> ${out} (${Object.keys(audit.metafile.outputs).length} widget outputs, ${warnings} warning${warnings === 1 ? '' : 's'})`,

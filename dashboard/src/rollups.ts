@@ -83,23 +83,21 @@ export function parseRollupReadData(raw: unknown): RollupReadData | null {
   }
 }
 
-export function rollupsUrl(apiUrl: string, projectId: string): string {
-  const base = `${apiUrl.replace(/\/$/, '')}/v1/rollups?days=7`
-  if (projectId.length === 0) return base
-  return `${base}&projectId=${encodeURIComponent(projectId)}`
+export const DEFAULT_ROLLUP_DAYS = 7
+
+export function publicStudioRollupsUrl(apiUrl: string, days: number = DEFAULT_ROLLUP_DAYS): string {
+  return `${apiUrl.replace(/\/$/, '')}/v1/public/studio-demo/rollups?days=${encodeURIComponent(String(days))}`
 }
 
 export async function fetchRollups(input: {
   readonly apiUrl: string
-  readonly projectId: string
-  readonly accessToken: string
+  readonly days?: number
   readonly fetchImpl?: typeof fetch
   readonly signal?: AbortSignal
 }): Promise<RollupReadResult> {
   const fetchImpl = input.fetchImpl ?? fetch
   try {
-    const response = await fetchImpl(rollupsUrl(input.apiUrl, input.projectId), {
-      headers: { Authorization: `Bearer ${input.accessToken}` },
+    const response = await fetchImpl(publicStudioRollupsUrl(input.apiUrl, input.days), {
       signal: input.signal,
     })
     if (!response.ok) {

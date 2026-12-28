@@ -1,9 +1,8 @@
 import type { CloudConfig } from '../../demo/src/cloudConfig.js'
-import { authReady } from '../../demo/src/cloudConfig.js'
 import type { CloudSuggestion, RollupReadData } from './rollups.js'
 import { latestUpdatedAt, suggestionsFromRollups } from './rollups.js'
 
-export type CloudUiStatus = 'offline' | 'signed-out' | 'loading' | 'error' | 'live'
+export type CloudUiStatus = 'offline' | 'loading' | 'error' | 'live'
 
 export interface CloudUiModel {
   readonly status: CloudUiStatus
@@ -13,13 +12,11 @@ export interface CloudUiModel {
 
 export function cloudUiStatus(input: {
   readonly config: CloudConfig
-  readonly accessToken: string
   readonly loading: boolean
   readonly error: string
   readonly data: RollupReadData | null
 }): CloudUiStatus {
-  if (!authReady(input.config)) return 'offline'
-  if (input.accessToken.length === 0) return 'signed-out'
+  if (input.config.apiUrl.length === 0) return 'offline'
   if (input.loading) return 'loading'
   if (input.error.length > 0) return 'error'
   if (input.data !== null) return 'live'
@@ -46,26 +43,20 @@ function SuggestionList({ suggestions }: { suggestions: readonly CloudSuggestion
 
 export function CloudGlobalView({
   config,
-  accessToken,
   loading,
   error,
   data,
-  onSignIn,
-  onSignOut,
   onRefresh,
   onUsePersonalized,
 }: {
   config: CloudConfig
-  accessToken: string
   loading: boolean
   error: string
   data: RollupReadData | null
-  onSignIn: () => void
-  onSignOut: () => void
   onRefresh: () => void
   onUsePersonalized: () => void
 }) {
-  const status = cloudUiStatus({ config, accessToken, loading, error, data })
+  const status = cloudUiStatus({ config, loading, error, data })
   const suggestions = data === null ? [] : suggestionsFromRollups(data)
   const updatedAt = data === null ? undefined : latestUpdatedAt(data.rollups)
 
@@ -75,35 +66,12 @@ export function CloudGlobalView({
         <section className="studio-panel studio-global-panel" aria-label="Global source">
           <h2>Global is offline</h2>
           <p>
-            This build has no cloud config, so Studio stays in local fixture mode. Personalized scope
-            still uses this browser’s events.
+            This build has no cloud API URL, so Studio stays in local fixture mode. Personalized
+            scope still uses this browser’s events.
           </p>
           <button type="button" className="studio-btn studio-btn-primary" onClick={onUsePersonalized}>
             Back to Personalized
           </button>
-        </section>
-      </div>
-    )
-  }
-
-  if (status === 'signed-out') {
-    return (
-      <div className="studio-stack">
-        <section className="studio-panel studio-global-panel" aria-label="Global source">
-          <h2>Sign in to read live rollups</h2>
-          <p>
-            Global metrics come from Foggle Cloud after Cognito sign-in. The access token stays in
-            memory only.
-          </p>
-          {error.length > 0 ? <p role="alert">{error}</p> : null}
-          <div className="studio-cloud-actions">
-            <button type="button" className="studio-btn studio-btn-primary" onClick={onSignIn}>
-              Sign in
-            </button>
-            <button type="button" className="studio-btn" onClick={onUsePersonalized}>
-              Back to Personalized
-            </button>
-          </div>
         </section>
       </div>
     )
@@ -130,8 +98,8 @@ export function CloudGlobalView({
             <button type="button" className="studio-btn studio-btn-primary" onClick={onRefresh}>
               Refresh
             </button>
-            <button type="button" className="studio-btn" onClick={onSignOut}>
-              Sign out
+            <button type="button" className="studio-btn" onClick={onUsePersonalized}>
+              Back to Personalized
             </button>
           </div>
         </section>
@@ -152,9 +120,6 @@ export function CloudGlobalView({
           <div className="studio-cloud-actions">
             <button type="button" className="studio-btn studio-btn-primary" onClick={onRefresh}>
               Refresh
-            </button>
-            <button type="button" className="studio-btn" onClick={onSignOut}>
-              Sign out
             </button>
           </div>
         </div>

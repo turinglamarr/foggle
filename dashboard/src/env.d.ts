@@ -8,7 +8,7 @@ declare const __DEMO_BUILD_ID__: string
 declare const __FOGGLE_INGEST_URL__: string
 /** Optional local ingest write key. Empty keeps fixture mode. Never commit a real key. */
 declare const __FOGGLE_WRITE_KEY__: string
-/** Optional local HTTP API URL for authenticated rollup reads. */
+/** Optional local HTTP API URL for public read-only Studio rollup reads. */
 declare const __FOGGLE_API_URL__: string
 /** Optional local Cognito Hosted UI origin. */
 declare const __FOGGLE_COGNITO_DOMAIN__: string
