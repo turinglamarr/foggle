@@ -1,7 +1,8 @@
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { applyFoggleMcpServerUrl, resolveFoggleMcpServerUrl } from './connect-ai-server-url.mjs'
 
 // Assembles publish/: the exact tree the live site serves, and the tree
 // `site/serve.mjs` previews locally. Always rebuilds the Studio bundle first
@@ -23,6 +24,9 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const out = resolve(root, 'publish')
 
+console.log('building marketing cards ...')
+execSync('node scripts/build-marketing-cards.mjs', { cwd: root, stdio: 'inherit' })
+
 console.log('building dashboard ...')
 execSync('node build.mjs', { cwd: resolve(root, 'dashboard'), stdio: 'inherit' })
 
@@ -33,6 +37,11 @@ cpSync(resolve(root, 'site'), out, {
   recursive: true,
   filter: (src) => !src.endsWith('serve.mjs'),
 })
+
+const foggleMcpServerUrl = resolveFoggleMcpServerUrl()
+const marketingIndexPath = resolve(out, 'index.html')
+writeFileSync(marketingIndexPath, applyFoggleMcpServerUrl(readFileSync(marketingIndexPath, 'utf8'), foggleMcpServerUrl))
+console.log('marketing connect server url -> ' + foggleMcpServerUrl)
 cpSync(resolve(root, 'docs/guide.md'), resolve(out, 'docs/guide.md'))
 cpSync(resolve(root, 'site-light'), resolve(out, 'light'), { recursive: true })
 cpSync(resolve(root, 'dashboard/dist'), resolve(out, 'studio'), { recursive: true })
