@@ -42,6 +42,24 @@ const LIVE_CONFIG = {
   projectId: '',
 }
 
+const API_ONLY_CONFIG = {
+  ingestUrl: '',
+  writeKey: '',
+  apiUrl: 'https://api.example.test',
+  cognitoDomain: '',
+  clientId: '',
+  projectId: '',
+}
+
+interface RecordedRequest {
+  readonly url: string
+  readonly method: string
+  readonly headers: Readonly<Record<string, string>>
+}
+
+const BANNED_GLOBAL_COPY =
+  /dailyrollups|firehose|ingest|api url|proj_|dev backend|sign-in|sign in|sign out|cognito|rollup|updatedat|fixture/i
+
 const SAMPLE_ROLLUPS = {
   projectId: 'proj_689b3f8250db7522838c60b9f1525cea',
   startDate: '2026-12-20',
@@ -74,9 +92,7 @@ function resolvePublishFile(urlPath: string): string | null {
   if (decoded.includes('\0')) return null
   if (decoded.split(/[\\/]/).includes('..')) return null
   const rewritten =
-    decoded === '/auth/callback' || decoded === '/auth/callback/'
-      ? '/auth/callback/index.html'
-      : decoded === '/studio' || decoded === '/studio/'
+    decoded === '/studio' || decoded === '/studio/'
         ? '/studio/index.html'
         : decoded.endsWith('/')
           ? `${decoded}index.html`
@@ -185,25 +201,18 @@ beforeAll(() => {
   removeLiveConfig()
 }, 60_000)
 
-describe('studio and auth callback strict self CSP', () => {
-  it('keeps published Studio and callback HTML free of inline script, style, and data URIs', () => {
+describe('studio strict self CSP and public Global rollups', () => {
+  it('keeps published Studio HTML free of inline script, style, and data URIs, and publishes no auth callback', () => {
     const studioHtml = readFileSync(join(publishDir, 'studio/index.html'), 'utf8')
-    const callbackHtml = readFileSync(join(publishDir, 'auth/callback/index.html'), 'utf8')
     expect(inlineScriptTags(studioHtml)).toEqual([])
-    expect(inlineScriptTags(callbackHtml)).toEqual([])
     expect(studioHtml).not.toMatch(/<style\b/i)
-    expect(callbackHtml).not.toMatch(/<style\b/i)
     expect(studioHtml).not.toMatch(/\sstyle\s*=/i)
-    expect(callbackHtml).not.toMatch(/\sstyle\s*=/i)
     expect(studioHtml).not.toMatch(/\b(?:src|href)\s*=\s*["']data:/i)
-    expect(callbackHtml).not.toMatch(/\b(?:src|href)\s*=\s*["']data:/i)
     expect(existsSync(join(publishDir, 'studio/bundle.js'))).toBe(true)
-    expect(existsSync(join(publishDir, 'auth/callback/callback.js'))).toBe(true)
-    expect(callbackHtml).toContain('src="/auth/callback/callback.js"')
-    expect(callbackHtml).not.toContain('src="./callback.js"')
+    expect(existsSync(join(publishDir, 'auth'))).toBe(false)
   })
 
-  it('renders /studio/ and /auth/callback/ under the enforced CloudFront CSP', async () => {
+  it('renders /studio/ under the enforced CloudFront CSP', async () => {
     await withPublishServer(async (origin) => {
       const browser = await chromium.launch()
       try {
@@ -226,75 +235,7 @@ describe('studio and auth callback strict self CSP', () => {
         expect(studioAudit.inlineStyleTags).toBe(0)
         expect(studioAudit.dataUris).toBe(0)
         expect(studioAudit.violations).toEqual([])
-
-        const callbackResponse = await page.goto(`${origin}/auth/callback/`, {
-          waitUntil: 'domcontentloaded',
-        })
-        expect(callbackResponse?.ok()).toBe(true)
-        const callbackLanding = await renderedAudit(page)
-        expect(callbackLanding.violations).toEqual([])
-        expect(callbackLanding.inlineStyles).toBe(0)
-        expect(callbackLanding.inlineScripts).toBe(0)
-        expect(callbackLanding.inlineStyleTags).toBe(0)
-        await page.waitForURL('**/studio/')
-        await page.waitForSelector('.studio-app')
-        const callbackAudit = await renderedAudit(page)
-        expect(callbackAudit.violations).toEqual([])
-        expect(callbackAudit.inlineStyles).toBe(0)
         await captureStudioScreenshot(page, process.env.STUDIO_CSP_SCREENSHOT_PATH)
-      } finally {
-        await browser.close()
-      }
-    })
-  }, 45_000)
-
-  it('loads /auth/callback without a trailing slash after the CloudFront rewrite', async () => {
-    await withPublishServer(async (origin) => {
-      const browser = await chromium.launch()
-      try {
-        const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-        const missing = { current: [] as readonly string[] }
-        page.on('response', (response) => {
-          if (response.status() !== 404) return
-          missing.current = [...missing.current, response.url()]
-        })
-        await page.addInitScript(() => {
-          const pageWindow = window as Window & { __cspViolations?: readonly string[] }
-          pageWindow.__cspViolations = []
-          document.addEventListener('securitypolicyviolation', (event) => {
-            const current = pageWindow.__cspViolations ?? []
-            pageWindow.__cspViolations = [...current, `${event.violatedDirective} ${event.blockedURI}`]
-          })
-          const originalSetItem = sessionStorage.setItem.bind(sessionStorage)
-          sessionStorage.setItem = (key: string, value: string) => {
-            if (key === 'foggle:pkce-code:v1') {
-              originalSetItem('test:pkce-code', value)
-            }
-            originalSetItem(key, value)
-          }
-          if (sessionStorage.getItem('foggle:pkce:v1') === null) {
-            originalSetItem(
-              'foggle:pkce:v1',
-              JSON.stringify({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' }),
-            )
-          }
-        })
-        const callbackJs = await page.request.get(`${origin}/auth/callback/callback.js`)
-        expect(callbackJs.status()).toBe(200)
-        const callbackResponse = await page.goto(`${origin}/auth/callback?code=auth-code&state=good-state`, {
-          waitUntil: 'domcontentloaded',
-        })
-        expect(callbackResponse?.ok()).toBe(true)
-        expect(callbackResponse?.headers()['content-security-policy']).toBe(STRICT_SELF_CSP)
-        const landing = await renderedAudit(page)
-        expect(landing.violations).toEqual([])
-        await page.waitForURL('**/studio/')
-        await page.waitForSelector('.studio-app')
-        const pending = await page.evaluate(() => sessionStorage.getItem('test:pkce-code'))
-        expect(pending).toContain('auth-code')
-        expect(missing.current.filter((url) => !url.endsWith('/studio/cloud-config.json'))).toEqual([])
-        const after = await renderedAudit(page)
-        expect(after.violations).toEqual([])
       } finally {
         await browser.close()
       }
@@ -309,71 +250,52 @@ describe('studio and auth callback strict self CSP', () => {
         await page.getByRole('button', { name: 'Global' }).click()
         await page.getByText('Global is offline').waitFor()
         expect(await page.getByRole('button', { name: 'Sign in' }).count()).toBe(0)
+        expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
       } finally {
         await browser.close()
       }
     })
   }, 30_000)
 
-  it('shows signed-out state when cloud config is present', async () => {
-    writeLiveConfig()
-    try {
-      await withPublishServer(async (origin) => {
-        const { browser, page } = await openStudioPage(origin)
-        try {
-          await page.getByRole('button', { name: 'Global' }).click()
-          await page.getByRole('button', { name: 'Sign in' }).waitFor()
-          expect(await page.getByText('Sign in to read live rollups').count()).toBe(1)
-        } finally {
-          await browser.close()
-        }
-      })
-    } finally {
-      removeLiveConfig()
-    }
-  }, 30_000)
-
-  it('renders live rollups after a mocked PKCE exchange', async () => {
-    writeLiveConfig()
+  it('reads public rollups without sign-in when only apiUrl is configured', async () => {
+    writeFileSync(cloudConfigPath, `${JSON.stringify(API_ONLY_CONFIG)}\n`)
     try {
       await withPublishServer(async (origin) => {
         const browser = await chromium.launch()
         try {
           const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-          await page.route('https://cognito.example.test/**', async (route) => {
-            await route.fulfill({
-              status: 200,
-              contentType: 'application/json',
-              body: JSON.stringify({ access_token: 'memory-token', token_type: 'Bearer' }),
-            })
-          })
+          const rollupRequests = { current: [] as readonly RecordedRequest[] }
           await page.route('https://api.example.test/**', async (route) => {
+            const request = route.request()
+            rollupRequests.current = [
+              ...rollupRequests.current,
+              { url: request.url(), method: request.method(), headers: await request.allHeaders() },
+            ]
             await route.fulfill({
               status: 200,
               contentType: 'application/json',
               body: JSON.stringify(SAMPLE_ROLLUPS),
             })
           })
-          await page.addInitScript(() => {
-            sessionStorage.setItem(
-              'foggle:pkce:v1',
-              JSON.stringify({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' }),
-            )
-            sessionStorage.setItem(
-              'foggle:pkce-code:v1',
-              JSON.stringify({ code: 'auth-code', state: 'good-state' }),
-            )
-          })
           await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
-          await page.getByText('Live cloud metrics').waitFor()
+          await page.getByRole('button', { name: 'Global' }).click()
+          await page.getByRole('heading', { name: 'Live public sample data' }).waitFor()
           expect(await page.getByText('wallet.balance').count()).toBeGreaterThan(0)
           expect(await page.getByRole('button', { name: 'Refresh' }).count()).toBe(1)
-          expect(await page.getByText('60–90').count()).toBeGreaterThan(0)
-          const stored = await page.evaluate(() => ({
-            local: { ...localStorage },
-            session: { ...sessionStorage },
-          }))
-          expect(JSON.stringify(stored)).not.toContain('memory-token')
+          expect(await page.getByRole('button', { name: /sign in|sign out/i }).count()).toBe(0)
+          expect(await page.getByText(/cognito|sign in/i).count()).toBe(0)
+          const globalText = await page.locator('.studio-app').innerText()
+          expect(globalText).toContain('Last updated')
+          expect(globalText).not.toMatch(BANNED_GLOBAL_COPY)
+          expect(await page.getByRole('button', { name: 'Global' }).getAttribute('title')).not.toMatch(
+            BANNED_GLOBAL_COPY,
+          )
+          expect(rollupRequests.current.length).toBeGreaterThan(0)
+          rollupRequests.current.forEach((recorded) => {
+            expect(recorded.url).toBe('https://api.example.test/v1/public/studio-demo/rollups?days=7')
+            expect(recorded.method).toBe('GET')
+            expect(Object.keys(recorded.headers)).not.toContain('authorization')
+          })
         } finally {
           await browser.close()
         }
@@ -383,84 +305,26 @@ describe('studio and auth callback strict self CSP', () => {
     }
   }, 45_000)
 
-  it('shows a signed-out alert when token exchange fails and clears PKCE storage', async () => {
+  it('shows an error state with no sign-in prompt when the public rollup read fails', async () => {
     writeLiveConfig()
     try {
       await withPublishServer(async (origin) => {
         const browser = await chromium.launch()
         try {
           const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-          await page.route('https://cognito.example.test/**', async (route) => {
+          await page.route('https://api.example.test/**', async (route) => {
             await route.fulfill({
-              status: 400,
+              status: 503,
               contentType: 'application/json',
-              body: JSON.stringify({ error: 'invalid_grant' }),
+              body: JSON.stringify({ error: 'unavailable' }),
             })
-          })
-          await page.addInitScript(() => {
-            sessionStorage.setItem(
-              'foggle:pkce:v1',
-              JSON.stringify({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' }),
-            )
-            sessionStorage.setItem(
-              'foggle:pkce-code:v1',
-              JSON.stringify({ code: 'auth-code', state: 'good-state' }),
-            )
           })
           await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
           await page.getByRole('button', { name: 'Global' }).click()
-          await page.getByRole('alert').waitFor()
-          expect(await page.getByRole('alert').textContent()).toContain('Token exchange failed (400)')
-          expect(await page.getByRole('button', { name: 'Sign in' }).count()).toBe(1)
-          const stored = await page.evaluate(() => ({
-            session: sessionStorage.getItem('foggle:pkce:v1'),
-            code: sessionStorage.getItem('foggle:pkce-code:v1'),
-          }))
-          expect(stored.session).toBeNull()
-          expect(stored.code).toBeNull()
-        } finally {
-          await browser.close()
-        }
-      })
-    } finally {
-      removeLiveConfig()
-    }
-  }, 45_000)
-
-  it('shows an error state when rollup reads return 401', async () => {
-    writeLiveConfig()
-    try {
-      await withPublishServer(async (origin) => {
-        const browser = await chromium.launch()
-        try {
-          const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
-          await page.route('https://cognito.example.test/**', async (route) => {
-            await route.fulfill({
-              status: 200,
-              contentType: 'application/json',
-              body: JSON.stringify({ access_token: 'memory-token', token_type: 'Bearer' }),
-            })
-          })
-          await page.route('https://api.example.test/**', async (route) => {
-            await route.fulfill({
-              status: 401,
-              contentType: 'application/json',
-              body: JSON.stringify({ error: 'unauthorized' }),
-            })
-          })
-          await page.addInitScript(() => {
-            sessionStorage.setItem(
-              'foggle:pkce:v1',
-              JSON.stringify({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' }),
-            )
-            sessionStorage.setItem(
-              'foggle:pkce-code:v1',
-              JSON.stringify({ code: 'auth-code', state: 'good-state' }),
-            )
-          })
-          await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
-          await page.getByText('Could not read live rollups').waitFor()
-          expect(await page.getByText('Rollup read failed (401)').count()).toBe(1)
+          await page.getByText('Couldn’t load public sample data').waitFor()
+          expect(await page.getByText('Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.').count()).toBe(1)
+          expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
+          expect(await page.getByRole('button', { name: /sign in|sign out/i }).count()).toBe(0)
         } finally {
           await browser.close()
         }

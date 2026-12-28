@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   authReady,
@@ -8,32 +9,11 @@ import {
   mergeCloudConfig,
   parseCloudConfig,
 } from '../demo/src/cloudConfig.ts'
-import { completeAuthCallback } from '../dashboard/src/callback.ts'
-import { completePendingSignIn, exchangeAccessToken } from '../dashboard/src/cloudAuth.ts'
-import {
-  PKCE_CODE_KEY,
-  PKCE_STORAGE_KEY,
-  acceptCallbackState,
-  clearPkceStorage,
-  readPendingAuthCode,
-  readPkceSession,
-  savePendingAuthCode,
-  savePkceSession,
-} from '../dashboard/src/cloudSession.ts'
-import { cloudUiStatus } from '../dashboard/src/CloudGlobalView.tsx'
-import {
-  authorizeUrl,
-  callbackRedirectUri,
-  createPkceSession,
-  logoutUrl,
-  s256Challenge,
-  statesMatch,
-  tokenRequestBody,
-} from '../dashboard/src/pkce.ts'
+import { CloudGlobalView, cloudUiStatus } from '../dashboard/src/CloudGlobalView.tsx'
 import {
   fetchRollups,
   parseRollupReadData,
-  rollupsUrl,
+  publicStudioRollupsUrl,
   suggestionsFromRollups,
 } from '../dashboard/src/rollups.ts'
 
@@ -55,28 +35,9 @@ const LIVE = {
   projectId: '',
 }
 
-function memoryStorage(): Storage {
-  const values = new Map<string, string>()
-  return {
-    get length() {
-      return values.size
-    },
-    clear() {
-      values.clear()
-    },
-    getItem(key: string) {
-      return values.get(key) ?? null
-    },
-    key(index: number) {
-      return [...values.keys()][index] ?? null
-    },
-    removeItem(key: string) {
-      values.delete(key)
-    },
-    setItem(key: string, value: string) {
-      values.set(key, value)
-    },
-  }
+const API_ONLY = {
+  ...EMPTY,
+  apiUrl: 'https://api.example.test',
 }
 
 afterEach(() => {
@@ -156,153 +117,7 @@ describe('cloud config', () => {
   })
 })
 
-describe('PKCE helpers', () => {
-  it('creates a 32-byte state and 64-byte verifier', () => {
-    const session = createPkceSession('/studio/', (size) => new Uint8Array(size).fill(7))
-    expect(session.state).toHaveLength(32)
-    expect(session.verifier).toHaveLength(64)
-    expect(session.returnTo).toBe('/studio/')
-  })
-
-  it('builds an S256 challenge with Web Crypto', async () => {
-    const challenge = await s256Challenge('verifier-value')
-    expect(challenge).toMatch(/^[A-Za-z0-9_-]+$/)
-    expect(challenge.includes('+')).toBe(false)
-    expect(challenge.includes('/')).toBe(false)
-    expect(await s256Challenge('verifier-value')).toBe(challenge)
-  })
-
-  it('rejects a mismatched callback state', () => {
-    expect(statesMatch('abc', 'abc')).toBe(true)
-    expect(statesMatch('abc', 'xyz')).toBe(false)
-    expect(acceptCallbackState({ state: 'abc', verifier: 'v', returnTo: '/studio/' }, 'xyz')).toBe(
-      false,
-    )
-  })
-
-  it('builds authorize, token, and logout URLs for the registered callback', () => {
-    const url = authorizeUrl({
-      cognitoDomain: LIVE.cognitoDomain,
-      clientId: LIVE.clientId,
-      redirectUri: callbackRedirectUri('https://dev.foggle.turinglamarr.xyz'),
-      state: 'state-1',
-      challenge: 'challenge-1',
-    })
-    expect(url.startsWith(`${LIVE.cognitoDomain}/oauth2/authorize?`)).toBe(true)
-    expect(url).toContain('code_challenge_method=S256')
-    expect(url).toContain('redirect_uri=https%3A%2F%2Fdev.foggle.turinglamarr.xyz%2Fauth%2Fcallback')
-    expect(tokenRequestBody({
-      clientId: LIVE.clientId,
-      redirectUri: 'https://dev.foggle.turinglamarr.xyz/auth/callback',
-      code: 'code-1',
-      verifier: 'verifier-1',
-    })).toContain('code_verifier=verifier-1')
-    expect(logoutUrl(LIVE.cognitoDomain, LIVE.clientId, 'https://dev.foggle.turinglamarr.xyz')).toBe(
-      `${LIVE.cognitoDomain}/logout?client_id=test-client&logout_uri=https%3A%2F%2Fdev.foggle.turinglamarr.xyz`,
-    )
-  })
-})
-
-describe('callback and token exchange', () => {
-  it('stores a one-time code after a matching callback and rejects a mismatch', () => {
-    const storage = memoryStorage()
-    vi.stubGlobal('sessionStorage', storage)
-    savePkceSession({ state: 'good-state', verifier: 'verifier', returnTo: '/studio/' })
-    const assigned = { current: [] as readonly string[] }
-    completeAuthCallback({
-      search: '?code=auth-code&state=good-state',
-      assign: (url) => {
-        assigned.current = [...assigned.current, url]
-      },
-    })
-    expect(readPendingAuthCode()).toEqual({ code: 'auth-code', state: 'good-state' })
-    expect(assigned.current).toEqual(['/studio/'])
-
-    savePkceSession({ state: 'good-state', verifier: 'verifier', returnTo: '/studio/' })
-    completeAuthCallback({
-      search: '?code=auth-code&state=bad-state',
-      assign: (url) => {
-        assigned.current = [...assigned.current, url]
-      },
-    })
-    expect(readPkceSession()).toBeNull()
-    expect(readPendingAuthCode()).toBeNull()
-  })
-
-  it('exchanges the code, keeps the token out of storage, and clears PKCE keys', async () => {
-    const storage = memoryStorage()
-    vi.stubGlobal('sessionStorage', storage)
-    savePkceSession({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' })
-    savePendingAuthCode({ code: 'auth-code', state: 'good-state' })
-    const fetchImpl = vi.fn(async () => {
-      return new Response(JSON.stringify({ access_token: 'memory-token', token_type: 'Bearer' }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
-    }) as unknown as typeof fetch
-
-    const result = await completePendingSignIn({
-      config: LIVE,
-      origin: 'https://dev.foggle.turinglamarr.xyz',
-      fetchImpl,
-    })
-
-    expect(result).toEqual({ ok: true, accessToken: 'memory-token', error: '' })
-    expect(storage.getItem(PKCE_STORAGE_KEY)).toBeNull()
-    expect(storage.getItem(PKCE_CODE_KEY)).toBeNull()
-    expect(storage.getItem('access_token')).toBeNull()
-    expect(JSON.stringify(storage)).not.toContain('memory-token')
-  })
-
-  it('does not POST the code when cloud auth is unconfigured', async () => {
-    const storage = memoryStorage()
-    vi.stubGlobal('sessionStorage', storage)
-    savePkceSession({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' })
-    savePendingAuthCode({ code: 'auth-code', state: 'good-state' })
-    const fetchImpl = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
-    const result = await completePendingSignIn({
-      config: EMPTY,
-      origin: 'https://dev.foggle.turinglamarr.xyz',
-      fetchImpl,
-    })
-    expect(result).toBeNull()
-    expect(fetchImpl).not.toHaveBeenCalled()
-    expect(readPkceSession()).toBeNull()
-    expect(readPendingAuthCode()).toBeNull()
-  })
-
-  it('clears a pending code when the PKCE session is missing', async () => {
-    const storage = memoryStorage()
-    vi.stubGlobal('sessionStorage', storage)
-    savePendingAuthCode({ code: 'auth-code', state: 'good-state' })
-    const result = await completePendingSignIn({
-      config: LIVE,
-      origin: 'https://dev.foggle.turinglamarr.xyz',
-    })
-    expect(result).toBeNull()
-    expect(readPendingAuthCode()).toBeNull()
-  })
-
-  it('clears PKCE storage when the token endpoint fails', async () => {
-    const storage = memoryStorage()
-    vi.stubGlobal('sessionStorage', storage)
-    savePkceSession({ state: 'good-state', verifier: 'verifier-1', returnTo: '/studio/' })
-    savePendingAuthCode({ code: 'auth-code', state: 'good-state' })
-    const fetchImpl = vi.fn(async () => new Response('nope', { status: 400 })) as unknown as typeof fetch
-    const result = await exchangeAccessToken({
-      config: LIVE,
-      origin: 'https://dev.foggle.turinglamarr.xyz',
-      code: 'auth-code',
-      verifier: 'verifier-1',
-      fetchImpl,
-    })
-    expect(result.ok).toBe(false)
-    clearPkceStorage()
-    expect(readPkceSession()).toBeNull()
-  })
-})
-
-describe('rollup reads and suggestions', () => {
+describe('public rollup reads and suggestions', () => {
   const sample = {
     projectId: 'proj_689b3f8250db7522838c60b9f1525cea',
     startDate: '2026-12-20',
@@ -327,60 +142,67 @@ describe('rollup reads and suggestions', () => {
         updatedAt: 1_767_000_100_000,
       },
     ],
+    truncated: false,
   }
 
-  it('builds the /v1/rollups URL and parses a live payload', () => {
-    expect(rollupsUrl(LIVE.apiUrl, '')).toBe('https://api.example.test/v1/rollups?days=7')
-    expect(rollupsUrl(LIVE.apiUrl, 'proj_abc')).toBe(
-      'https://api.example.test/v1/rollups?days=7&projectId=proj_abc',
+  function jsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+
+  it('builds the public studio-demo rollups URL with days=7 by default', () => {
+    expect(publicStudioRollupsUrl(LIVE.apiUrl)).toBe(
+      'https://api.example.test/v1/public/studio-demo/rollups?days=7',
     )
+    expect(publicStudioRollupsUrl('https://api.example.test/', 14)).toBe(
+      'https://api.example.test/v1/public/studio-demo/rollups?days=14',
+    )
+  })
+
+  it('requests the public endpoint with no Authorization header and no projectId, and parses the payload', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(sample))
+
+    const result = await fetchRollups({
+      apiUrl: LIVE.apiUrl,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })
+
+    expect(result).toEqual({ ok: true, data: { ...sample, truncated: false } })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const [requestedUrl, requestInit] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit | undefined]
+    expect(requestedUrl).toBe('https://api.example.test/v1/public/studio-demo/rollups?days=7')
+    expect(new URL(requestedUrl).searchParams.has('projectId')).toBe(false)
+    const headerNames = [...new Headers(requestInit?.headers).keys()]
+    expect(headerNames).not.toContain('authorization')
+    expect(requestInit?.method ?? 'GET').toBe('GET')
+  })
+
+  it('passes an explicit days value through to the public endpoint', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(sample))
+    await fetchRollups({ apiUrl: LIVE.apiUrl, days: 30, fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(fetchImpl.mock.calls.map((call) => String(call[0]))).toEqual([
+      'https://api.example.test/v1/public/studio-demo/rollups?days=30',
+    ])
+  })
+
+  it('returns the parsed shape with projectId, startDate, endDate, rollups, and truncated', () => {
+    expect(parseRollupReadData({ ...sample, truncated: true })).toEqual({ ...sample, truncated: true })
     expect(parseRollupReadData(sample)?.rollups).toHaveLength(2)
   })
 
-  it('returns live data on 200 and an error on 401 or 403', async () => {
-    const okFetch = vi.fn(async () => {
-      return new Response(JSON.stringify(sample), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
-    }) as unknown as typeof fetch
-    const deniedFetch = vi.fn(async () => new Response('no', { status: 403 })) as unknown as typeof fetch
-    const unauthorizedFetch = vi.fn(async () => new Response('no', { status: 401 })) as unknown as typeof fetch
-
-    await expect(
-      fetchRollups({ apiUrl: LIVE.apiUrl, projectId: '', accessToken: 'tok', fetchImpl: okFetch }),
-    ).resolves.toMatchObject({ ok: true })
-    expect(okFetch.mock.calls.map((call) => String(call[0]))).toEqual([
-      'https://api.example.test/v1/rollups?days=7',
-    ])
-    const projectFetch = vi.fn(async () => {
-      return new Response(JSON.stringify(sample), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
-    }) as unknown as typeof fetch
-    await expect(
-      fetchRollups({
-        apiUrl: LIVE.apiUrl,
-        projectId: 'proj_abc',
-        accessToken: 'tok',
-        fetchImpl: projectFetch,
-      }),
-    ).resolves.toMatchObject({ ok: true })
-    expect(projectFetch.mock.calls.map((call) => String(call[0]))).toEqual([
-      'https://api.example.test/v1/rollups?days=7&projectId=proj_abc',
-    ])
-    await expect(
-      fetchRollups({
-        apiUrl: LIVE.apiUrl,
-        projectId: '',
-        accessToken: 'tok',
-        fetchImpl: unauthorizedFetch,
-      }),
-    ).resolves.toMatchObject({ ok: false, status: 401 })
-    await expect(
-      fetchRollups({ apiUrl: LIVE.apiUrl, projectId: '', accessToken: 'tok', fetchImpl: deniedFetch }),
-    ).resolves.toMatchObject({ ok: false, status: 403 })
+  it('reports the status on a failed read and a parse error on a malformed body', async () => {
+    const failingFetch = vi.fn(async () => new Response('no', { status: 503 })) as unknown as typeof fetch
+    const malformedFetch = vi.fn(async () => jsonResponse({ nope: true })) as unknown as typeof fetch
+    await expect(fetchRollups({ apiUrl: LIVE.apiUrl, fetchImpl: failingFetch })).resolves.toEqual({
+      ok: false,
+      status: 503,
+      error: 'Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.',
+    })
+    await expect(fetchRollups({ apiUrl: LIVE.apiUrl, fetchImpl: malformedFetch })).resolves.toMatchObject({
+      ok: false,
+    })
   })
 
   it('derives suggestions from rollup rows with pure rules', () => {
@@ -392,39 +214,103 @@ describe('rollup reads and suggestions', () => {
     expect(suggestionsFromRollups({ ...sample, rollups: [] })[0]?.priority).toBe('high')
   })
 
-  it('maps UI states for fixture, signed-out, live, and error', () => {
+  it('writes every suggestion in plain English with no pipeline jargon', () => {
+    const parsed = parseRollupReadData(sample)
+    const busySample = parseRollupReadData({
+      ...sample,
+      rollups: sample.rollups.map((row) => ({ ...row, counts: 40 })),
+    })
+    const allSuggestions = [
+      ...suggestionsFromRollups({ ...sample, rollups: [] }),
+      ...(parsed === null ? [] : suggestionsFromRollups(parsed)),
+      ...(busySample === null ? [] : suggestionsFromRollups(busySample)),
+    ]
+    expect(allSuggestions.length).toBeGreaterThan(2)
+    allSuggestions.forEach((suggestion) => {
+      expect(`${suggestion.title} ${suggestion.detail}`).not.toMatch(
+        /dailyrollups|firehose|ingest|api url|dev backend|sign-in|sign in|cognito|rollup/i,
+      )
+    })
+  })
+
+  it('gates UI states on apiUrl only, with no signed-out state', () => {
+    expect(cloudUiStatus({ config: EMPTY, loading: false, error: '', data: null })).toBe('offline')
+    expect(cloudUiStatus({ config: API_ONLY, loading: true, error: '', data: null })).toBe('loading')
+    expect(cloudUiStatus({ config: API_ONLY, loading: false, error: '', data: null })).toBe('loading')
     expect(
-      cloudUiStatus({ config: EMPTY, accessToken: '', loading: false, error: '', data: null }),
-    ).toBe('offline')
-    expect(
-      cloudUiStatus({ config: LIVE, accessToken: '', loading: false, error: '', data: null }),
-    ).toBe('signed-out')
-    expect(
-      cloudUiStatus({
-        config: LIVE,
-        accessToken: '',
-        loading: false,
-        error: 'Token exchange failed (400)',
-        data: null,
-      }),
-    ).toBe('signed-out')
-    expect(
-      cloudUiStatus({
-        config: LIVE,
-        accessToken: 'tok',
-        loading: false,
-        error: '',
-        data: parseRollupReadData(sample),
-      }),
+      cloudUiStatus({ config: API_ONLY, loading: false, error: '', data: parseRollupReadData(sample) }),
     ).toBe('live')
     expect(
-      cloudUiStatus({
-        config: LIVE,
-        accessToken: 'tok',
-        loading: false,
-        error: 'Rollup read failed (401)',
-        data: null,
-      }),
+      cloudUiStatus({ config: LIVE, loading: false, error: 'Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.', data: null }),
     ).toBe('error')
+  })
+})
+
+describe('CloudGlobalView markup', () => {
+  const data = parseRollupReadData({
+    projectId: 'proj_public',
+    startDate: '2026-12-20',
+    endDate: '2026-12-26',
+    rollups: [
+      {
+        date: '2026-12-26',
+        metric: 'widget',
+        dimension: 'wallet.balance',
+        counts: 8,
+        uniqueUsers: 2,
+        minUsers: 2,
+        updatedAt: 1_767_000_100_000,
+      },
+    ],
+    truncated: false,
+  })
+
+  const BANNED_GLOBAL_COPY =
+    /dailyrollups|firehose|ingest|api url|proj_|project|dev backend|sign-in|sign in|sign out|cognito|rollup|updatedat|fixture/i
+
+  function renderGlobal(input: {
+    readonly config: typeof EMPTY
+    readonly loading?: boolean
+    readonly error?: string
+    readonly data?: typeof data
+  }): string {
+    return renderToStaticMarkup(
+      CloudGlobalView({
+        config: input.config,
+        loading: input.loading ?? false,
+        error: input.error ?? '',
+        data: input.data ?? null,
+        onRefresh: () => undefined,
+        onUsePersonalized: () => undefined,
+      }),
+    )
+  }
+
+  it('renders live public sample data when only apiUrl is configured, with plain-English copy', () => {
+    const markup = renderGlobal({ config: API_ONLY, data })
+    expect(markup).toContain('Live public sample data')
+    expect(markup).toContain('2026-12-20 to 2026-12-26')
+    expect(markup).toContain('Last updated Dec 29, 2025')
+    expect(markup).not.toContain('proj_public')
+    expect(markup).toContain('wallet.balance')
+    expect(markup).toContain('Refresh')
+    expect(markup).not.toMatch(BANNED_GLOBAL_COPY)
+  })
+
+  it('renders the error state with Refresh and no sign-out', () => {
+    const markup = renderGlobal({
+      config: LIVE,
+      error: 'Foggle Cloud couldn’t return the public sample data (error 503). Try Refresh in a moment.',
+    })
+    expect(markup).toContain('Couldn’t load public sample data')
+    expect(markup).toContain('Try Refresh in a moment.')
+    expect(markup).not.toMatch(BANNED_GLOBAL_COPY)
+  })
+
+  it('renders offline copy without Cognito or sign-in when apiUrl is not set', () => {
+    const markup = renderGlobal({ config: EMPTY })
+    expect(markup).toContain('Global is offline')
+    expect(markup).toContain('Global isn’t connected in this build yet')
+    expect(markup).not.toMatch(BANNED_GLOBAL_COPY)
   })
 })

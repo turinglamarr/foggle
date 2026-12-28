@@ -83,33 +83,31 @@ export function parseRollupReadData(raw: unknown): RollupReadData | null {
   }
 }
 
-export function rollupsUrl(apiUrl: string, projectId: string): string {
-  const base = `${apiUrl.replace(/\/$/, '')}/v1/rollups?days=7`
-  if (projectId.length === 0) return base
-  return `${base}&projectId=${encodeURIComponent(projectId)}`
+export const DEFAULT_ROLLUP_DAYS = 7
+
+export function publicStudioRollupsUrl(apiUrl: string, days: number = DEFAULT_ROLLUP_DAYS): string {
+  return `${apiUrl.replace(/\/$/, '')}/v1/public/studio-demo/rollups?days=${encodeURIComponent(String(days))}`
 }
 
 export async function fetchRollups(input: {
   readonly apiUrl: string
-  readonly projectId: string
-  readonly accessToken: string
+  readonly days?: number
   readonly fetchImpl?: typeof fetch
   readonly signal?: AbortSignal
 }): Promise<RollupReadResult> {
   const fetchImpl = input.fetchImpl ?? fetch
   try {
-    const response = await fetchImpl(rollupsUrl(input.apiUrl, input.projectId), {
-      headers: { Authorization: `Bearer ${input.accessToken}` },
+    const response = await fetchImpl(publicStudioRollupsUrl(input.apiUrl, input.days), {
       signal: input.signal,
     })
     if (!response.ok) {
-      return { ok: false, status: response.status, error: `Rollup read failed (${response.status})` }
+      return { ok: false, status: response.status, error: `Foggle Cloud couldn’t return the public sample data (error ${response.status}). Try Refresh in a moment.` }
     }
     const parsed = parseRollupReadData(await response.json())
-    if (parsed === null) return { ok: false, status: 500, error: 'Rollup response was not valid JSON' }
+    if (parsed === null) return { ok: false, status: 500, error: 'Foggle Cloud sent public sample data that Studio couldn’t read. Try Refresh in a moment.' }
     return { ok: true, data: parsed }
   } catch {
-    return { ok: false, status: 0, error: 'Rollup read failed' }
+    return { ok: false, status: 0, error: 'Couldn’t reach Foggle Cloud. Check your connection and try Refresh.' }
   }
 }
 
@@ -140,7 +138,7 @@ export function suggestionsFromRollups(data: RollupReadData): readonly CloudSugg
       {
         title: 'Collect the first cloud events',
         detail:
-          'No DailyRollups rows landed in the last 7 days. Open the live demo so ingest can fill Firehose.',
+          'No public sample data has arrived for the last 7 days yet. Try the live demo, then refresh in a minute or two.',
         priority: 'high',
       },
     ]
@@ -164,7 +162,7 @@ export function suggestionsFromRollups(data: RollupReadData): readonly CloudSugg
       ? [
           {
             title: `Review ${quiet.length} quiet widget${quiet.length === 1 ? '' : 's'}`,
-            detail: `These widgets have fewer than 3 rolled-up events: ${quiet.map((row) => row.dimension).join(', ')}.`,
+            detail: `These widgets have fewer than 3 events: ${quiet.map((row) => row.dimension).join(', ')}.`,
             priority: 'medium',
           },
         ]
@@ -182,8 +180,8 @@ export function suggestionsFromRollups(data: RollupReadData): readonly CloudSugg
   if (collected.length > 0) return collected
   return [
     {
-      title: 'Cloud rollups look healthy',
-      detail: `${data.rollups.length} rows from ${data.startDate} to ${data.endDate}. Refresh after the next Firehose window.`,
+      title: 'Public sample data looks healthy',
+      detail: `${data.rollups.length} daily totals from ${data.startDate} to ${data.endDate}. Refresh in a minute or two to see newer activity.`,
       priority: 'low',
     },
   ]

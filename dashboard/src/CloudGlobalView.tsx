@@ -1,9 +1,8 @@
 import type { CloudConfig } from '../../demo/src/cloudConfig.js'
-import { authReady } from '../../demo/src/cloudConfig.js'
 import type { CloudSuggestion, RollupReadData } from './rollups.js'
 import { latestUpdatedAt, suggestionsFromRollups } from './rollups.js'
 
-export type CloudUiStatus = 'offline' | 'signed-out' | 'loading' | 'error' | 'live'
+export type CloudUiStatus = 'offline' | 'loading' | 'error' | 'live'
 
 export interface CloudUiModel {
   readonly status: CloudUiStatus
@@ -13,22 +12,30 @@ export interface CloudUiModel {
 
 export function cloudUiStatus(input: {
   readonly config: CloudConfig
-  readonly accessToken: string
   readonly loading: boolean
   readonly error: string
   readonly data: RollupReadData | null
 }): CloudUiStatus {
-  if (!authReady(input.config)) return 'offline'
-  if (input.accessToken.length === 0) return 'signed-out'
+  if (input.config.apiUrl.length === 0) return 'offline'
   if (input.loading) return 'loading'
   if (input.error.length > 0) return 'error'
   if (input.data !== null) return 'live'
   return 'loading'
 }
 
+const UPDATED_AT_FORMAT = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'UTC',
+  timeZoneName: 'short',
+})
+
 function formatUpdatedAt(updatedAt: number | undefined): string {
   if (updatedAt === undefined || updatedAt <= 0) return 'not yet'
-  return new Date(updatedAt).toISOString()
+  return UPDATED_AT_FORMAT.format(new Date(updatedAt))
 }
 
 function SuggestionList({ suggestions }: { suggestions: readonly CloudSuggestion[] }) {
@@ -46,26 +53,20 @@ function SuggestionList({ suggestions }: { suggestions: readonly CloudSuggestion
 
 export function CloudGlobalView({
   config,
-  accessToken,
   loading,
   error,
   data,
-  onSignIn,
-  onSignOut,
   onRefresh,
   onUsePersonalized,
 }: {
   config: CloudConfig
-  accessToken: string
   loading: boolean
   error: string
   data: RollupReadData | null
-  onSignIn: () => void
-  onSignOut: () => void
   onRefresh: () => void
   onUsePersonalized: () => void
 }) {
-  const status = cloudUiStatus({ config, accessToken, loading, error, data })
+  const status = cloudUiStatus({ config, loading, error, data })
   const suggestions = data === null ? [] : suggestionsFromRollups(data)
   const updatedAt = data === null ? undefined : latestUpdatedAt(data.rollups)
 
@@ -75,8 +76,8 @@ export function CloudGlobalView({
         <section className="studio-panel studio-global-panel" aria-label="Global source">
           <h2>Global is offline</h2>
           <p>
-            This build has no cloud config, so Studio stays in local fixture mode. Personalized scope
-            still uses this browser’s events.
+            Global isn’t connected in this build yet, so there’s no public sample data to
+            show. Personalized still uses this browser’s events.
           </p>
           <button type="button" className="studio-btn studio-btn-primary" onClick={onUsePersonalized}>
             Back to Personalized
@@ -86,19 +87,26 @@ export function CloudGlobalView({
     )
   }
 
-  if (status === 'signed-out') {
+  if (status === 'loading') {
     return (
       <div className="studio-stack">
         <section className="studio-panel studio-global-panel" aria-label="Global source">
-          <h2>Sign in to read live rollups</h2>
-          <p>
-            Global metrics come from Foggle Cloud after Cognito sign-in. The access token stays in
-            memory only.
-          </p>
-          {error.length > 0 ? <p role="alert">{error}</p> : null}
+          <h2>Loading public sample data</h2>
+          <p>Getting the last 7 days of public sample data from Foggle Cloud.</p>
+        </section>
+      </div>
+    )
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="studio-stack">
+        <section className="studio-panel studio-global-panel" aria-label="Global source">
+          <h2>Couldn’t load public sample data</h2>
+          <p role="alert">{error}</p>
           <div className="studio-cloud-actions">
-            <button type="button" className="studio-btn studio-btn-primary" onClick={onSignIn}>
-              Sign in
+            <button type="button" className="studio-btn studio-btn-primary" onClick={onRefresh}>
+              Refresh
             </button>
             <button type="button" className="studio-btn" onClick={onUsePersonalized}>
               Back to Personalized
@@ -109,58 +117,25 @@ export function CloudGlobalView({
     )
   }
 
-  if (status === 'loading') {
-    return (
-      <div className="studio-stack">
-        <section className="studio-panel studio-global-panel" aria-label="Global source">
-          <h2>Loading live rollups</h2>
-          <p>Fetching the last 7 days of DailyRollups.</p>
-        </section>
-      </div>
-    )
-  }
-
-  if (status === 'error') {
-    return (
-      <div className="studio-stack">
-        <section className="studio-panel studio-global-panel" aria-label="Global source">
-          <h2>Could not read live rollups</h2>
-          <p role="alert">{error}</p>
-          <div className="studio-cloud-actions">
-            <button type="button" className="studio-btn studio-btn-primary" onClick={onRefresh}>
-              Refresh
-            </button>
-            <button type="button" className="studio-btn" onClick={onSignOut}>
-              Sign out
-            </button>
-          </div>
-        </section>
-      </div>
-    )
-  }
-
   return (
     <div className="studio-stack">
-      <section className="studio-panel studio-global-panel" aria-label="Live cloud rollups">
+      <section className="studio-panel studio-global-panel" aria-label="Live public sample data">
         <div className="studio-cloud-head">
           <div>
-            <h2>Live cloud metrics</h2>
+            <h2>Live public sample data</h2>
             <p>
-              Project <code>{data?.projectId}</code> · {data?.startDate} to {data?.endDate}
+              {data?.startDate} to {data?.endDate}
             </p>
           </div>
           <div className="studio-cloud-actions">
             <button type="button" className="studio-btn studio-btn-primary" onClick={onRefresh}>
               Refresh
             </button>
-            <button type="button" className="studio-btn" onClick={onSignOut}>
-              Sign out
-            </button>
           </div>
         </div>
         <p className="studio-cloud-meta">
-          updatedAt {formatUpdatedAt(updatedAt)}. Firehose and the rollup job usually lag 60–90
-          seconds behind ingest.
+          Last updated {formatUpdatedAt(updatedAt)}. New activity can take a minute or two to
+          show up.
         </p>
         <table className="studio-cloud-table">
           <thead>
