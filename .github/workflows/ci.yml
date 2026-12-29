@@ -47,5 +47,6 @@ jobs:
       - run: pnpm pack:npm
       - run: pnpm check:bundle
       - run: pnpm check:dependency-impact-bundle
+      - run: pnpm check:dynamic-surface-bundle
       - run: npm pack --dry-run
         working-directory: dist-npm

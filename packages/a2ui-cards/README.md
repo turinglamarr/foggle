@@ -86,6 +86,20 @@ import '@foggle/a2ui-cards/dependency-impact'
 
 Assign the `dependency_impact` object to `card.dataModel`. Set `--foggle-card-border-color: transparent` and `--dependency-impact-card-specular-highlight: transparent` to embed it borderless.
 
+## Dynamic surfaces
+
+`<foggle-dynamic-surface>` and `validateDynamicA2uiSurface` ship from `@foggle/a2ui-cards/dynamic-surface`, so the root bundle does not grow.
+
+```ts
+import { renderDynamicA2uiSurface } from '@foggle/a2ui-cards/dynamic-surface'
+
+renderDynamicA2uiSurface(mountTarget, dynamicSurface)
+```
+
+You can also assign the envelope to `element.dynamicSurface`. Invalid input shows the sanitized `fallbackMarkdown`. Valid surfaces with a safe `copyPromptText` get a "Copy prompt for your AI" button.
+
+`src/security/dynamicSurfaceValidator.ts` is copied unchanged into `foggle-cloud`. When it or `fixtures/v2-shared-fixture.json` changes, update the pinned digests in both repositories.
+
 ## Package boundary
 
 This package keeps `LoadMode` local to the Product Web preset types. `@foggle/core` stays domain-agnostic, and `pnpm pack:npm` stays free of Lit and UI dependencies.

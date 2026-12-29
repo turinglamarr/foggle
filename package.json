@@ -24,7 +24,8 @@
     "check:a2ui-bundle": "pnpm --filter @foggle/a2ui-cards check:bundle",
     "check:dependency-impact-bundle": "pnpm --filter @foggle/a2ui-cards check:dependency-impact-bundle",
     "check:plugin-manifests": "node scripts/check-plugin-manifests.mjs",
-    "build:openai-plugin-zip": "node scripts/build-openai-plugin-zip.mjs"
+    "build:openai-plugin-zip": "node scripts/build-openai-plugin-zip.mjs",
+    "check:dynamic-surface-bundle": "pnpm --filter @foggle/a2ui-cards check:dynamic-surface-bundle"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
