@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const PLUGIN_DIRECTORY = 'plugins/foggle'
@@ -62,26 +62,168 @@ function missingFileProblems(pluginRoot) {
   )
 }
 
-function serverUrlsIn(manifest) {
-  const declaredServers = Object.values(manifest?.mcpServers ?? {}).map((server) => server?.url)
-  const registryRemotes = (manifest?.remotes ?? []).map((remote) => remote?.url)
-  return [...declaredServers, ...registryRemotes].filter((url) => typeof url === 'string')
+const SHARED_OAUTH_URLS = {
+  authorizationUrl: 'https://mcp.foggle.turinglamarr.xyz/oauth/authorize',
+  tokenUrl: 'https://mcp.foggle.turinglamarr.xyz/oauth/token',
+  registrationUrl: 'https://mcp.foggle.turinglamarr.xyz/oauth/register',
 }
 
-function serverUrlProblems(parsedManifests) {
-  return parsedManifests.flatMap(({ relativePath, manifest }) =>
-    serverUrlsIn(manifest)
-      .filter((url) => url !== PRODUCTION_MCP_SERVER_URL)
-      .map((url) => `${relativePath}: server URL ${url} is not ${PRODUCTION_MCP_SERVER_URL}`),
+const RELATIVE_PATH_FIELDS = [
+  { manifestPath: '.cursor-plugin/plugin.json', fieldPath: ['logo'], expectedPath: 'assets/foggle-logo.svg', targetKind: 'file' },
+  { manifestPath: '.cursor-plugin/plugin.json', fieldPath: ['skills'], expectedPath: 'skills/', targetKind: 'directory' },
+  { manifestPath: '.cursor-plugin/plugin.json', fieldPath: ['mcpServers'], expectedPath: 'mcp.json', targetKind: 'file' },
+  { manifestPath: '.claude-plugin/plugin.json', fieldPath: ['icon'], expectedPath: './assets/foggle-logo.png', targetKind: 'file' },
+  { manifestPath: '.claude-plugin/plugin.json', fieldPath: ['skills'], expectedPath: './skills/', targetKind: 'directory' },
+  { manifestPath: '.claude-plugin/plugin.json', fieldPath: ['mcpServers'], expectedPath: './.mcp.json', targetKind: 'file' },
+  { manifestPath: 'plugin.json', fieldPath: ['extensions', 'com.openai', 'interface', 'logo'], expectedPath: './assets/foggle-logo.png', targetKind: 'file' },
+  { manifestPath: 'plugin.json', fieldPath: ['extensions', 'com.openai', 'interface', 'composerIcon'], expectedPath: './assets/foggle-composer-icon.png', targetKind: 'file' },
+]
+
+const VERSIONED_MANIFESTS = [
+  '.cursor-plugin/plugin.json',
+  '.claude-plugin/plugin.json',
+  'plugin.json',
+  'server.json',
+]
+
+const SEMANTIC_VERSION_PATTERN =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function describeValue(value) {
+  return value === undefined ? 'missing' : JSON.stringify(value)
+}
+
+function isStrictlyInside(parentDirectory, candidatePath) {
+  const relativePath = relative(parentDirectory, candidatePath)
+  return (
+    relativePath !== '' &&
+    relativePath !== '..' &&
+    !relativePath.startsWith('..' + sep) &&
+    !isAbsolute(relativePath)
   )
 }
 
-function missingServerUrlProblems(parsedManifests) {
-  const serverManifests = ['mcp.json', '.mcp.json', 'server.json']
-  return parsedManifests
-    .filter(({ relativePath }) => serverManifests.includes(relativePath))
-    .filter(({ manifest }) => serverUrlsIn(manifest).length === 0)
-    .map(({ relativePath }) => `${relativePath}: declares no server URL`)
+function pathTargetKind(stats) {
+  if (stats.isFile()) return 'file'
+  if (stats.isDirectory()) return 'directory'
+  return 'other'
+}
+
+function targetProblems(pluginRoot, label, declaredPath, targetKind) {
+  const isAbsolutePath = isAbsolute(declaredPath) || win32.isAbsolute(declaredPath)
+  if (isAbsolutePath || declaredPath.includes('\0')) {
+    return [label + ' must resolve strictly inside plugins/foggle/']
+  }
+  const resolvedPath = resolve(pluginRoot, declaredPath)
+  if (!isStrictlyInside(pluginRoot, resolvedPath)) {
+    return [label + ' must resolve strictly inside plugins/foggle/']
+  }
+  if (declaredPath.split(/[\\/]/).includes('..') || declaredPath.includes('\\')) {
+    return [label + ' must not contain traversal segments']
+  }
+  if (!existsSync(resolvedPath)) return [label + ' does not exist']
+  const realTarget = realpathSync(resolvedPath)
+  if (!isStrictlyInside(realpathSync(pluginRoot), realTarget)) {
+    return [label + ' must resolve strictly inside plugins/foggle/']
+  }
+  if (pathTargetKind(statSync(realTarget)) === targetKind) return []
+  return [label + ' must be a ' + targetKind]
+}
+
+function relativePathProblems(pluginRoot, manifests) {
+  return RELATIVE_PATH_FIELDS.flatMap(({ manifestPath, fieldPath, expectedPath, targetKind }) => {
+    const declaredPath = fieldPath.reduce(
+      (value, field) => (isRecord(value) ? value[field] : undefined),
+      manifests[manifestPath],
+    )
+    const label = manifestPath + ': ' + fieldPath.join('.')
+    const expectedProblem = [label + ' must be the relative path "' + expectedPath + '"']
+    if (typeof declaredPath !== 'string') return expectedProblem
+    return [
+      ...(declaredPath === expectedPath ? [] : expectedProblem),
+      ...targetProblems(resolve(pluginRoot), label, declaredPath, targetKind),
+    ]
+  })
+}
+
+function isSemanticVersion(version) {
+  return typeof version === 'string' && SEMANTIC_VERSION_PATTERN.test(version)
+}
+
+function versionProblems(manifests) {
+  const versions = VERSIONED_MANIFESTS.map((manifestPath) => ({
+    manifestPath,
+    version: manifests[manifestPath].version,
+  }))
+  const invalidProblems = versions
+    .filter(({ version }) => !isSemanticVersion(version))
+    .map(({ manifestPath, version }) => manifestPath + ': version ' + describeValue(version) + ' is not a valid semantic version')
+  const validVersions = versions.filter(({ version }) => isSemanticVersion(version))
+  if (validVersions.length < 2) return invalidProblems
+  const reference = validVersions[0]
+  const mismatchProblems = validVersions
+    .filter(({ version }) => version !== reference.version)
+    .map(({ manifestPath, version }) =>
+      manifestPath + ': version ' + version + ' does not match ' + reference.manifestPath + ' version ' + reference.version,
+    )
+  return [...invalidProblems, ...mismatchProblems]
+}
+
+function serverEntryProblems(label, server, expectedType) {
+  if (!isRecord(server)) return [label + ': invalid server entry']
+  const typeProblem =
+    server.type === expectedType
+      ? []
+      : [label + ': transport type ' + describeValue(server.type) + ' is not ' + expectedType]
+  const urlValue = typeof server.url === 'string' ? server.url : describeValue(server.url)
+  const urlProblem =
+    server.url === PRODUCTION_MCP_SERVER_URL
+      ? []
+      : [label + ': server URL ' + urlValue + ' is not ' + PRODUCTION_MCP_SERVER_URL]
+  const localLaunchProblem =
+    'command' in server || 'args' in server ? [label + ': remote server must not declare a local command'] : []
+  return [...typeProblem, ...urlProblem, ...localLaunchProblem]
+}
+
+function declaredServerProblems(manifestPath, manifest, expectedType) {
+  const servers = manifest.mcpServers
+  if (!isRecord(servers)) return [manifestPath + ': mcpServers must be an object declaring only foggle']
+  const missing = Object.hasOwn(servers, 'foggle') ? [] : [manifestPath + ': declares no server URL for foggle']
+  return [
+    ...missing,
+    ...Object.entries(servers).flatMap(([serverName, server]) => [
+      ...(serverName === 'foggle' ? [] : [manifestPath + ': unexpected server ' + serverName]),
+      ...serverEntryProblems(manifestPath + ': server ' + serverName, server, expectedType),
+    ]),
+  ]
+}
+
+function registryRemoteProblems(registryServer) {
+  const remotes = registryServer.remotes
+  if (!Array.isArray(remotes) || remotes.length === 0) return ['server.json: declares no server URL']
+  return remotes.flatMap((remote, index) => [
+    ...(index === 0 ? [] : ['server.json: unexpected remote server at index ' + index]),
+    ...serverEntryProblems('server.json: remote ' + index, remote, 'streamable-http'),
+  ])
+}
+
+function oauthProblems(sharedMcp) {
+  const authentication = sharedMcp.mcpServers?.foggle?.extensions?.['com.openai']?.auth
+  if (!isRecord(authentication)) return ['mcp.json: server foggle declares no OpenAI OAuth configuration']
+  const typeProblem = authentication.type === 'oauth' ? [] : ['mcp.json: OpenAI authentication type is not oauth']
+  const clientProblem =
+    authentication.client?.mode === 'dcr' ? [] : ['mcp.json: OpenAI OAuth client mode is not dcr']
+  const urlProblems = Object.entries(SHARED_OAUTH_URLS)
+    .filter(([field, expectedUrl]) => authentication[field] !== expectedUrl)
+    .map(
+      ([field, expectedUrl]) =>
+        'mcp.json: ' + field + ' ' + describeValue(authentication[field]) + ' is not ' + expectedUrl,
+    )
+  return [...typeProblem, ...clientProblem, ...urlProblems]
 }
 
 function developmentHostProblems(pluginRoot, pluginFiles) {
@@ -98,19 +240,13 @@ function heldLegalPageProblems(pluginRoot, pluginFiles) {
     .map((relativePath) => `${relativePath}: links a held /privacy/, /terms/, or /support/ page`)
 }
 
-function skillProblems(pluginRoot, pluginFiles) {
+function skillProblems(pluginFiles) {
   const skillFiles = pluginFiles.filter((relativePath) => relativePath.endsWith('SKILL.md'))
   const onlySharedSkill = skillFiles.length === 1 && skillFiles[0] === SHARED_SKILL_PATH
   const duplicateProblem = onlySharedSkill
     ? []
     : [`expected exactly one skill at ${SHARED_SKILL_PATH}, found: ${skillFiles.join(', ') || 'none'}`]
-  const skillPaths = ['.cursor-plugin/plugin.json', '.claude-plugin/plugin.json']
-    .map((relativePath) => JSON.parse(readPluginFile(pluginRoot, relativePath)).skills)
-    .filter((skillPath) => skillPath !== undefined)
-  const badSkillPaths = skillPaths
-    .filter((skillPath) => skillPath.replace(/^\.\//, '') !== 'skills/')
-    .map((skillPath) => `skill path ${skillPath} does not point at skills/`)
-  return [...duplicateProblem, ...badSkillPaths]
+  return duplicateProblem
 }
 
 function licenseProblems(pluginRoot) {
@@ -149,13 +285,22 @@ export function checkPluginManifests(repoRoot) {
   const parsedManifests = MANIFEST_FILES.map((relativePath) => parseManifest(pluginRoot, relativePath))
   const parseProblems = parsedManifests.map(({ problem }) => problem).filter((problem) => problem !== null)
   if (parseProblems.length > 0) return parseProblems
+  const shapeProblems = parsedManifests
+    .filter(({ manifest }) => !isRecord(manifest))
+    .map(({ relativePath }) => relativePath + ': manifest must be a JSON object')
+  if (shapeProblems.length > 0) return shapeProblems
+  const manifests = Object.fromEntries(parsedManifests.map(({ relativePath, manifest }) => [relativePath, manifest]))
   const pluginFiles = listPluginFiles(pluginRoot)
   return [
-    ...serverUrlProblems(parsedManifests),
-    ...missingServerUrlProblems(parsedManifests),
+    ...relativePathProblems(pluginRoot, manifests),
+    ...versionProblems(manifests),
+    ...declaredServerProblems('mcp.json', manifests['mcp.json'], 'streamable-http'),
+    ...declaredServerProblems('.mcp.json', manifests['.mcp.json'], 'http'),
+    ...registryRemoteProblems(manifests['server.json']),
+    ...oauthProblems(manifests['mcp.json']),
     ...developmentHostProblems(pluginRoot, pluginFiles),
     ...heldLegalPageProblems(pluginRoot, pluginFiles),
-    ...skillProblems(pluginRoot, pluginFiles),
+    ...skillProblems(pluginFiles),
     ...licenseProblems(pluginRoot),
     ...readmeProblems(pluginRoot),
     ...registryProblems(pluginRoot),

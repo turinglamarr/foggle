@@ -28,7 +28,7 @@ Foggle is a remote MCP server at `https://mcp.foggle.turinglamarr.xyz/mcp`. The 
 
 ## Ask before changing anything
 
-`foggle_approve_properties`, and `foggle_create_project` change the user's Foggle account. Describe the change and get the user's confirmation before calling either one. `foggle_create_project` returns a one-time ingest write key: show it to the user once and never repeat it in later answers or logs.
+`foggle_approve_properties` and `foggle_create_project` change the user's Foggle account. Describe the change and get the user's confirmation before calling either one. `foggle_create_project` returns a one-time ingest write key: show it to the user once and never repeat it in later answers or logs.
 
 ## Privacy
 

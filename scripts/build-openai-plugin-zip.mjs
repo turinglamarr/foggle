@@ -1,5 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
@@ -10,9 +10,20 @@ export const MCP_BASE_URL_VARIABLE = 'FOGGLE_PLUGIN_MCP_BASE_URL'
 
 const TEXT_FILE_PATTERN = /\.(?:json|md|svg)$/
 const TEXT_FILE_NAMES = ['LICENSE']
-const JUNK_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db'])
-const JUNK_DIRECTORY_NAMES = new Set(['dist-plugins', 'node_modules', '.git'])
-const FORBIDDEN_ZIP_FILE_NAMES = new Set(['.app.json'])
+const ALLOWED_PLUGIN_FILES = [
+  '.claude-plugin/plugin.json',
+  '.cursor-plugin/plugin.json',
+  '.mcp.json',
+  'LICENSE',
+  'README.md',
+  'assets/foggle-composer-icon.png',
+  'assets/foggle-logo.png',
+  'assets/foggle-logo.svg',
+  'mcp.json',
+  'plugin.json',
+  'server.json',
+  'skills/use-foggle-analytics/SKILL.md',
+]
 const FIXED_DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1
 const FIXED_DOS_TIME = 0
 
@@ -21,45 +32,38 @@ function isTextFile(relativePath) {
   return TEXT_FILE_PATTERN.test(relativePath) || TEXT_FILE_NAMES.includes(fileName)
 }
 
-function isJunk(entry) {
-  if (JUNK_FILE_NAMES.has(entry.name)) return true
-  return entry.isDirectory() && JUNK_DIRECTORY_NAMES.has(entry.name)
+function assertNotSymbolicLink(baseDirectory, relativePath) {
+  const stats = lstatSync(join(baseDirectory, relativePath))
+  if (stats.isSymbolicLink()) {
+    throw new Error('refusing symlink in plugin folder: ' + relativePath)
+  }
+  return stats
 }
 
-function listPluginEntries(pluginRoot, directory = pluginRoot) {
-  return readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => !isJunk(entry))
-    .flatMap((entry) => {
-      const fullPath = join(directory, entry.name)
-      if (entry.isSymbolicLink()) {
-        throw new Error(`refusing symlink in plugin folder: ${relative(pluginRoot, fullPath)}`)
-      }
-      if (entry.isDirectory()) return listPluginEntries(pluginRoot, fullPath)
-      return [relative(pluginRoot, fullPath).split(sep).join('/')]
-    })
-    .toSorted()
+function readAllowedPluginFile(repoRoot, relativePath) {
+  const pluginRoot = join(repoRoot, PLUGIN_DIRECTORY)
+  const segments = relativePath.split('/')
+  const parentPaths = segments.slice(0, -1).map((_, index) => segments.slice(0, index + 1).join('/'))
+  assertNotSymbolicLink(repoRoot, 'plugins')
+  assertNotSymbolicLink(repoRoot, PLUGIN_DIRECTORY)
+  parentPaths.forEach((parentPath) => assertNotSymbolicLink(pluginRoot, parentPath))
+  const stats = assertNotSymbolicLink(pluginRoot, relativePath)
+  if (!stats.isFile()) {
+    throw new Error('plugin entry is not a regular file: ' + relativePath)
+  }
+  return readFileSync(join(pluginRoot, relativePath))
 }
+
+const ALLOWED_MCP_BASE_URLS = [
+  PRODUCTION_MCP_ORIGIN,
+  'https://mcp.dev.foggle.turinglamarr.xyz',
+]
 
 export function validateMcpBaseUrl(baseUrl) {
-  const containsForbiddenCharacter =
-    /[\s'"\\;|&$`()<>]/.test(baseUrl) || [...baseUrl].some((character) => character.charCodeAt(0) < 32)
-  if (containsForbiddenCharacter) {
-    throw new Error(`${MCP_BASE_URL_VARIABLE} contains whitespace, quotes, or shell characters`)
-  }
-  const parsed = new URL(baseUrl)
-  const problems = [
-    [parsed.protocol !== 'https:', 'must use https'],
-    [parsed.username !== '' || parsed.password !== '', 'must not contain userinfo'],
-    [parsed.search !== '' || parsed.hash !== '', 'must not contain a query or fragment'],
-    [parsed.pathname !== '/' && parsed.pathname !== '', 'must be an origin without a path'],
-    [baseUrl.length > 256, 'must be at most 256 characters'],
-  ]
-    .filter(([failed]) => failed)
-    .map(([, reason]) => reason)
-  if (problems.length > 0) {
-    throw new Error(`${MCP_BASE_URL_VARIABLE} ${problems.join(', ')}`)
-  }
-  return parsed.origin
+  if (ALLOWED_MCP_BASE_URLS.includes(baseUrl)) return baseUrl
+  throw new Error(
+    MCP_BASE_URL_VARIABLE + ' must be one of ' + ALLOWED_MCP_BASE_URLS.join(', '),
+  )
 }
 
 function rewriteOrigin(contents, mcpBaseUrl) {
@@ -68,20 +72,13 @@ function rewriteOrigin(contents, mcpBaseUrl) {
 }
 
 export function collectPluginZipEntries(repoRoot, mcpBaseUrl = null) {
-  const pluginRoot = join(repoRoot, PLUGIN_DIRECTORY)
-  return listPluginEntries(pluginRoot).map((relativePath) => {
-    const rawContents = readFileSync(join(pluginRoot, relativePath))
+  return ALLOWED_PLUGIN_FILES.map((relativePath) => {
+    const rawContents = readAllowedPluginFile(repoRoot, relativePath)
     const contents = isTextFile(relativePath)
       ? Buffer.from(rewriteOrigin(rawContents.toString('utf8'), mcpBaseUrl), 'utf8')
       : rawContents
     return { relativePath, contents }
   })
-}
-
-function forbiddenEntryProblems(entries) {
-  return entries
-    .filter(({ relativePath }) => FORBIDDEN_ZIP_FILE_NAMES.has(relativePath.split('/').pop()))
-    .map(({ relativePath }) => `${relativePath}: .app.json app references cannot be submitted`)
 }
 
 function localFileHeader(entry) {
@@ -129,7 +126,18 @@ function endOfCentralDirectory(entryCount, centralDirectorySize, centralDirector
   return record
 }
 
+function isUnsafeZipEntryName(entryName) {
+  if (typeof entryName !== 'string') return true
+  return entryName.includes('\\') || entryName.startsWith('/') || entryName.includes('..')
+}
+
 export function buildZipArchive(entries) {
+  const unsafeEntries = entries.filter((entry) => isUnsafeZipEntryName(entry.relativePath))
+  if (unsafeEntries.length > 0) {
+    throw new Error(
+      'unsafe ZIP entry names: ' + unsafeEntries.map((entry) => JSON.stringify(entry.relativePath)).join(', '),
+    )
+  }
   const compressedEntries = entries.map((entry) => ({
     ...entry,
     checksum: crc32(entry.contents),
@@ -157,10 +165,8 @@ export function buildZipArchive(entries) {
 export function buildOpenAiPluginZip(options = {}) {
   const repoRoot = resolve(options.repoRoot ?? join(dirname(fileURLToPath(import.meta.url)), '..'))
   const requestedBaseUrl = options.mcpBaseUrl ?? null
-  const mcpBaseUrl = requestedBaseUrl === null || requestedBaseUrl === '' ? null : validateMcpBaseUrl(requestedBaseUrl)
+  const mcpBaseUrl = requestedBaseUrl === null ? null : validateMcpBaseUrl(requestedBaseUrl)
   const entries = collectPluginZipEntries(repoRoot, mcpBaseUrl)
-  const problems = forbiddenEntryProblems(entries)
-  if (problems.length > 0) throw new Error(problems.join('; '))
   const zipPath = join(repoRoot, OPENAI_PLUGIN_ZIP_PATH)
   mkdirSync(dirname(zipPath), { recursive: true })
   writeFileSync(zipPath, buildZipArchive(entries))

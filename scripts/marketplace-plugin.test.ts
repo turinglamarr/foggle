@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { checkPluginManifests, PRODUCTION_MCP_SERVER_URL } from './check-plugin-manifests.mjs'
-import { buildOpenAiPluginZip, validateMcpBaseUrl } from './build-openai-plugin-zip.mjs'
+import { buildOpenAiPluginZip, buildZipArchive, validateMcpBaseUrl } from './build-openai-plugin-zip.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const pluginRoot = join(repoRoot, 'plugins', 'foggle')
@@ -29,6 +29,7 @@ const EXPECTED_PLUGIN_FILES = [
 
 function temporaryRepoWithPlugin(): string {
   const root = mkdtempSync(join(tmpdir(), TEMPORARY_ROOT_PREFIX))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   cpSync(pluginRoot, join(root, 'plugins', 'foggle'), { recursive: true })
   return root
 }
@@ -73,12 +74,6 @@ function packedFiles(packageDirectory: string): string[] {
   const [packed] = JSON.parse(output) as { files: { path: string }[] }[]
   return packed.files.map((file) => file.path)
 }
-
-afterEach(() => {
-  readdirSync(tmpdir())
-    .filter((entryName) => entryName.startsWith(TEMPORARY_ROOT_PREFIX))
-    .forEach((entryName) => rmSync(join(tmpdir(), entryName), { recursive: true, force: true }))
-})
 
 describe('plugin manifests', () => {
   it('passes every consistency check on the committed plugin', () => {
@@ -173,6 +168,323 @@ describe('plugin manifests', () => {
   })
 })
 
+type JsonObject = { readonly [key: string]: unknown }
+
+type MissingField = { readonly missing: true }
+const REMOVE_FIELD: MissingField = { missing: true }
+
+function withField(value: unknown, fieldPath: readonly (string | number)[], replacement: unknown): unknown {
+  if (fieldPath.length === 0) return replacement
+  const [field, ...remaining] = fieldPath
+  const container = isJsonObject(value) || Array.isArray(value) ? value : {}
+  const current = (container as Record<string, unknown>)[field]
+  const updated = withField(current, remaining, replacement)
+  if (Array.isArray(container)) {
+    return Array.from({ length: Math.max(container.length, Number(field) + 1) }, (_, index) =>
+      index === Number(field) ? updated : container[index],
+    )
+  }
+  const entries = Object.entries(container).filter(([key]) => key !== String(field))
+  if (updated === REMOVE_FIELD) return Object.fromEntries(entries)
+  return Object.fromEntries([...entries, [String(field), updated]])
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+type ManifestChange = {
+  readonly manifest: string
+  readonly fieldPath: readonly (string | number)[]
+  readonly value: unknown
+}
+
+type NegativeCheck = {
+  readonly name: string
+  readonly changes?: readonly ManifestChange[]
+  readonly preparePlugin?: (copiedPlugin: string) => void
+  readonly expectedProblem: string
+}
+
+const PRODUCTION_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
+const NON_DEVELOPMENT_URL = 'https://mcp.example.com/mcp'
+
+const relativePathCases: readonly NegativeCheck[] = (
+  [
+    ['.cursor-plugin/plugin.json', ['logo'], 'assets/foggle-logo.svg'],
+    ['.cursor-plugin/plugin.json', ['skills'], 'skills/'],
+    ['.cursor-plugin/plugin.json', ['mcpServers'], 'mcp.json'],
+    ['.claude-plugin/plugin.json', ['icon'], './assets/foggle-logo.png'],
+    ['.claude-plugin/plugin.json', ['skills'], './skills/'],
+    ['.claude-plugin/plugin.json', ['mcpServers'], './.mcp.json'],
+    ['plugin.json', ['extensions', 'com.openai', 'interface', 'logo'], './assets/foggle-logo.png'],
+    ['plugin.json', ['extensions', 'com.openai', 'interface', 'composerIcon'], './assets/foggle-composer-icon.png'],
+  ] as const
+).flatMap(([manifest, fieldPath, expectedPath]): NegativeCheck[] => {
+  const label = manifest + ': ' + fieldPath.join('.')
+  return [
+    {
+      name: label + ' escapes the plugin root',
+      changes: [{ manifest, fieldPath, value: '../../outside' }],
+      expectedProblem: label + ' must resolve strictly inside plugins/foggle/',
+    },
+    {
+      name: label + ' is missing',
+      changes: [{ manifest, fieldPath, value: REMOVE_FIELD }],
+      expectedProblem: label + ' must be the relative path "' + expectedPath + '"',
+    },
+  ]
+})
+
+const versionCases: readonly NegativeCheck[] = [
+  '.cursor-plugin/plugin.json',
+  '.claude-plugin/plugin.json',
+  'plugin.json',
+  'server.json',
+].flatMap((manifest): NegativeCheck[] => [
+  {
+    name: manifest + ' has a mismatched version',
+    changes: [{ manifest, fieldPath: ['version'], value: '0.2.0' }],
+    expectedProblem:
+      manifest === '.cursor-plugin/plugin.json'
+        ? '.claude-plugin/plugin.json: version 0.1.0 does not match .cursor-plugin/plugin.json version 0.2.0'
+        : manifest + ': version 0.2.0 does not match .cursor-plugin/plugin.json version 0.1.0',
+  },
+  {
+    name: manifest + ' has no version',
+    changes: [{ manifest, fieldPath: ['version'], value: REMOVE_FIELD }],
+    expectedProblem: manifest + ': version missing is not a valid semantic version',
+  },
+  ...['1.0', '01.0.0', 'v0.1.0', 1].map((invalidVersion) => ({
+    name: manifest + ' has invalid semantic version ' + JSON.stringify(invalidVersion),
+    changes: [{ manifest, fieldPath: ['version'], value: invalidVersion }],
+    expectedProblem: manifest + ': version ' + JSON.stringify(invalidVersion) + ' is not a valid semantic version',
+  })),
+])
+
+const oauthCases: readonly NegativeCheck[] = (
+  [
+    ['authorizationUrl', 'authorize'],
+    ['tokenUrl', 'token'],
+    ['registrationUrl', 'register'],
+  ] as const
+).flatMap(([field, endpoint]): NegativeCheck[] => [
+  {
+    name: field + ' points at another host',
+    changes: [
+      {
+        manifest: 'mcp.json',
+        fieldPath: ['mcpServers', 'foggle', 'extensions', 'com.openai', 'auth', field],
+        value: 'https://mcp.example.com/oauth/' + endpoint,
+      },
+    ],
+    expectedProblem:
+      'mcp.json: ' + field + ' "https://mcp.example.com/oauth/' + endpoint + '" is not https://mcp.foggle.turinglamarr.xyz/oauth/' + endpoint,
+  },
+  {
+    name: field + ' is missing',
+    changes: [
+      {
+        manifest: 'mcp.json',
+        fieldPath: ['mcpServers', 'foggle', 'extensions', 'com.openai', 'auth', field],
+        value: REMOVE_FIELD,
+      },
+    ],
+    expectedProblem: 'mcp.json: ' + field + ' missing is not https://mcp.foggle.turinglamarr.xyz/oauth/' + endpoint,
+  },
+])
+
+const negativeChecks: readonly NegativeCheck[] = [
+  ...[
+    { manifest: 'mcp.json', fieldPath: ['mcpServers', 'foggle'], label: 'mcp.json: server foggle' },
+    { manifest: '.mcp.json', fieldPath: ['mcpServers', 'foggle'], label: '.mcp.json: server foggle' },
+    { manifest: 'server.json', fieldPath: ['remotes', 0], label: 'server.json: remote 0' },
+  ].flatMap(({ manifest, fieldPath, label }): NegativeCheck[] => [
+    {
+      name: manifest + ' declares a local command',
+      changes: [{ manifest, fieldPath: [...fieldPath, 'command'], value: 'node' }],
+      expectedProblem: label + ': remote server must not declare a local command',
+    },
+    {
+      name: manifest + ' declares local command arguments',
+      changes: [{ manifest, fieldPath: [...fieldPath, 'args'], value: ['server.js'] }],
+      expectedProblem: label + ': remote server must not declare a local command',
+    },
+    {
+      name: manifest + ' declares both a local command and arguments',
+      changes: [
+        {
+          manifest,
+          fieldPath,
+          value: {
+            type: manifest === '.mcp.json' ? 'http' : 'streamable-http',
+            url: PRODUCTION_URL,
+            command: 'node',
+            args: ['server.js'],
+          },
+        },
+      ],
+      expectedProblem: label + ': remote server must not declare a local command',
+    },
+  ]),
+  ...['.cursor-plugin/plugin.json', '.claude-plugin/plugin.json', 'plugin.json'].map((manifest) => ({
+    name: manifest + ' declares a different license',
+    changes: [{ manifest, fieldPath: ['license'], value: 'Apache-2.0' }],
+    expectedProblem: manifest + ': license field is not MIT',
+  })),
+  {
+    name: 'plugin LICENSE is not MIT',
+    preparePlugin: (copiedPlugin) => writeFileSync(join(copiedPlugin, 'LICENSE'), 'Apache License\n'),
+    expectedProblem: 'LICENSE: plugin license is not the MIT License',
+  },
+  {
+    name: 'shared MCP server uses a different production host',
+    changes: [{ manifest: 'mcp.json', fieldPath: ['mcpServers', 'foggle', 'url'], value: NON_DEVELOPMENT_URL }],
+    expectedProblem: 'mcp.json: server foggle: server URL ' + NON_DEVELOPMENT_URL + ' is not ' + PRODUCTION_URL,
+  },
+  {
+    name: 'Claude MCP server uses a different production host',
+    changes: [{ manifest: '.mcp.json', fieldPath: ['mcpServers', 'foggle', 'url'], value: NON_DEVELOPMENT_URL }],
+    expectedProblem: '.mcp.json: server foggle: server URL ' + NON_DEVELOPMENT_URL + ' is not ' + PRODUCTION_URL,
+  },
+  {
+    name: 'registry remote uses a different production host',
+    changes: [{ manifest: 'server.json', fieldPath: ['remotes', 0, 'url'], value: NON_DEVELOPMENT_URL }],
+    expectedProblem: 'server.json: remote 0: server URL ' + NON_DEVELOPMENT_URL + ' is not ' + PRODUCTION_URL,
+  },
+  {
+    name: 'server URL is not a string',
+    changes: [{ manifest: 'mcp.json', fieldPath: ['mcpServers', 'foggle', 'url'], value: 42 }],
+    expectedProblem: 'mcp.json: server foggle: server URL 42 is not ' + PRODUCTION_URL,
+  },
+  ...relativePathCases,
+  {
+    name: 'Cursor logo points at a nonexistent file',
+    changes: [{ manifest: '.cursor-plugin/plugin.json', fieldPath: ['logo'], value: 'assets/missing.svg' }],
+    expectedProblem: '.cursor-plugin/plugin.json: logo does not exist',
+  },
+  {
+    name: 'Claude skills path traverses and returns inside the plugin',
+    changes: [{ manifest: '.claude-plugin/plugin.json', fieldPath: ['skills'], value: './assets/../skills/' }],
+    expectedProblem: '.claude-plugin/plugin.json: skills must not contain traversal segments',
+  },
+  {
+    name: 'OpenAI logo is an absolute path',
+    changes: [
+      {
+        manifest: 'plugin.json',
+        fieldPath: ['extensions', 'com.openai', 'interface', 'logo'],
+        value: '/outside/foggle-logo.png',
+      },
+    ],
+    expectedProblem: 'plugin.json: extensions.com.openai.interface.logo must resolve strictly inside plugins/foggle/',
+  },
+  {
+    name: 'OpenAI composer icon is the plugin root',
+    changes: [
+      {
+        manifest: 'plugin.json',
+        fieldPath: ['extensions', 'com.openai', 'interface', 'composerIcon'],
+        value: '.',
+      },
+    ],
+    expectedProblem:
+      'plugin.json: extensions.com.openai.interface.composerIcon must resolve strictly inside plugins/foggle/',
+  },
+  {
+    name: 'Cursor skills points at a file',
+    changes: [{ manifest: '.cursor-plugin/plugin.json', fieldPath: ['skills'], value: 'README.md' }],
+    expectedProblem: '.cursor-plugin/plugin.json: skills must be a directory',
+  },
+  {
+    name: 'Claude icon is replaced by a directory',
+    preparePlugin: (copiedPlugin) => {
+      rmSync(join(copiedPlugin, 'assets', 'foggle-logo.png'))
+      mkdirSync(join(copiedPlugin, 'assets', 'foggle-logo.png'))
+    },
+    expectedProblem: '.claude-plugin/plugin.json: icon must be a file',
+  },
+  {
+    name: 'Cursor logo is a symlink outside the plugin',
+    preparePlugin: (copiedPlugin) => {
+      const logo = join(copiedPlugin, 'assets', 'foggle-logo.svg')
+      const outside = join(copiedPlugin, '..', 'outside.svg')
+      writeFileSync(outside, '<svg />')
+      rmSync(logo)
+      symlinkSync(outside, logo)
+    },
+    expectedProblem: '.cursor-plugin/plugin.json: logo must resolve strictly inside plugins/foggle/',
+  },
+  ...versionCases,
+  ...oauthCases,
+  {
+    name: 'OpenAI OAuth configuration is missing',
+    changes: [{ manifest: 'mcp.json', fieldPath: ['mcpServers', 'foggle', 'extensions'], value: REMOVE_FIELD }],
+    expectedProblem: 'mcp.json: server foggle declares no OpenAI OAuth configuration',
+  },
+  {
+    name: 'shared MCP server has an invalid transport',
+    changes: [{ manifest: 'mcp.json', fieldPath: ['mcpServers', 'foggle', 'type'], value: 'http' }],
+    expectedProblem: 'mcp.json: server foggle: transport type "http" is not streamable-http',
+  },
+  {
+    name: 'Claude MCP server has an invalid transport',
+    changes: [{ manifest: '.mcp.json', fieldPath: ['mcpServers', 'foggle', 'type'], value: 'sse' }],
+    expectedProblem: '.mcp.json: server foggle: transport type "sse" is not http',
+  },
+  {
+    name: 'registry remote has an invalid transport',
+    changes: [{ manifest: 'server.json', fieldPath: ['remotes', 0, 'type'], value: 'sse' }],
+    expectedProblem: 'server.json: remote 0: transport type "sse" is not streamable-http',
+  },
+  ...['mcp.json', '.mcp.json'].map((manifest) => ({
+    name: manifest + ' declares an unexpected extra server',
+    changes: [
+      {
+        manifest,
+        fieldPath: ['mcpServers', 'another-server'],
+        value: { type: manifest === 'mcp.json' ? 'streamable-http' : 'http', url: PRODUCTION_URL },
+      },
+    ],
+    expectedProblem: manifest + ': unexpected server another-server',
+  })),
+  {
+    name: 'registry declares an unexpected extra remote',
+    changes: [
+      {
+        manifest: 'server.json',
+        fieldPath: ['remotes', 1],
+        value: { type: 'streamable-http', url: PRODUCTION_URL },
+      },
+    ],
+    expectedProblem: 'server.json: unexpected remote server at index 1',
+  },
+  {
+    name: 'shared MCP server entry is null',
+    changes: [{ manifest: 'mcp.json', fieldPath: ['mcpServers', 'foggle'], value: null }],
+    expectedProblem: 'mcp.json: server foggle: invalid server entry',
+  },
+  {
+    name: 'Claude MCP servers are an array',
+    changes: [{ manifest: '.mcp.json', fieldPath: ['mcpServers'], value: [] }],
+    expectedProblem: '.mcp.json: mcpServers must be an object declaring only foggle',
+  },
+]
+
+describe('plugin manifest checker negative cases', () => {
+  it.each(negativeChecks)('reports when $name', ({ changes, preparePlugin, expectedProblem }) => {
+    const root = temporaryRepoWithPlugin()
+    const copiedPlugin = join(root, 'plugins', 'foggle')
+    ;(changes ?? []).forEach(({ manifest, fieldPath, value }) => {
+      const manifestFile = join(copiedPlugin, manifest)
+      const original: unknown = JSON.parse(readFileSync(manifestFile, 'utf8'))
+      writeFileSync(manifestFile, JSON.stringify(withField(original, fieldPath, value)))
+    })
+    preparePlugin?.(copiedPlugin)
+    expect(checkPluginManifests(root)).toContain(expectedProblem)
+  })
+})
+
 describe('OpenAI plugin ZIP', () => {
   it('builds a valid archive with the plugin contents at the ZIP root', () => {
     const root = temporaryRepoWithPlugin()
@@ -197,10 +509,30 @@ describe('OpenAI plugin ZIP', () => {
     expect(entryPaths).toEqual(EXPECTED_PLUGIN_FILES)
   })
 
-  it('refuses a plugin folder that carries an .app.json app reference', () => {
+  it('never includes stray secrets, lifecycle hooks, or app references in the archive', () => {
     const root = temporaryRepoWithPlugin()
-    writeFileSync(join(root, 'plugins', 'foggle', '.app.json'), '{}')
-    expect(() => buildOpenAiPluginZip({ repoRoot: root })).toThrow(/\.app\.json/)
+    const copiedPlugin = join(root, 'plugins', 'foggle')
+    const strayFiles = ['.env', 'hooks/hooks.json', '.app.json', 'assets/unused.png', 'skills/use-foggle-analytics/notes.md']
+    strayFiles.forEach((relativePath) => {
+      const strayFile = join(copiedPlugin, relativePath)
+      mkdirSync(dirname(strayFile), { recursive: true })
+      writeFileSync(strayFile, 'stray content')
+    })
+    const { zipPath, entryPaths } = buildOpenAiPluginZip({ repoRoot: root })
+    const archivedPaths = [...readZipEntries(zipPath).keys()].toSorted()
+    expect(entryPaths).toEqual(EXPECTED_PLUGIN_FILES)
+    expect(archivedPaths).toEqual(EXPECTED_PLUGIN_FILES)
+    strayFiles.forEach((relativePath) => expect(archivedPaths).not.toContain(relativePath))
+  })
+
+  it.each(['README.md', 'assets'])('refuses a symbolic link at the allowed plugin path %s', (relativePath) => {
+    const root = temporaryRepoWithPlugin()
+    const copiedPlugin = join(root, 'plugins', 'foggle')
+    const allowedPath = join(copiedPlugin, relativePath)
+    const outsidePath = join(root, 'outside')
+    renameSync(allowedPath, outsidePath)
+    symlinkSync(outsidePath, allowedPath)
+    expect(() => buildOpenAiPluginZip({ repoRoot: root })).toThrow('refusing symlink in plugin folder: ' + relativePath)
   })
 
   it('rewrites only the ZIP copy to a development host and leaves committed files alone', () => {
@@ -230,6 +562,42 @@ describe('OpenAI plugin ZIP', () => {
       expect(() => validateMcpBaseUrl(baseUrl)).toThrow(/FOGGLE_PLUGIN_MCP_BASE_URL/)
     })
     expect(validateMcpBaseUrl('https://mcp.dev.foggle.turinglamarr.xyz')).toBe('https://mcp.dev.foggle.turinglamarr.xyz')
+  })
+
+  it.each([
+    'https://mcp.example.com',
+    'https://mcp.foggle.turinglamarr.xyz.example.com',
+    '//mcp.foggle.turinglamarr.xyz',
+    'mcp.foggle.turinglamarr.xyz',
+    'https:mcp.foggle.turinglamarr.xyz',
+    'https://mcp.foggle.turinglamarr.xyz:8443',
+    '',
+  ])('refuses to build a ZIP for the unapproved base URL "%s"', (baseUrl) => {
+    const root = temporaryRepoWithPlugin()
+    expect(() => buildOpenAiPluginZip({ repoRoot: root, mcpBaseUrl: baseUrl })).toThrow(
+      'FOGGLE_PLUGIN_MCP_BASE_URL must be one of https://mcp.foggle.turinglamarr.xyz, https://mcp.dev.foggle.turinglamarr.xyz',
+    )
+    expect(existsSync(join(root, 'dist-plugins'))).toBe(false)
+  })
+
+  it.each(['https://mcp.foggle.turinglamarr.xyz', 'https://mcp.dev.foggle.turinglamarr.xyz'])(
+    'accepts the approved base URL %s',
+    (baseUrl) => {
+      expect(validateMcpBaseUrl(baseUrl)).toBe(baseUrl)
+    },
+  )
+
+  it.each([
+    "assets\\foggle-logo.png",
+    "/README.md",
+    "..",
+    "../outside.txt",
+    "assets/../README.md",
+    "assets/..hidden",
+  ])('rejects the unsafe ZIP entry name %s', (relativePath) => {
+    expect(() => buildZipArchive([{ relativePath, contents: Buffer.from('content') }])).toThrow(
+      'unsafe ZIP entry names: ',
+    )
   })
 })
 
