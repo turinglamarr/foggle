@@ -55,4 +55,6 @@ export type {
   SignalRule,
   CadenceConfig,
   WebEventView,
+  NetworkAutoTrackOptions,
+  TracePropagationTarget,
 } from '@foggle/web'
