@@ -8,6 +8,10 @@
  * their query strings.
  */
 
+import { attemptSafely } from '@foggle/core'
+import { clearNetworkInteraction, installNetworkAutoTrack } from '@foggle/web'
+import type { LocationSource, NetworkAutoTrackOptions, NetworkAutoTrackRuntime } from '@foggle/web'
+
 export interface AutoTrackOptions {
   /** Record clicks. Defaults to true. */
   clicks?: boolean
@@ -44,6 +48,8 @@ export interface AutoTrackOptions {
    * Defaults to false. When false, no dwell listeners or timers are attached.
    */
   dwell?: boolean
+  /** Record fetch and XMLHttpRequest dependency calls. Defaults to false. */
+  readonly network?: boolean | NetworkAutoTrackOptions
 }
 
 export interface ResolvedAutoTrack {
@@ -53,6 +59,8 @@ export interface ResolvedAutoTrack {
   env: boolean
   actions: Record<string, string>
   dwell: boolean
+  /** Present only when network tracking is enabled. */
+  readonly network?: NetworkAutoTrackOptions
 }
 
 /** The small slice of Element the descriptors need, so they stay pure and testable. */
@@ -124,6 +132,33 @@ export function resolveAutoTrack(option?: boolean | AutoTrackOptions): ResolvedA
     env: base.env ?? false,
     actions: base.actions ?? {},
     dwell: base.dwell ?? false,
+    ...(base.network ? { network: base.network === true ? {} : base.network } : {}),
+  }
+}
+
+/** Stable key so an inline but equal options object does not reinstall tracking. */
+export function networkAutoTrackKey(options: NetworkAutoTrackOptions | undefined): string | undefined {
+  if (options === undefined) return undefined
+  return attemptSafely(() => JSON.stringify([options, options.pathNormalizer !== undefined]))
+}
+
+/** Installs opt-in network tracking and ends its causal window on every route change. */
+export function startNetworkAutoTrack(
+  network: NetworkAutoTrackOptions,
+  runtime: NetworkAutoTrackRuntime,
+  source: LocationSource,
+): () => void {
+  const uninstall = installNetworkAutoTrack(runtime, network)
+  let seenRoute = source.getLocation().pathname
+  const unsubscribe = source.subscribe(() => {
+    const route = source.getLocation().pathname
+    if (route === seenRoute) return
+    seenRoute = route
+    clearNetworkInteraction()
+  })
+  return () => {
+    unsubscribe()
+    uninstall()
   }
 }
 

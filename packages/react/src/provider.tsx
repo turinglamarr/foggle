@@ -9,6 +9,7 @@ import {
   createIdentityController,
   getOrCreateSessionId,
   parseIdentifyInput,
+  readEventConsent,
   isSafePropertyKey,
   localStorageSafe,
   memoryStorage,
@@ -48,7 +49,7 @@ import type {
   WidgetScorer,
 } from '@foggle/web'
 import { FoggleContext } from './context.js'
-import { resolveAutoTrack } from './autoTrack.js'
+import { networkAutoTrackKey, resolveAutoTrack, startNetworkAutoTrack } from './autoTrack.js'
 import type { AutoTrackOptions } from './autoTrack.js'
 import type { FoggleRuntime, LoadResultInfo } from './context.js'
 import { observeVitals } from './vitals.js'
@@ -319,9 +320,9 @@ function boundInteractionProperties(
 }
 
 function emitWebEvent(
-  emitter: { emit: (input: { event: string; user?: string; session?: string; properties?: Record<string, FogglePrimitive>; redacted?: readonly string[] }) => boolean },
+  emitter: { emit: (input: { event: string; user?: string; session?: string; properties?: Record<string, FogglePrimitive>; sampleRate?: number; redacted?: readonly string[] }) => boolean },
   redactFields: readonly string[],
-  input: { event: string; user?: string; session?: string; properties?: Record<string, FogglePrimitive> },
+  input: { event: string; user?: string; session?: string; properties?: Record<string, FogglePrimitive>; sampleRate?: number },
 ): void {
   const draft = redactWebEvent({
     id: 'e_pending',
@@ -338,6 +339,7 @@ function emitWebEvent(
     ...(draft.session === undefined ? {} : { session: draft.session }),
     ...(draft.properties ? { properties: draft.properties } : {}),
     ...(draft.redacted ? { redacted: draft.redacted } : {}),
+    ...(input.sampleRate === undefined ? {} : { sampleRate: input.sampleRate }),
   })
 }
 
@@ -579,6 +581,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     ? undefined
     : optedInEventUser(sendUserIdAsIdentity, userId)
   const resetting = useRef(false)
+  const identityGeneration = useRef(0)
 
   // Consent is read live from refs so the emitter survives prop changes.
   const consentRef = useRef<boolean | (() => boolean) | undefined>(consent)
@@ -710,6 +713,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   const resetIdentity = useCallback((): void => {
     if (resetting.current) return
     resetting.current = true
+    identityGeneration.current += 1
     suppressSignedIn.current = true
     suppressOptInUser.current = true
     eventUserRef.current = undefined
@@ -798,6 +802,30 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       }),
     })
   }, [emitter, route, session])
+
+  const networkWiring = useRef({ emitter, network: autoTrack.network, redactedFields: config.privacy?.redact ?? ['url.query'] })
+  networkWiring.current = { emitter, network: autoTrack.network, redactedFields: config.privacy?.redact ?? ['url.query'] }
+  const networkKey = useMemo(() => networkAutoTrackKey(autoTrack.network), [autoTrack])
+  useEffect(() => {
+    const network = networkWiring.current.network
+    if (networkKey === undefined || network === undefined) return
+    const pathNormalizer = network.pathNormalizer &&
+      ((dependencyHost: string, pathname: string) => networkWiring.current.network?.pathNormalizer?.(dependencyHost, pathname) ?? pathname)
+    return startNetworkAutoTrack({ ...network, ...(pathNormalizer ? { pathNormalizer } : {}) }, {
+      emit: (event, properties, envelope) =>
+        emitWebEvent(networkWiring.current.emitter, networkWiring.current.redactedFields, {
+          ...envelope,
+          event,
+          user: eventUserRef.current,
+          properties,
+        }),
+      readEventConsent: () => readEventConsent(networkWiring.current.emitter),
+      readSessionIdentifier: () => sessionRef.current,
+      readRedactedFields: () => networkWiring.current.redactedFields,
+      readIdentityGeneration: () => identityGeneration.current,
+      readRoute: () => source.getLocation().pathname,
+    }, source)
+  }, [networkKey, source])
 
   const seen = useRef(new Set<string>())
 

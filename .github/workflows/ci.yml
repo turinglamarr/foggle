@@ -46,5 +46,6 @@ jobs:
       - run: unzip -l dist-plugins/foggle-openai-plugin.zip
       - run: pnpm pack:npm
       - run: pnpm check:bundle
+      - run: pnpm check:dependency-impact-bundle
       - run: npm pack --dry-run
         working-directory: dist-npm

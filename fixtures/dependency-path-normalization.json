@@ -1,0 +1,927 @@
+{
+  "paths": [
+    {
+      "input": "/password-reset/QwErTyUiOpAsDfGhJkLzXcV",
+      "expected": "/password-reset/:identifier"
+    },
+    {
+      "input": "/share/k3Jd9xQ2mZ",
+      "expected": "/share/:identifier"
+    },
+    {
+      "input": "/orders/ord_88213",
+      "expected": "/orders/:identifier"
+    },
+    {
+      "input": "/devices/192.168.1.20",
+      "expected": "/devices/:identifier"
+    },
+    {
+      "input": "/devices/1.1.1.0",
+      "expected": "/devices/:identifier"
+    },
+    {
+      "input": "/devices/fe80::1",
+      "expected": "/devices/:identifier"
+    },
+    {
+      "input": "/login;jsessionid=ABC",
+      "expected": "/login"
+    },
+    {
+      "input": "/customers/123-45-6789",
+      "expected": "/customers/:identifier"
+    },
+    {
+      "input": "/people/+1-555-867-5309",
+      "expected": "/people/:identifier"
+    },
+    {
+      "input": "/files/1234.json",
+      "expected": "/files/:identifier"
+    },
+    {
+      "input": "/u/bob%2540ex.co",
+      "expected": "/u/:identifier"
+    },
+    {
+      "input": "/reset%3Ftoken%3Dkqz",
+      "expected": "/:identifier"
+    },
+    {
+      "input": "/%3Cb%3Ehi%3C%2Fb%3E",
+      "expected": "/:identifier"
+    },
+    {
+      "input": "/a/%0Ainjected",
+      "expected": "/a/:identifier"
+    },
+    {
+      "input": "/a/%5Cb",
+      "expected": "/a/:identifier"
+    },
+    {
+      "input": "/a/%E0%A4%A",
+      "expected": "/a/:identifier"
+    },
+    {
+      "input": "/search/diabetes",
+      "expected": "/search/:identifier"
+    },
+    {
+      "input": "/Users/alice/orders",
+      "expected": "/Users/:identifier/orders"
+    },
+    {
+      "input": "/files/QwErTyUiOpAsDf",
+      "expected": "/files/:identifier"
+    },
+    {
+      "input": "/files/release7",
+      "expected": "/files/:identifier"
+    },
+    {
+      "input": "/identity_verification/get",
+      "expected": "/identity_verification/get"
+    },
+    {
+      "input": "/orders/:order_id",
+      "expected": "/orders/:order_id"
+    },
+    {
+      "input": "/orders/:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": "/orders/:identifier"
+    },
+    {
+      "input": "/v1/charges?limit=3#top",
+      "expected": "/v1/charges"
+    },
+    {
+      "input": "/",
+      "expected": "/"
+    },
+    {
+      "input": "/a/b/c/d/e/f/g/h/i/j/k",
+      "expected": "/a/b/c/d/e/f/g/h/i/:identifier"
+    },
+    {
+      "input": "/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij",
+      "expected": "/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij/abcdefghijabcdefghijabcdefghij"
+    }
+  ],
+  "baseProperties": {
+    "dependencyServiceName": "Plaid",
+    "dependencyHost": "production.plaid.com",
+    "dependencyPathTemplate": "/",
+    "httpMethod": "POST",
+    "httpStatusCode": 503,
+    "durationMilliseconds": 4812,
+    "dependencyOutcome": "http_error",
+    "executionOrigin": "browser",
+    "route": "/onboarding/start",
+    "interactionIdentifier": "i_4f0c9a7e21b3d8654f0c9a7e",
+    "traceIdentifier": "7c1f0a9e2b4d6f80a1c3e5f7091b2d34",
+    "correlationSource": "client_causal_window",
+    "responseVisibility": "visible"
+  },
+  "validation": [
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": "Plaid"
+      },
+      "expected": {
+        "dependencyServiceName": "Plaid"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "production.plaid.com"
+      },
+      "expected": {
+        "dependencyHost": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": "/"
+      },
+      "expected": {
+        "dependencyPathTemplate": "/"
+      }
+    },
+    {
+      "key": "httpMethod",
+      "input": {
+        "httpMethod": "POST"
+      },
+      "expected": {
+        "httpMethod": "POST"
+      }
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 503
+      },
+      "expected": {
+        "httpStatusCode": 503
+      }
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": 4812
+      },
+      "expected": {
+        "durationMilliseconds": 4812
+      }
+    },
+    {
+      "key": "dependencyOutcome",
+      "input": {
+        "dependencyOutcome": "http_error"
+      },
+      "expected": {
+        "dependencyOutcome": "http_error"
+      }
+    },
+    {
+      "key": "executionOrigin",
+      "input": {
+        "executionOrigin": "browser"
+      },
+      "expected": {
+        "executionOrigin": "browser"
+      }
+    },
+    {
+      "key": "route",
+      "input": {
+        "route": "/onboarding/start"
+      },
+      "expected": {
+        "route": "/onboarding/start"
+      }
+    },
+    {
+      "key": "interactionIdentifier",
+      "input": {
+        "interactionIdentifier": "i_4f0c9a7e21b3d8654f0c9a7e"
+      },
+      "expected": {
+        "interactionIdentifier": "i_4f0c9a7e21b3d8654f0c9a7e"
+      }
+    },
+    {
+      "key": "traceIdentifier",
+      "input": {
+        "traceIdentifier": "7c1f0a9e2b4d6f80a1c3e5f7091b2d34"
+      },
+      "expected": {
+        "traceIdentifier": "7c1f0a9e2b4d6f80a1c3e5f7091b2d34"
+      }
+    },
+    {
+      "key": "correlationSource",
+      "input": {
+        "correlationSource": "client_causal_window"
+      },
+      "expected": {
+        "correlationSource": "client_causal_window"
+      }
+    },
+    {
+      "key": "responseVisibility",
+      "input": {
+        "responseVisibility": "visible"
+      },
+      "expected": {
+        "responseVisibility": "visible"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": null
+      },
+      "expected": {
+        "dependencyServiceName": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": 7
+      },
+      "expected": {
+        "dependencyServiceName": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": ""
+      },
+      "expected": {
+        "dependencyServiceName": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": "alice@example.com"
+      },
+      "expected": {
+        "dependencyServiceName": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": "one two three four five six seven"
+      },
+      "expected": {
+        "dependencyServiceName": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": "order 123456"
+      },
+      "expected": {
+        "dependencyServiceName": "production.plaid.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": "s3.us-east-1.amazonaws.com"
+      },
+      "expected": {
+        "dependencyServiceName": "s3.us-east-1.amazonaws.com"
+      }
+    },
+    {
+      "key": "dependencyServiceName",
+      "input": {
+        "dependencyServiceName": "api.example.com:8443"
+      },
+      "expected": {
+        "dependencyServiceName": "api.example.com:8443"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": null
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": 7
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": ""
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "Example.com"
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "data:text/plain,secret"
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "blob:https://a.com/x"
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "api.example.com:0"
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "api.example.com:70000"
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "api.example.com:65535"
+      },
+      "expected": {
+        "dependencyHost": "api.example.com:65535"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "10.0.0.12"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "169.254.169.254"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "[fd00:ec2::254]:80"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "::1"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "localhost"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "billing"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "db.internal"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "printer.local"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "metadata.google.internal"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyHost",
+      "input": {
+        "dependencyHost": "internal"
+      },
+      "expected": {
+        "dependencyHost": "internal"
+      }
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": "/users/alice@example.com?x=1"
+      },
+      "expected": {
+        "dependencyPathTemplate": "/users/:identifier"
+      }
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": null
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": 7
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": ""
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": "users/alice"
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyPathTemplate",
+      "input": {
+        "dependencyPathTemplate": "data:text/plain,secret"
+      },
+      "expected": null
+    },
+    {
+      "key": "httpMethod",
+      "input": {
+        "httpMethod": "OPTIONS"
+      },
+      "expected": {
+        "httpMethod": "OPTIONS"
+      }
+    },
+    {
+      "key": "httpMethod",
+      "input": {
+        "httpMethod": null
+      },
+      "expected": {
+        "httpMethod": "OTHER"
+      }
+    },
+    {
+      "key": "httpMethod",
+      "input": {
+        "httpMethod": 7
+      },
+      "expected": {
+        "httpMethod": "OTHER"
+      }
+    },
+    {
+      "key": "httpMethod",
+      "input": {
+        "httpMethod": "PROPFIND"
+      },
+      "expected": {
+        "httpMethod": "OTHER"
+      }
+    },
+    {
+      "key": "httpMethod",
+      "input": {
+        "httpMethod": "get"
+      },
+      "expected": {
+        "httpMethod": "OTHER"
+      }
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": null
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": "503"
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 99
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 600
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 503.5
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 429
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 200
+      },
+      "expected": null
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 100,
+        "dependencyOutcome": "succeeded"
+      },
+      "expected": {
+        "httpStatusCode": 100
+      }
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 599
+      },
+      "expected": {
+        "httpStatusCode": 599
+      }
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "httpStatusCode": 429,
+        "dependencyOutcome": "rate_limited"
+      },
+      "expected": {
+        "httpStatusCode": 429
+      }
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "dependencyOutcome": "network_error",
+        "httpStatusCode": 503
+      },
+      "expected": {
+        "dropKey": "httpStatusCode"
+      }
+    },
+    {
+      "key": "httpStatusCode",
+      "input": {
+        "dependencyOutcome": "succeeded",
+        "responseVisibility": "opaque",
+        "httpStatusCode": 200
+      },
+      "expected": {
+        "dropKey": "httpStatusCode"
+      }
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": 0
+      },
+      "expected": {
+        "durationMilliseconds": 0
+      }
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": 600000
+      },
+      "expected": {
+        "durationMilliseconds": 600000
+      }
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": null
+      },
+      "expected": null
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": "5"
+      },
+      "expected": null
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": -1
+      },
+      "expected": null
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": 600001
+      },
+      "expected": null
+    },
+    {
+      "key": "durationMilliseconds",
+      "input": {
+        "durationMilliseconds": 1.5
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyOutcome",
+      "input": {
+        "dependencyOutcome": null
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyOutcome",
+      "input": {
+        "dependencyOutcome": 7
+      },
+      "expected": null
+    },
+    {
+      "key": "dependencyOutcome",
+      "input": {
+        "dependencyOutcome": "exploded"
+      },
+      "expected": null
+    },
+    {
+      "key": "executionOrigin",
+      "input": {
+        "executionOrigin": null
+      },
+      "expected": {
+        "executionOrigin": "browser"
+      }
+    },
+    {
+      "key": "executionOrigin",
+      "input": {
+        "executionOrigin": 7
+      },
+      "expected": {
+        "executionOrigin": "browser"
+      }
+    },
+    {
+      "key": "executionOrigin",
+      "input": {
+        "executionOrigin": "server"
+      },
+      "expected": {
+        "executionOrigin": "browser"
+      }
+    },
+    {
+      "key": "responseVisibility",
+      "input": {
+        "responseVisibility": null
+      },
+      "expected": null
+    },
+    {
+      "key": "responseVisibility",
+      "input": {
+        "responseVisibility": 7
+      },
+      "expected": null
+    },
+    {
+      "key": "responseVisibility",
+      "input": {
+        "responseVisibility": "hidden"
+      },
+      "expected": null
+    },
+    {
+      "key": "route",
+      "input": {
+        "route": "/reset?token=abc"
+      },
+      "expected": {
+        "route": "/reset"
+      }
+    },
+    {
+      "key": "route",
+      "input": {
+        "route": null
+      },
+      "expected": {
+        "dropKey": "route"
+      }
+    },
+    {
+      "key": "route",
+      "input": {
+        "route": 7
+      },
+      "expected": {
+        "dropKey": "route"
+      }
+    },
+    {
+      "key": "route",
+      "input": {
+        "route": "home"
+      },
+      "expected": {
+        "dropKey": "route"
+      }
+    },
+    {
+      "key": "interactionIdentifier",
+      "input": {
+        "interactionIdentifier": null
+      },
+      "expected": {
+        "dropKey": "interactionIdentifier"
+      }
+    },
+    {
+      "key": "interactionIdentifier",
+      "input": {
+        "interactionIdentifier": 7
+      },
+      "expected": {
+        "dropKey": "interactionIdentifier"
+      }
+    },
+    {
+      "key": "interactionIdentifier",
+      "input": {
+        "interactionIdentifier": "i_short"
+      },
+      "expected": {
+        "dropKey": "interactionIdentifier"
+      }
+    },
+    {
+      "key": "interactionIdentifier",
+      "input": {
+        "interactionIdentifier": "i_4F0C9A7E21B3D8654F0C9A7E"
+      },
+      "expected": {
+        "dropKey": "interactionIdentifier"
+      }
+    },
+    {
+      "key": "traceIdentifier",
+      "input": {
+        "traceIdentifier": null
+      },
+      "expected": {
+        "dropKey": "traceIdentifier"
+      }
+    },
+    {
+      "key": "traceIdentifier",
+      "input": {
+        "traceIdentifier": 7
+      },
+      "expected": {
+        "dropKey": "traceIdentifier"
+      }
+    },
+    {
+      "key": "traceIdentifier",
+      "input": {
+        "traceIdentifier": "00000000000000000000000000000000"
+      },
+      "expected": {
+        "dropKey": "traceIdentifier"
+      }
+    },
+    {
+      "key": "traceIdentifier",
+      "input": {
+        "traceIdentifier": "gggggggggggggggggggggggggggggggg"
+      },
+      "expected": {
+        "dropKey": "traceIdentifier"
+      }
+    },
+    {
+      "key": "correlationSource",
+      "input": {
+        "correlationSource": "propagated_trace"
+      },
+      "expected": {
+        "correlationSource": "propagated_trace"
+      }
+    },
+    {
+      "key": "correlationSource",
+      "input": {
+        "correlationSource": null
+      },
+      "expected": {
+        "correlationSource": "none"
+      }
+    },
+    {
+      "key": "correlationSource",
+      "input": {
+        "correlationSource": 7
+      },
+      "expected": {
+        "correlationSource": "none"
+      }
+    },
+    {
+      "key": "correlationSource",
+      "input": {
+        "correlationSource": "cloud_time_window"
+      },
+      "expected": {
+        "correlationSource": "none"
+      }
+    }
+  ]
+}

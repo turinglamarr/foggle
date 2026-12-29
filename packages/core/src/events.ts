@@ -108,6 +108,19 @@ export interface Emitter {
   pending(): number
 }
 
+const eventConsentReaders = new WeakMap<object, () => boolean>()
+
+/** Live event consent of an emitter built by createEmitter. Unknown emitters read as denied. */
+export function readEventConsent(emitter: Emitter): boolean {
+  return eventConsentReaders.get(emitter)?.() === true
+}
+
+function combinedSampleRate(sample: number, input: EmitInput): number {
+  const callSampleRate = input.sampleRate
+  if (input.event !== '$dependency_call' || callSampleRate === undefined) return sample
+  return callSampleRate > 0 && callSampleRate < 1 ? sample * callSampleRate : sample
+}
+
 function acceptedInput(input: EmitInput): EmitInput | undefined {
   if (!isSafeEventName(input.event)) return undefined
   if (input.properties === undefined) return input
@@ -175,7 +188,7 @@ export function createEmitter(opts: EmitterOptions): Emitter {
         v: 2,
         id: accepted.id ?? `e_${shortId(now(), random())}`,
         ts: accepted.ts ?? now(),
-        sampleRate: sample,
+        sampleRate: combinedSampleRate(sample, accepted),
         ...(opts.buildId ? { buildId: opts.buildId } : {}),
         ...(anon ? { anon } : {}),
         ...(user ? { user } : {}),
@@ -222,7 +235,9 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     return () => clearInterval(timer)
   }
 
-  return { emit, flush, drop, start, pending: () => runtime.buffer.length }
+  const emitter = { emit, flush, drop, start, pending: () => runtime.buffer.length }
+  eventConsentReaders.set(emitter, () => Boolean(hasConsent()))
+  return emitter
 }
 
 export function trackProperties(

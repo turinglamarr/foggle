@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./dependency-impact": {
+      "types": "./dist/entries/dependencyImpact.d.ts",
+      "import": "./dist/entries/dependencyImpact.js"
+    },
     "./schemas/*": "./dist/schemas/*"
   },
   "files": ["dist", "README.md"],
@@ -19,7 +23,8 @@
     "build": "node scripts/compile-schemas.mjs && tsc -b",
     "compile:schemas": "node scripts/compile-schemas.mjs",
     "test:e2e": "playwright test -c playwright.config.ts",
-    "check:bundle": "node scripts/check-bundle-size.mjs"
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check:dependency-impact-bundle": "node scripts/check-dependency-impact-bundle-size.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

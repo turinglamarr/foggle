@@ -1,3 +1,4 @@
+import { registerIngestEndpoint } from './ingestEndpoints.js'
 import type { FoggleEventV2, FoggleSink } from './types.js'
 
 type FoggleEvent = FoggleEventV2
@@ -410,6 +411,7 @@ export function cloudSink(options: CloudSinkOptions): CloudSink {
     options.writeKey,
     options.allowInsecureLocalhost === true,
   )
+  registerIngestEndpoint(url)
   const maxBatchSize = clampPositiveInt(options.maxBatchSize, DEFAULT_MAX_BATCH_SIZE)
   const maxQueueSize = clampPositiveInt(options.maxQueueSize, DEFAULT_MAX_QUEUE_SIZE)
   const overflowPolicy = options.overflowPolicy ?? 'drop-oldest'

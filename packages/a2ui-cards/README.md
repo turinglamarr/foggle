@@ -76,6 +76,16 @@ Shadow DOM encapsulates style. It is not an XSS boundary. Every A2UI payload fie
 - Payloads are capped by byte size on both string and object inputs, plus message count, component count, tree depth, and string length.
 - Surfaces fail closed when rendered nodes exceed 512 or a template list expands past 32 items.
 
+## Dependency impact card
+
+`<foggle-dependency-impact-card>` ships from a separate entry so the root bundle does not grow. Importing the entry registers the element.
+
+```ts
+import '@foggle/a2ui-cards/dependency-impact'
+```
+
+Assign the `dependency_impact` object to `card.dataModel`. Set `--foggle-card-border-color: transparent` and `--dependency-impact-card-specular-highlight: transparent` to embed it borderless.
+
 ## Package boundary
 
 This package keeps `LoadMode` local to the Product Web preset types. `@foggle/core` stays domain-agnostic, and `pnpm pack:npm` stays free of Lit and UI dependencies.

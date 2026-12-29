@@ -50,6 +50,16 @@ import { beaconSink } from 'foggle/core'
 </FoggleProvider>
 ```
 
+## Dependency tracking
+
+`autoTrack.network` records `fetch` and `XMLHttpRequest` calls as `$dependency_call` events. It is off by default. Foggle Cloud also requires `dependencyCallTrackingEnabled` on the project.
+
+```tsx
+<FoggleProvider autoTrack={{ network: { propagateTraceTargets: [{ origin: 'https://api.example.com', pathPrefix: '/v1' }] } }} {...props} />
+```
+
+`propagateTraceTargets` is empty by default. Each target receives random trace identifiers, never a session ID. Do not list endpoints that redirect to another origin: browsers forward these headers across cross-origin redirects. An API on another origin must allow `x-foggle-trace-identifier`, `x-foggle-interaction-identifier`, and, if used, `traceparent` in its CORS configuration.
+
 ## Try locally
 
 ```bash

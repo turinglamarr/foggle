@@ -8,6 +8,7 @@ export const RESERVED_WEB_EVENTS = [
   '$error',
   '$vital',
   '$identify',
+  '$dependency_call',
 ] as const
 
 export type ReservedWebEvent = (typeof RESERVED_WEB_EVENTS)[number]
