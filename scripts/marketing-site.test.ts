@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -289,6 +289,48 @@ describe('marketing homepage look', () => {
     expect(css).toContain('--hero-copy-half-height: 164px;')
     expect(css).toMatch(/@media \(min-width: 840px\) and \(max-width: 1130px\) and \(min-height: 700px\)\s*{\s*\.hero-copy\s*{\s*--hero-copy-half-height: 176px;/)
     expect(css.match(/\.hero-copy\s*{[^}]*position:\s*sticky/g)).toHaveLength(1)
+  })
+
+  it('publishes absolute Open Graph and Twitter thumbnail tags for link previews', () => {
+    const metaContent = (attribute: string, name: string): string | undefined =>
+      new RegExp('<meta ' + attribute + '="' + name + '" content="([^"]*)">').exec(html)?.[1]
+    const thumbnail = 'https://foggle.turinglamarr.xyz/brand/foggle-og-proposal-1200x630.png'
+    expect({
+      url: metaContent('property', 'og:url'),
+      type: metaContent('property', 'og:type'),
+      image: metaContent('property', 'og:image'),
+      imageWidth: metaContent('property', 'og:image:width'),
+      imageHeight: metaContent('property', 'og:image:height'),
+      twitterImage: metaContent('name', 'twitter:image'),
+    }).toEqual({
+      url: 'https://foggle.turinglamarr.xyz/',
+      type: 'website',
+      image: thumbnail,
+      imageWidth: '1200',
+      imageHeight: '630',
+      twitterImage: thumbnail,
+    })
+    const png = readFileSync(join(repoRoot, 'site/brand/foggle-og-proposal-1200x630.png'))
+    expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({ width: 1200, height: 630 })
+  })
+
+  it('keeps every share image in the published site on an absolute https URL', () => {
+    const pages = ['site', 'publish']
+      .map((directory) => join(repoRoot, directory))
+      .filter((directory) => existsSync(directory))
+      .flatMap((directory) =>
+        readdirSync(directory, { recursive: true })
+          .map(String)
+          .filter((file) => file.endsWith('.html'))
+          .map((file) => join(directory, file)),
+      )
+    const shareImages = pages.flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/<meta (?:property|name)="(?:og:image|twitter:image)" content="([^"]*)">/g)]
+        .map((match) => ({ file, image: match[1] })),
+    )
+    expect(pages.length).toBeGreaterThan(0)
+    expect(shareImages.length).toBeGreaterThan(0)
+    expect(shareImages.filter(({ image }) => !image.startsWith('https://'))).toEqual([])
   })
 
   it('keeps scripts and styles external for the strict content policy', () => {
