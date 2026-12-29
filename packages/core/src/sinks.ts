@@ -1,3 +1,4 @@
+import { registerIngestEndpoint } from './ingestEndpoints.js'
 import type { FoggleEventV2, FoggleSink } from './types.js'
 
 type FoggleEvent = FoggleEventV2
@@ -22,6 +23,7 @@ export function memorySink(): MemorySink {
 
 /** Sends batches to an HTTP endpoint with keepalive, so unload does not drop them. */
 export function httpSink(url: string, fetchImpl: typeof fetch = fetch): FoggleSink {
+  registerIngestEndpoint(url)
   return {
     async send(batch) {
       await fetchImpl(url, {
@@ -44,6 +46,7 @@ function trySendBeacon(url: string, batch: FoggleEvent[]): boolean {
 
 /** Uses sendBeacon when available, falling back to keepalive fetch. */
 export function beaconSink(url: string): FoggleSink {
+  registerIngestEndpoint(url)
   const http = httpSink(url)
   return {
     async send(batch) {
