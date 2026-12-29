@@ -16,6 +16,24 @@ await esbuild.build({
   platform: 'browser',
 })
 
+await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: ['e2e/dependencyImpactHarness.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: join(outDir, 'dependency-impact-harness.js'),
+  platform: 'browser',
+})
+
+const dependencyImpactFiles = new Map([
+  ['/dependency-impact-harness.html', {
+    file: join(root, 'e2e', 'dependency-impact-harness.html'),
+    headers: { 'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'" },
+  }],
+  ['/dependency-impact-harness.js', { file: join(outDir, 'dependency-impact-harness.js'), headers: {} }],
+  ['/dependency-impact-harness.css', { file: join(root, 'e2e', 'dependency-impact-harness.css'), headers: {} }],
+])
+
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -31,11 +49,12 @@ createServer((request, response) => {
     response.end('missing')
     return
   }
-  response.writeHead(200, { 'content-type': types[extname(file)] ?? 'text/plain' })
+  response.writeHead(200, { 'content-type': types[extname(file)] ?? 'text/plain', ...dependencyImpactFiles.get(path)?.headers })
   response.end(readFileSync(file))
 }).listen(4177, '127.0.0.1')
 
 function fileFor(path) {
+  if (dependencyImpactFiles.has(path)) return dependencyImpactFiles.get(path).file
   if (path.endsWith('.js')) return join(outDir, 'harness.js')
   if (path.endsWith('.css')) return join(root, 'e2e', 'harness.css')
   return join(root, 'e2e', 'harness.html')
