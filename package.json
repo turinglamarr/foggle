@@ -21,7 +21,9 @@
     "site": "node scripts/build-pages.mjs && node site/serve.mjs",
     "test:e2e": "node demo/e2e/ranking.e2e.mjs",
     "test:a2ui": "pnpm --filter @foggle/a2ui-cards test:e2e",
-    "check:a2ui-bundle": "pnpm --filter @foggle/a2ui-cards check:bundle"
+    "check:a2ui-bundle": "pnpm --filter @foggle/a2ui-cards check:bundle",
+    "check:plugin-manifests": "node scripts/check-plugin-manifests.mjs",
+    "build:openai-plugin-zip": "node scripts/build-openai-plugin-zip.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

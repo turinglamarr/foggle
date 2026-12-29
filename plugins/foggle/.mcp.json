@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "foggle": {
+      "type": "http",
+      "url": "https://mcp.foggle.turinglamarr.xyz/mcp"
+    }
+  }
+}

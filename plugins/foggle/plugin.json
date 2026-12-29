@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "foggle",
+  "version": "0.1.0",
+  "description": "Ask ChatGPT or Codex about product analytics in Foggle.",
+  "author": {
+    "name": "Turing Lamarr",
+    "url": "https://foggle.turinglamarr.xyz/"
+  },
+  "homepage": "https://foggle.turinglamarr.xyz/",
+  "repository": "https://github.com/turinglamarr/foggle",
+  "license": "MIT",
+  "keywords": [
+    "analytics",
+    "product-analytics",
+    "foggle"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Foggle",
+        "shortDescription": "Product analytics answers from your Foggle projects.",
+        "longDescription": "Connect Foggle to read your event catalog, daily rollups, budgeted queries, and product health overview.",
+        "developerName": "Turing Lamarr",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://foggle.turinglamarr.xyz/",
+        "composerIcon": "./assets/foggle-composer-icon.png",
+        "logo": "./assets/foggle-logo.png"
+      }
+    }
+  }
+}

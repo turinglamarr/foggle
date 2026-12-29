@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "foggle": {
+      "type": "streamable-http",
+      "url": "https://mcp.foggle.turinglamarr.xyz/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://mcp.foggle.turinglamarr.xyz/oauth/authorize",
+            "tokenUrl": "https://mcp.foggle.turinglamarr.xyz/oauth/token",
+            "registrationUrl": "https://mcp.foggle.turinglamarr.xyz/oauth/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

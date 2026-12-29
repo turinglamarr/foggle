@@ -1,0 +1,13 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.turinglamarr/foggle",
+  "title": "Foggle",
+  "description": "Product analytics tools for AI agents: event catalog, rollups, queries, and overview.",
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.foggle.turinglamarr.xyz/mcp"
+    }
+  ]
+}

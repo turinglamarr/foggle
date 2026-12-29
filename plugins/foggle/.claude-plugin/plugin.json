@@ -1,0 +1,23 @@
+{
+  "name": "foggle",
+  "displayName": "Foggle",
+  "version": "0.1.0",
+  "description": "Ask Claude about product analytics in Foggle: event catalog, daily rollups, queries, and the product health overview.",
+  "author": {
+    "name": "Turing Lamarr",
+    "email": "june@turinglamarr.com",
+    "url": "https://foggle.turinglamarr.xyz/"
+  },
+  "homepage": "https://foggle.turinglamarr.xyz/docs/",
+  "repository": "https://github.com/turinglamarr/foggle",
+  "license": "MIT",
+  "keywords": [
+    "analytics",
+    "product-analytics",
+    "foggle"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "icon": "./assets/foggle-logo.png",
+  "documentationUrl": "https://foggle.turinglamarr.xyz/docs/"
+}

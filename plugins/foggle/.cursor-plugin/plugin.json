@@ -1,0 +1,20 @@
+{
+  "name": "foggle",
+  "version": "0.1.0",
+  "description": "Ask your AI about product analytics in Foggle: event catalog, daily rollups, queries, and the product health overview.",
+  "author": {
+    "name": "Turing Lamarr",
+    "email": "june@turinglamarr.com"
+  },
+  "homepage": "https://foggle.turinglamarr.xyz/",
+  "repository": "https://github.com/turinglamarr/foggle",
+  "license": "MIT",
+  "keywords": [
+    "analytics",
+    "product-analytics",
+    "foggle"
+  ],
+  "logo": "assets/foggle-logo.svg",
+  "skills": "skills/",
+  "mcpServers": "mcp.json"
+}

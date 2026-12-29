@@ -14,3 +14,4 @@ packages/a2ui-cards/e2e/dist
 *.pem
 *.key
 .npmrc
+dist-plugins/
