@@ -72,6 +72,7 @@
   --mascot-desktop-size: 168px;
   --mascot-overlap-desktop: var(--space-24);
   --mascot-overhang-desktop: calc(var(--mascot-desktop-size) - var(--mascot-overlap-desktop));
+  --hero-copy-half-height: 164px;
 
   --radius-chat-frame: 20px;
   --radius-embedded-card: 14px;
@@ -695,6 +696,26 @@ a {
     gap: 24px 32px;
   }
 
+}
+
+/* Tall desktop viewports: keep the hero copy centered below the header while the showcase scrolls past. */
+@media (min-width: 840px) and (min-height: 700px) {
+  .hero-copy {
+    position: sticky;
+    top: max(
+      calc(var(--header-height) + 32px),
+      calc(var(--header-height) / 2 + 50vh - var(--hero-copy-half-height))
+    );
+    padding-top: 0;
+    margin-top: var(--mascot-overhang-desktop);
+  }
+}
+
+/* Up to 1130px wide the subtitle wraps to one more line, so the copy block is 24px taller. */
+@media (min-width: 840px) and (max-width: 1130px) and (min-height: 700px) {
+  .hero-copy {
+    --hero-copy-half-height: 176px;
+  }
 }
 
 /* Live cards inside the assistant reply. Hidden without scripts, so no empty box shows. */
