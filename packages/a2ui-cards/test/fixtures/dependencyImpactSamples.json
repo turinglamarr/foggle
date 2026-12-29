@@ -1,0 +1,116 @@
+{
+  "plaid": {
+    "cardType": "dependency_impact",
+    "upstreamCause": {
+      "dependencyServiceName": "Plaid Identity API",
+      "httpStatusCodes": [
+        503
+      ],
+      "httpStatusLabel": "Service Unavailable",
+      "outageStartedMinutesAgo": 14,
+      "isOutageOngoing": true,
+      "errorRatePercent": 38.4,
+      "failedCallCount": 412,
+      "p95LatencySeconds": 4.8,
+      "p95LatencyBaselineMultiplier": 6.2
+    },
+    "downstreamUserFlowImpacts": [
+      {
+        "userFlowName": "Onboarding & ID Verification",
+        "severityLevel": "critical",
+        "changePercent": -41,
+        "changeMetricKind": "completion",
+        "affectedActorCount": 186,
+        "affectedActorCountLabel": "users blocked"
+      },
+      {
+        "userFlowName": "Bank Link",
+        "severityLevel": "high",
+        "changePercent": -29,
+        "changeMetricKind": "completion",
+        "affectedActorCount": 94,
+        "affectedActorCountLabel": "attempts failed"
+      },
+      {
+        "userFlowName": "Account Activation",
+        "severityLevel": "elevated",
+        "changePercent": -18,
+        "changeMetricKind": "conversion",
+        "affectedActorCount": 62,
+        "affectedActorCountLabel": "drop-offs"
+      }
+    ],
+    "fixPromptForYourAi": "Plaid Identity API has returned 503 errors for 14 minutes. Find what is failing in identity verification and propose a fix."
+  },
+  "stripe": {
+    "cardType": "dependency_impact",
+    "upstreamCause": {
+      "dependencyServiceName": "Stripe Payments API",
+      "httpStatusCodes": [
+        503,
+        429
+      ],
+      "httpStatusLabel": "Service Unavailable, Too Many Requests",
+      "outageStartedMinutesAgo": 9,
+      "isOutageOngoing": true,
+      "errorRatePercent": 24.6,
+      "failedCallCount": 289,
+      "p95LatencySeconds": 3.9,
+      "p95LatencyBaselineMultiplier": 5.1
+    },
+    "downstreamUserFlowImpacts": [
+      {
+        "userFlowName": "Checkout Payment",
+        "severityLevel": "critical",
+        "changePercent": -34,
+        "changeMetricKind": "completion",
+        "affectedActorCount": 142,
+        "affectedActorCountLabel": "orders blocked"
+      },
+      {
+        "userFlowName": "Plan Upgrade",
+        "severityLevel": "high",
+        "changePercent": -22,
+        "changeMetricKind": "conversion",
+        "affectedActorCount": 38,
+        "affectedActorCountLabel": "upgrades failed"
+      }
+    ],
+    "fixPromptForYourAi": "Stripe has returned 503 errors. Find what is failing and propose a fix."
+  },
+  "fallback": {
+    "cardType": "dependency_impact",
+    "upstreamCause": {
+      "dependencyServiceName": "Billing Service",
+      "httpStatusCodes": [
+        504
+      ],
+      "httpStatusLabel": "Gateway Timeout",
+      "outageStartedMinutesAgo": 6,
+      "isOutageOngoing": true,
+      "errorRatePercent": 31.7,
+      "failedCallCount": 173,
+      "p95LatencySeconds": 6.4,
+      "p95LatencyBaselineMultiplier": 7.3
+    },
+    "downstreamUserFlowImpacts": [
+      {
+        "userFlowName": "Invoice Generation",
+        "severityLevel": "critical",
+        "changePercent": -37,
+        "changeMetricKind": "completion",
+        "affectedActorCount": 88,
+        "affectedActorCountLabel": "users blocked"
+      },
+      {
+        "userFlowName": "Subscription Renewal",
+        "severityLevel": "high",
+        "changePercent": -21,
+        "changeMetricKind": "conversion",
+        "affectedActorCount": 40,
+        "affectedActorCountLabel": "drop-offs"
+      }
+    ],
+    "fixPromptForYourAi": "An external service has returned 504 errors. Find what is failing and propose a fix."
+  }
+}

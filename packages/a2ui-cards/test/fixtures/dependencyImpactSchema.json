@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cardType",
+    "upstreamCause",
+    "downstreamUserFlowImpacts"
+  ],
+  "properties": {
+    "cardType": {
+      "const": "dependency_impact"
+    },
+    "upstreamCause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dependencyServiceName",
+        "httpStatusCodes",
+        "isOutageOngoing",
+        "errorRatePercent",
+        "failedCallCount"
+      ],
+      "properties": {
+        "dependencyServiceName": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._/:&()-]{0,63}$"
+        },
+        "dependencyMarkIdentifier": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "httpStatusCodes": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          }
+        },
+        "httpStatusLabel": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._/&,'()-]{0,63}$"
+        },
+        "outageStartedMinutesAgo": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 129600
+        },
+        "isOutageOngoing": {
+          "type": "boolean"
+        },
+        "errorRatePercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "failedCallCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "p95LatencySeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600
+        },
+        "p95LatencyBaselineMultiplier": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "downstreamUserFlowImpacts": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userFlowName",
+          "severityLevel",
+          "changePercent",
+          "changeMetricKind",
+          "affectedActorCount",
+          "affectedActorCountLabel"
+        ],
+        "properties": {
+          "userFlowName": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._/:&()-]{0,63}$"
+          },
+          "severityLevel": {
+            "enum": [
+              "critical",
+              "high",
+              "elevated"
+            ]
+          },
+          "changePercent": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 1000
+          },
+          "changeMetricKind": {
+            "enum": [
+              "completion",
+              "conversion"
+            ]
+          },
+          "affectedActorCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "affectedActorCountLabel": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._/&,'()-]{0,63}$"
+          }
+        }
+      }
+    },
+    "fixPromptForYourAi": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1500
+    }
+  }
+}
