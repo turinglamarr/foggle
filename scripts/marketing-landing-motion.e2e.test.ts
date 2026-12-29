@@ -231,7 +231,62 @@ describe('centered sticky hero', () => {
   })
 })
 
-describe.each([DESKTOP, MOBILE])('landing page at $width x $height', (viewport) => {
+const readPillRowTop = (page: Page) =>
+  page.evaluate(() => Math.round((document.querySelector('.prompt-pills') as HTMLElement).getBoundingClientRect().top * 10) / 10)
+
+const readChatFrameHug = (page: Page) =>
+  page.evaluate(() => {
+    const frame = (document.querySelector('.chat-frame') as HTMLElement).getBoundingClientRect()
+    const shown = [...document.querySelectorAll<HTMLElement>('.chat-exchange')].filter((exchange) => exchange.getClientRects().length > 0)
+    const selected = document.querySelector('.chat-exchange[data-selected="true"]') as HTMLElement
+    const card = (selected.querySelector('.live-card') as HTMLElement).getBoundingClientRect()
+    const bubble = (selected.querySelector('.chat-bubble') as HTMLElement).getBoundingClientRect()
+    return {
+      frameHeight: Math.round(frame.height),
+      shownSamples: shown.map((exchange) => exchange.dataset.sample),
+      selectedSample: selected.dataset.sample,
+      bubbleVisible: bubble.height > 0,
+      visiblePills: [...document.querySelectorAll('.prompt-pill')].filter((pill) => pill.getClientRects().length > 0).length,
+      spaceBelowCard: Math.round(frame.bottom - card.bottom),
+    }
+  })
+
+// Below 600px the frame hugs the selected card, so its height follows the card. The pill row must still stay put.
+describe('landing page at 390 x 844', () => {
+  it('hugs the selected card on each of the four hero pills, keeps the user bubble, and keeps the pill row in place', async () => {
+    await withSitePage(MOBILE, async (page) => {
+      expect(await page.locator('.prompt-pill').count()).toBe(4)
+      const checkout = await readChatFrameHug(page)
+      expect(checkout.frameHeight).toBeLessThan(800)
+      await scrollElementToTop(page, '.prompt-pills')
+      await resetLayoutShifts(page)
+      const pillRowTop = await readPillRowTop(page)
+      const scrollY = await page.evaluate(() => window.scrollY)
+      const hugs = await inSequence([{ sample: 'checkout' }, ...HERO_PILLS], async ({ sample }) => {
+        await clickInPlace(page, '.prompt-pill[data-sample="' + sample + '"]')
+        expect(await readPillRowTop(page)).toBe(pillRowTop)
+        expect(await page.evaluate(() => window.scrollY)).toBe(scrollY)
+        expect((await readHorizontalOverflow(page)).page).toBe(0)
+        return readChatFrameHug(page)
+      })
+      expect(hugs.map(({ shownSamples, selectedSample }) => ({ shownSamples, selectedSample }))).toEqual(
+        ['checkout', 'slowest', 'usage', 'checkout', 'integrations'].map((sample) => ({ shownSamples: [sample], selectedSample: sample })),
+      )
+      hugs.forEach((hug) => expect(hug).toMatchObject({ bubbleVisible: true, visiblePills: 4, spaceBelowCard: 49 }))
+      expect(hugs.map((hug) => hug.frameHeight)).toEqual([751, 902, 1089, 751, 1033])
+      // The frame grows and shrinks with the tapped card, which moves content below it. Those shifts follow the tap, so the CLS score stays 0.
+      const recordedShifts = ((await page.getAttribute('html', 'data-test-layout-shifts')) ?? '').split(' ').filter(Boolean)
+      expect((await readLayoutShifts(page)).cumulativeLayoutShift).toBe(0)
+      expect(recordedShifts.filter((shift) => !shift.startsWith('input:'))).toEqual([])
+      const card = page.locator('.chat-frame foggle-dependency-impact-card')
+      expect((await card.locator('article').innerText()).replace(/\s+/g, ' ')).toContain('Plaid Identity API')
+    })
+  })
+})
+
+describe('landing page at 1440 x 900', () => {
+  const viewport = DESKTOP
+
   it('switches all four hero pills, ending on the Plaid 503 card, without moving the chat frame', async () => {
     await withSitePage(viewport, async (page) => {
       expect(await page.locator('.prompt-pill').count()).toBe(4)
@@ -240,13 +295,16 @@ describe.each([DESKTOP, MOBILE])('landing page at $width x $height', (viewport) 
       const readFrame = () => page.evaluate(() => (document.querySelector('.chat-frame') as HTMLElement).getBoundingClientRect().height)
       const frameHeight = await readFrame()
       const layout = await readPageLayout(page)
+      const pillRowTop = await readPillRowTop(page)
       await inSequence(HERO_PILLS, async ({ sample, label, card }) => {
         await clickInPlace(page, '.prompt-pill[data-sample="' + sample + '"]')
         expect(await page.locator('.prompt-pill[aria-pressed="true"]').allTextContents()).toEqual([label])
         expect(await page.locator('.chat-exchange:visible ' + card).count()).toBe(1)
         expect(await readFrame()).toBe(frameHeight)
         expect(await readPageLayout(page)).toEqual(layout)
+        expect(await readPillRowTop(page)).toBe(pillRowTop)
       })
+      expect(await readFrame()).toBe(984)
       expect(await readLayoutShifts(page)).toEqual(NO_LAYOUT_SHIFTS)
       const card = page.locator('.chat-frame foggle-dependency-impact-card')
       const text = (await card.locator('article').innerText()).replace(/\s+/g, ' ')
@@ -257,6 +315,9 @@ describe.each([DESKTOP, MOBILE])('landing page at $width x $height', (viewport) 
     })
   })
 
+})
+
+describe.each([DESKTOP, MOBILE])('landing page at $width x $height', (viewport) => {
   it('switches hosts, slowly and in rapid 50ms clicks, without moving the page', async () => {
     await withSitePage(viewport, async (page) => {
       await scrollElementToTop(page, '.connect-host-rail')
