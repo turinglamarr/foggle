@@ -3,12 +3,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIXED_FALLBACK_SENTENCE, sanitizeDynamicSurfaceFallback } from '../src/dynamicSurface/dynamicSurfaceFallback.js'
-import * as markdownView from '../src/elements/markdownView.js'
+import * as dynamicSurfaceView from '../src/dynamicSurface/dynamicSurfaceView.js'
 import { renderDynamicA2uiSurface, type FoggleDynamicSurface } from '../src/entries/dynamicSurface.js'
 import * as surfaceState from '../src/protocol/surfaceState.js'
 import { SHARED_VECTORS, SINGLE_TEXT, envelopeWith, keepsCopyPrompt, sharedEnvelope } from './dynamicSurfaceFixtures.js'
 
 const PRIMITIVE_CLASSES = ['card', 'column', 'text', 'divider', 'tabs', 'row']
+const LITERAL_LABELS = ['latency <p95>', 'x <y> z', 'Array<string>', '<script>alert(1)</script>', '<img src=x onerror=alert(1)>', '/api/*key*/<internal>', '<b></b>']
 const PROMPT = 'Explain the difference between groups.'
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -89,6 +90,35 @@ describe('<foggle-dynamic-surface>', () => {
   })
 })
 
+describe('literal text', () => {
+  it.each(LITERAL_LABELS)('shows the Text leaf %s unchanged', async (text) => {
+    const element = await mount(envelopeWith([{ id: 'root', component: 'Text', text }]))
+    const leaf = find(element, '.dynamic-surface-text')!
+    expect(leaf.textContent).toBe(text)
+    expect(leaf.children).toHaveLength(0)
+  })
+
+  it.each(LITERAL_LABELS)('shows %s unchanged in the fallback, inside and outside code', async (label) => {
+    const element = await mount(rejectedWith({ fallbackMarkdown: `${label}\n\`${label}\`` }))
+    expect(fallbackOf(element)!.textContent).toBe(label + label)
+    expect(fallbackOf(element)!.querySelector('code')?.textContent).toBe(label)
+    expect([...fallbackOf(element)!.children].map((node) => node.localName)).toEqual(['br', 'code'])
+  })
+
+  it('keeps each metric beside its own group when labels hold angle brackets', async () => {
+    const fallbackMarkdown = ['| `checkout<a` | 120 events |', '| `pricing` | 80 events |', '| `>` | 40 events |'].join('\n')
+    const element = await mount(rejectedWith({ fallbackMarkdown }))
+    expect(fallbackOf(element)!.textContent).toBe('| checkout<a | 120 events || pricing | 80 events || > | 40 events |')
+    expect(findAll(element, 'code').map((node) => node.textContent)).toEqual(['checkout<a', 'pricing', '>'])
+  })
+
+  it('never lets markup cross a line', async () => {
+    const element = await mount(rejectedWith({ fallbackMarkdown: '**open\nclose** `open\nclose`' }))
+    expect(findAll(element, 'code, strong')).toEqual([])
+    expect(fallbackOf(element)!.textContent).toBe('**openclose** `openclose`')
+  })
+})
+
 describe('fallback', () => {
   it.each(SHARED_VECTORS.filter((vector) => !vector.expectOk))('shows the fallback for $name', async (vector) => {
     const element = await mount(vector.input)
@@ -104,7 +134,7 @@ describe('fallback', () => {
 
   it('uses one fixed sentence when no fallback is usable', async () => {
     const hostile = Object.defineProperty({}, 'fallbackMarkdown', { get: () => { throw new Error('no') } })
-    const inputs = [undefined, 'text', {}, { fallbackMarkdown: 4 }, { fallbackMarkdown: '\n'.repeat(30_000) }, { fallbackMarkdown: '<script><\/script>' }, Object.create({ fallbackMarkdown: 'inherited' }), hostile]
+    const inputs = [undefined, 'text', {}, { fallbackMarkdown: 4 }, { fallbackMarkdown: '\n'.repeat(30_000) }, { fallbackMarkdown: '\u200b' }, Object.create({ fallbackMarkdown: 'inherited' }), hostile]
     const mounted = await Promise.all(inputs.map(mount))
     expect(mounted.map((element) => fallbackOf(element)?.textContent)).toEqual(inputs.map(() => FIXED_FALLBACK_SENTENCE))
   })
@@ -142,7 +172,7 @@ describe('fallback', () => {
 
   it.each([
     ['ingest', () => vi.spyOn(surfaceState, 'ingestMessages').mockImplementation(() => { throw new Error('secret detail') })],
-    ['render', () => vi.spyOn(markdownView, 'renderMarkdown').mockImplementation(() => { throw new Error('secret detail') })],
+    ['render', () => vi.spyOn(dynamicSurfaceView, 'renderDynamicSurfaceTree').mockImplementation(() => { throw new Error('secret detail') })],
   ])('shows only the fixed sentence when %s throws', async (_stage, breakStage) => {
     breakStage()
     const element = await mount(sharedEnvelope('cohort_comparison recipe'))

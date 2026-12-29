@@ -1,17 +1,15 @@
 import { LitElement, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit'
 import { defineElement } from '../elements/define.js'
-import { renderMarkdown } from '../elements/markdownView.js'
 import { ingestMessages } from '../protocol/surfaceState.js'
 import {
   validateDynamicA2uiSurface,
   type DynamicA2uiSurfaceEnvelope,
   type DynamicA2uiValidationFailureCode,
 } from '../security/dynamicSurfaceValidator.js'
-import { markdownToPlainText, tokenizeMarkdown } from '../security/markdown.js'
 import { flowCardStyles } from '../styles/flowTokens.js'
-import { FIXED_FALLBACK_SENTENCE, sanitizeDynamicSurfaceFallback, warnDynamicSurfaceRejected } from './dynamicSurfaceFallback.js'
+import { FIXED_FALLBACK_SENTENCE, sanitizeDynamicSurfaceFallback, tokenizeDynamicSurfaceFallback, warnDynamicSurfaceRejected } from './dynamicSurfaceFallback.js'
 import { dynamicSurfaceStyles } from './dynamicSurfaceStyles.js'
-import { renderDynamicSurfaceTree } from './dynamicSurfaceView.js'
+import { renderDynamicSurfaceFallback, renderDynamicSurfaceTree } from './dynamicSurfaceView.js'
 
 export const dynamicSurfaceTag = 'foggle-dynamic-surface'
 
@@ -49,8 +47,8 @@ function rejectUnexpectedly(): ResolvedSurface {
 function rejectWithFallback(untrustedSurface: unknown, failureCodes: readonly DynamicA2uiValidationFailureCode[]): ResolvedSurface {
   warnDynamicSurfaceRejected(failureCodes)
   const fallback = sanitizeDynamicSurfaceFallback(untrustedSurface)
-  if (markdownToPlainText(tokenizeMarkdown(fallback)).trim() === '') return FIXED_FALLBACK
-  return { kind: 'fallback', content: renderMarkdown(fallback) }
+  if (fallback === FIXED_FALLBACK_SENTENCE) return FIXED_FALLBACK
+  return { kind: 'fallback', content: renderDynamicSurfaceFallback(tokenizeDynamicSurfaceFallback(fallback)) }
 }
 
 function ingestFailureCodes(surface: DynamicA2uiSurfaceEnvelope): readonly DynamicA2uiValidationFailureCode[] {

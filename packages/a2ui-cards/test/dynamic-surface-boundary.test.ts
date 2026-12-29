@@ -20,7 +20,7 @@ describe('dynamic-surface subpath', () => {
     )
     expect(root!.filter((path) => /dynamic-?surface/i.test(path))).toEqual([])
     expect(subpath).toContain('src/security/dynamicSurfaceValidator.ts')
-    expect(subpath!.filter((path) => /elements\/register|elements\/.*Card/.test(path))).toEqual([])
+    expect(subpath!.filter((path) => /elements\/register|elements\/.*Card|security\/markdown|markdownView/.test(path))).toEqual([])
     expect(validator).toEqual(['src/security/dynamicSurfaceValidator.ts'])
   })
 

@@ -1,5 +1,5 @@
 import { html, nothing, svg, type TemplateResult } from 'lit'
-import { renderMarkdown } from '../elements/markdownView.js'
+import type { DynamicSurfaceFallbackToken } from './dynamicSurfaceFallback.js'
 import type { DynamicA2uiComponent } from '../security/dynamicSurfaceValidator.js'
 import { dynamicSurfaceIconPath } from './dynamicSurfaceIcons.js'
 
@@ -107,7 +107,7 @@ function renderCardChild(child: DynamicA2uiComponent, context: ViewContext): Tem
 function renderComponent(component: DynamicA2uiComponent, context: ViewContext): TemplateResult {
   switch (component.component) {
     case 'Text':
-      return html`<p class=${textClass(component.variant, context.emphasis)}>${renderMarkdown(component.text)}</p>`
+      return html`<p class=${textClass(component.variant, context.emphasis)}>${component.text}</p>`
     case 'Icon':
       return html`<svg class="dynamic-surface-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${svg`<path d=${dynamicSurfaceIconPath(component.name)}></path>`}</svg>`
     case 'Column':
@@ -137,4 +137,25 @@ export function renderDynamicSurfaceTree(components: readonly DynamicA2uiCompone
     isTopLevel: true,
   }
   return renderComponent(childComponent(context, 'root'), context)
+}
+
+function renderFallbackToken(token: DynamicSurfaceFallbackToken): string | TemplateResult {
+  switch (token.kind) {
+    case 'text':
+      return token.value
+    case 'code':
+      return html`<code>${token.value}</code>`
+    case 'strong':
+      return html`<strong>${token.value}</strong>`
+    case 'lineBreak':
+      return html`<br />`
+    default: {
+      const exhaustive: never = token
+      return exhaustive
+    }
+  }
+}
+
+export function renderDynamicSurfaceFallback(tokens: readonly DynamicSurfaceFallbackToken[]): TemplateResult {
+  return html`${tokens.map(renderFallbackToken)}`
 }

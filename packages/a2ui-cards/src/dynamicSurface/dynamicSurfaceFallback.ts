@@ -52,3 +52,30 @@ export function sanitizeDynamicSurfaceFallback(untrustedSurface: unknown): strin
   const fallback = readSafeFallback(untrustedSurface)
   return fallback.trim() === '' ? FIXED_FALLBACK_SENTENCE : fallback
 }
+
+export type DynamicSurfaceFallbackToken =
+  | { readonly kind: 'text' | 'code' | 'strong'; readonly value: string }
+  | { readonly kind: 'lineBreak' }
+
+// Only the markup the server writes. Spans never cross a line, and no text is deleted as markup-like.
+const FALLBACK_MARKUP = /`([^`\n]+)`|\*\*([^*`\n]+)\*\*|\n/g
+
+function plainTokens(value: string): readonly DynamicSurfaceFallbackToken[] {
+  return value === '' ? [] : [{ kind: 'text', value }]
+}
+
+function markupToken([, code, strong]: RegExpMatchArray): DynamicSurfaceFallbackToken {
+  if (code !== undefined) return { kind: 'code', value: code }
+  if (strong !== undefined) return { kind: 'strong', value: strong }
+  return { kind: 'lineBreak' }
+}
+
+const matchEnd = (match: RegExpMatchArray | undefined): number => (match === undefined ? 0 : (match.index ?? 0) + match[0].length)
+
+export function tokenizeDynamicSurfaceFallback(fallback: string): readonly DynamicSurfaceFallbackToken[] {
+  const matches = [...fallback.matchAll(FALLBACK_MARKUP)]
+  return [
+    ...matches.flatMap((match, position) => [...plainTokens(fallback.slice(matchEnd(matches[position - 1]), match.index)), markupToken(match)]),
+    ...plainTokens(fallback.slice(matchEnd(matches.at(-1)))),
+  ]
+}

@@ -19,7 +19,7 @@ const SAMPLES = ['cohort_comparison recipe', 'anomaly_timeline recipe', 'multi_m
 const HOSTILE_MARKDOWN = [
   `**Comparison ${CANARY}**`,
   '[click](javascript:alert(1)) ![pixel](https://example.com/p.png) https://example.com www.example.com',
-  '<script>alert(1)<\/script><img src=x onerror="alert(1)"><a href="javascript:alert(1)">open</a><iframe src="https://example.com"></iframe><style>p { color: red }</style>',
+  '<script>alert(1)</script><img src=x onerror="alert(1)"><a href="javascript:alert(1)">open</a><iframe src="https://example.com"></iframe><style>p { color: red }</style>',
   '| Group | Events |',
   '| --- | --- |',
   '| `a \\| 999` | 9 events |',
@@ -193,9 +193,30 @@ test('renders hostile GFM fallback as inert text', async ({ page }) => {
   await expect(fallback.locator('code')).toHaveCount(2)
   await expect(fallback.locator('code').nth(1)).toHaveText('[go](javascript:alert(1))')
   const tags = await fallback.evaluate((node) => [...node.querySelectorAll('*')].map((child) => child.localName))
-  expect(tags.filter((tag) => !['strong', 'em', 'code', 'br'].includes(tag))).toEqual([])
+  expect(tags.filter((tag) => !['strong', 'code', 'br'].includes(tag))).toEqual([])
   expect(await page.evaluate(() => [...window.observedWarnings.values()])).toEqual([[{ event: 'dynamic_a2ui_surface_rejected', failureCodes: ['unsupported_version'] }]])
   await show(page, { envelopeVersion: '0', fallbackMarkdown: '\n'.repeat(30_000) })
   await expect(fallback).toHaveText('This answer is shown as text.')
+  expect(await problems()).toEqual([])
+})
+
+test('shows angle-bracket labels as literal text without running them', async ({ page }) => {
+  const problems = await openHarness(page)
+  const dialogs = new Set<string>()
+  page.on('dialog', (dialog) => { dialogs.add(dialog.message()); void dialog.dismiss() })
+  const label = `latency <p95> Array<string> <script>alert(1)</script><img src=x onerror=alert(1)> ${CANARY}`
+  await page.evaluate((text) => {
+    const input = window.dynamicSurfaceVectors[0]!.input!
+    const [message] = input.messages as { createSurface: Envelope }[]
+    return window.showDynamicSurface({ ...input, messages: [{ ...message, createSurface: { ...message!.createSurface, components: [{ id: 'root', component: 'Text', text }] } }] })
+  }, label)
+  await expect(page.locator('.dynamic-surface-text')).toHaveText(label)
+  await expect(page.locator('.dynamic-surface-text *')).toHaveCount(0)
+  await show(page, { envelopeVersion: '0', fallbackMarkdown: `${label}\n| \`checkout<a\` | 120 events |\n| \`>\` | 40 events |` })
+  const fallback = page.getByRole('status')
+  await expect(fallback).toContainText(label)
+  await expect(fallback.locator('code')).toHaveText(['checkout<a', '>'])
+  await expect(fallback.locator('script, img')).toHaveCount(0)
+  expect([...dialogs]).toEqual([])
   expect(await problems()).toEqual([])
 })
