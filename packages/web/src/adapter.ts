@@ -15,6 +15,7 @@ export const PRODUCT_WEB_EVENTS = [
   '$load',
   '$error',
   '$vital',
+  '$dependency_call',
 ] as const
 
 const PRODUCT_WEB_DEFINITIONS: readonly EventDefinition[] = PRODUCT_WEB_EVENTS.map((event) => ({ event }))
