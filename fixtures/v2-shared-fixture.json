@@ -7490,6 +7490,254 @@
         "failureCodes": []
       },
       {
+        "name": "line separator copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "line one\u2028line two"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "paragraph separator copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "part one\u2029part two"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "default ignorable copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "a\u034fb"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "variation selector copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "a\udb40\udd00b"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "lone high surrogate copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "a\ud800b"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "lone low surrogate copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "a\udfffb"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "braille blank copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "a\u2800b"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "whitespace-only copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "   "
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
         "name": "payload over 32768 bytes",
         "input": {
           "envelopeVersion": "1.0",

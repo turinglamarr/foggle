@@ -21,7 +21,7 @@ const ROOT_COMPONENT_ID = 'root';
 const PROJECT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const COMPONENT_ID_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 const BINDING_SYNTAX = '${';
-const UNSAFE_COPY_PROMPT_CHARACTER = /[\p{Cc}\p{Cf}\p{Bidi_Control}]/u;
+const UNSAFE_COPY_PROMPT_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\u2800]/u;
 const UTF8_ENCODER = new TextEncoder();
 
 export const PRESENTATION_LAYOUT_VALUES = [
@@ -272,8 +272,9 @@ export function parsePresentationLayout(toolArguments: unknown): PresentationLay
 
 /** Returns the text when it is safe to copy, otherwise undefined. */
 export function validateDynamicCopyPromptText(copyPromptText: unknown): string | undefined {
-  if (!isNonEmptyString(copyPromptText)) return undefined;
+  if (typeof copyPromptText !== 'string') return undefined;
   if (exceedsByteLimit(copyPromptText, DYNAMIC_MAXIMUM_COPY_PROMPT_BYTES)) return undefined;
+  if (copyPromptText.trim().length === 0) return undefined;
   if (UNSAFE_COPY_PROMPT_CHARACTER.test(copyPromptText)) return undefined;
   if (copyPromptText.includes(BINDING_SYNTAX)) return undefined;
   return copyPromptText;
