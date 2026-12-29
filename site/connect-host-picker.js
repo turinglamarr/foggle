@@ -1,21 +1,19 @@
 // "Connect to your AI" workbench inside How it works. Without this file the
 // page shows all six host setups stacked and hides the host rail. With it,
 // one host is selected at a time, the rail indicator glides to it, and the
-// setup pane crossfades and resizes to that host. Copy buttons copy the URL
-// or snippet beside them.
+// setup pane crossfades to that host. This file only sets attributes; the
+// stylesheet owns all sizing and motion. Copy buttons copy the URL or
+// snippet beside them.
 
 document.documentElement.classList.add('connect-host-picker-ready')
 
 const DEFAULT_CONNECT_HOST = 'cursor'
 const CONNECT_PICKER_HASH = '#connect-your-ai'
-const PANEL_CROSSFADE_MILLISECONDS = 180
 const COPIED_RESET_DELAY_MILLISECONDS = 1800
 const MANUAL_COPY_FEEDBACK_MILLISECONDS = 6000
 const APPLE_PLATFORM_PATTERN = /Mac|iPhone|iPad|iPod/
 
-const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const copyFeedback = { resetTimer: undefined, activeButton: null }
-const panelLeaveTimers = new Map()
 
 function connectHostTabs() {
   return [...document.querySelectorAll('.connect-host-rail-tab[data-connect-host]')]
@@ -29,92 +27,42 @@ function selectedConnectHostTab() {
   return connectHostTabs().find((tab) => tab.getAttribute('aria-selected') === 'true') ?? null
 }
 
-function selectedConnectHost() {
-  return selectedConnectHostTab()?.dataset.connectHost ?? DEFAULT_CONNECT_HOST
+function updateTab(tab, hostName) {
+  const isSelected = tab.dataset.connectHost === hostName
+  tab.setAttribute('aria-selected', String(isSelected))
+  tab.setAttribute('tabindex', isSelected ? '0' : '-1')
 }
 
-function moveRailIndicator(rail) {
-  const indicator = rail.querySelector('.connect-host-rail-active-indicator')
-  const selectedTab = selectedConnectHostTab()
-  if (indicator === null || selectedTab === null) return
-  indicator.style.width = selectedTab.offsetWidth + 'px'
-  indicator.style.height = selectedTab.offsetHeight + 'px'
-  indicator.style.transform = 'translate3d(' + selectedTab.offsetLeft + 'px, ' + selectedTab.offsetTop + 'px, 0)'
-  rail.dataset.indicatorReady = 'true'
+// The panel being left keeps a marker until its fade-out ends, so it exits
+// upward and then waits below, ready for its next entrance.
+function isPanelLeaving(panel, isSelected) {
+  if (isSelected) return false
+  return panel.dataset.selected === 'true' || panel.dataset.leaving === 'true'
 }
 
-function verticalPadding(element) {
-  const computed = window.getComputedStyle(element)
-  return parseFloat(computed.paddingTop) + parseFloat(computed.paddingBottom)
-}
-
-function visibleConnectHostPanel() {
-  return connectHostPanels().find((panel) => panel.dataset.connectHost === selectedConnectHost()) ?? null
-}
-
-function fitPanelsToSelectedPanel(panels, animateHeight) {
-  const panel = visibleConnectHostPanel()
-  if (panel === null) return
-  const targetHeight = panel.offsetHeight + verticalPadding(panels) + 'px'
-  if (animateHeight && !reducedMotionQuery.matches) {
-    panels.style.height = targetHeight
-    return
-  }
-  const previousTransition = panels.style.transition
-  panels.style.transition = 'none'
-  panels.style.height = targetHeight
-  void panels.offsetHeight
-  panels.style.transition = previousTransition
-}
-
-function clearPanelMotion(panel) {
-  window.clearTimeout(panelLeaveTimers.get(panel))
-  panelLeaveTimers.delete(panel)
-  panel.removeAttribute('data-leaving')
-  panel.removeAttribute('data-entering')
-}
-
-function startPanelLeave(panel) {
-  panel.dataset.leaving = 'true'
-  panel.dataset.selected = 'true'
-  const timer = window.setTimeout(() => {
-    panel.removeAttribute('data-leaving')
-    panelLeaveTimers.delete(panel)
-    if (panel.dataset.connectHost !== selectedConnectHost()) panel.dataset.selected = 'false'
-  }, PANEL_CROSSFADE_MILLISECONDS)
-  panelLeaveTimers.set(panel, timer)
-}
-
-function updatePanel(panel, hostName, animate) {
+function updatePanel(panel, hostName) {
   const isSelected = panel.dataset.connectHost === hostName
-  const wasVisible = panel.dataset.selected === 'true' && panel.dataset.leaving !== 'true'
-  const shouldAnimate = animate && !reducedMotionQuery.matches
-  clearPanelMotion(panel)
-  panel.dataset.selected = String(isSelected || (!isSelected && wasVisible && shouldAnimate))
-  if (!isSelected && wasVisible && shouldAnimate) startPanelLeave(panel)
-  if (!isSelected || !shouldAnimate) return
-  void panel.offsetWidth
-  panel.dataset.entering = 'true'
+  if (isPanelLeaving(panel, isSelected)) panel.setAttribute('data-leaving', 'true')
+  else panel.removeAttribute('data-leaving')
+  panel.setAttribute('data-selected', String(isSelected))
+  panel.setAttribute('aria-hidden', String(!isSelected))
+  panel.toggleAttribute('inert', !isSelected)
 }
 
-function selectConnectHost(hostName, animate) {
-  connectHostTabs().forEach((tab) => {
-    const isSelected = tab.dataset.connectHost === hostName
-    tab.setAttribute('aria-selected', String(isSelected))
-    tab.setAttribute('tabindex', isSelected ? '0' : '-1')
-  })
-  connectHostPanels().forEach((panel) => updatePanel(panel, hostName, animate))
-  const rail = document.querySelector('.connect-host-rail')
-  const panels = document.querySelector('.connect-host-panels')
-  if (rail !== null) moveRailIndicator(rail)
-  if (panels !== null) fitPanelsToSelectedPanel(panels, animate)
+function finishPanelLeave(event) {
+  const panel = event.target
+  if (!(panel instanceof Element) || event.propertyName !== 'opacity') return
+  panel.removeAttribute('data-leaving')
 }
 
-function refitWorkbench() {
+function selectConnectHost(hostName) {
+  const tabs = connectHostTabs()
+  const activeHostIndex = tabs.findIndex((tab) => tab.dataset.connectHost === hostName)
   const rail = document.querySelector('.connect-host-rail')
-  const panels = document.querySelector('.connect-host-panels')
-  if (rail !== null) moveRailIndicator(rail)
-  if (panels !== null) fitPanelsToSelectedPanel(panels, false)
+  if (rail === null || activeHostIndex === -1) return
+  tabs.forEach((tab) => updateTab(tab, hostName))
+  connectHostPanels().forEach((panel) => updatePanel(panel, hostName))
+  rail.setAttribute('data-active-host-index', String(activeHostIndex))
 }
 
 function wireTabRoles(rail) {
@@ -151,7 +99,7 @@ function handleTabKeydown(event) {
   if (currentIndex === -1) return
   event.preventDefault()
   const nextTab = tabs[moveFocus(currentIndex, tabs.length)]
-  selectConnectHost(nextTab.dataset.connectHost, true)
+  selectConnectHost(nextTab.dataset.connectHost)
   nextTab.focus()
 }
 
@@ -281,17 +229,16 @@ function startConnectHostPicker() {
   const rail = picker.querySelector('.connect-host-rail')
   if (rail === null) return
   wireTabRoles(rail)
-  selectConnectHost(DEFAULT_CONNECT_HOST, false)
+  selectConnectHost(DEFAULT_CONNECT_HOST)
   rail.addEventListener('click', (event) => {
     const hostName = connectHostFromEvent(event)
     if (hostName === undefined) return
-    selectConnectHost(hostName, true)
+    selectConnectHost(hostName)
   })
   rail.addEventListener('keydown', handleTabKeydown)
   wireCopyButtons(picker)
   wirePickerArrivalFocus()
-  window.addEventListener('resize', refitWorkbench)
-  if (document.fonts !== undefined) document.fonts.ready.then(refitWorkbench)
+  picker.addEventListener('transitionend', finishPanelLeave)
 }
 
 document.addEventListener('DOMContentLoaded', startConnectHostPicker)

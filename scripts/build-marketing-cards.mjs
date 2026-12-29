@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Bundles the three live Foggle cards for the marketing homepage into
+// Bundles the four live Foggle cards for the marketing homepage into
 // site/cards.js, which scripts/build-pages.mjs copies into publish/.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 

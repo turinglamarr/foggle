@@ -72,6 +72,7 @@
   --mascot-desktop-size: 168px;
   --mascot-overlap-desktop: var(--space-24);
   --mascot-overhang-desktop: calc(var(--mascot-desktop-size) - var(--mascot-overlap-desktop));
+  --hero-copy-half-height: 164px;
 
   --radius-chat-frame: 20px;
   --radius-embedded-card: 14px;
@@ -419,7 +420,7 @@ a {
   display: none;
 }
 
-/* With scripts, stack all three samples in one grid cell and hide the inactive ones in place, so the region always has the tallest sample's height. */
+/* With scripts, stack all four samples in one grid cell and hide the inactive ones in place, so the region always has the tallest sample's height. */
 .chat-showcase-ready .chat-answers {
   display: grid;
 }
@@ -697,6 +698,26 @@ a {
 
 }
 
+/* Tall desktop viewports: keep the hero copy centered below the header while the showcase scrolls past. */
+@media (min-width: 840px) and (min-height: 700px) {
+  .hero-copy {
+    position: sticky;
+    top: max(
+      calc(var(--header-height) + 32px),
+      calc(var(--header-height) / 2 + 50vh - var(--hero-copy-half-height))
+    );
+    padding-top: 0;
+    margin-top: var(--mascot-overhang-desktop);
+  }
+}
+
+/* Up to 1130px wide the subtitle wraps to one more line, so the copy block is 24px taller. */
+@media (min-width: 840px) and (max-width: 1130px) and (min-height: 700px) {
+  .hero-copy {
+    --hero-copy-half-height: 176px;
+  }
+}
+
 /* Live cards inside the assistant reply. Hidden without scripts, so no empty box shows. */
 .chat-card-slot {
   display: none;
@@ -725,6 +746,7 @@ a {
 .chat-card-slot .live-card {
   --foggle-card-min-height: 100%;
   --foggle-card-border-color: transparent;
+  --dependency-impact-card-specular-highlight: transparent;
   --foggle-card-primary-action-margin-top: auto;
   --foggle-card-primary-action-background: transparent;
   --foggle-card-primary-action-label: var(--foggle-on-surface);
@@ -752,9 +774,15 @@ a {
   border: 0;
 }
 
-/* Card reserve: the usage card is the tallest of the three at every chat frame width, so the slot holds its height and swaps never move the page. */
+/* Card reserve: the slot holds the tallest card's height at each chat frame width, so loading the cards never moves the page. */
 .chat-showcase-ready .chat-card-slot {
-  min-height: 677px;
+  min-height: 719px;
+}
+
+@container chat-frame (min-width: 280px) {
+  .chat-showcase-ready .chat-card-slot {
+    min-height: 677px;
+  }
 }
 
 @container chat-frame (min-width: 305px) {
@@ -870,8 +898,11 @@ a {
   --connect-code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --motion-glide-easing: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-rail-indicator-duration: 220ms;
-  --motion-panel-crossfade-duration: 180ms;
+  --motion-rail-indicator-duration: 200ms;
+  --motion-panel-enter-duration: 180ms;
+  --motion-panel-enter-easing: cubic-bezier(0.05, 0.7, 0.1, 1.0);
+  --motion-panel-exit-duration: 120ms;
+  --motion-panel-exit-easing: cubic-bezier(0.3, 0, 0.8, 0.15);
   --motion-button-hover-duration: 160ms;
   --motion-copy-morph-duration: 200ms;
 }
@@ -936,34 +967,48 @@ a {
 /* ---------- Body: rail + panels ---------- */
 .connect-workbench-body { display: grid; grid-template-columns: var(--connect-host-rail-width) minmax(0, 1fr); }
 .connect-host-rail {
+  --connect-host-rail-gap: var(--space-4);
+  --connect-host-rail-inset-block: var(--space-12);
+  --connect-host-rail-inset-inline: var(--space-12);
+  --connect-host-rail-tab-height: var(--connect-control-min-size);
+  --connect-host-rail-indicator-width: calc(100% - 2 * var(--connect-host-rail-inset-inline));
+  --connect-host-rail-active-column: 0;
+  --connect-host-rail-active-row: var(--connect-host-rail-active-index, 0);
   position: relative;
-  display: flex; flex-direction: column; gap: var(--space-4);
-  padding: var(--space-12);
+  display: flex; flex-direction: column; gap: var(--connect-host-rail-gap);
+  padding: var(--connect-host-rail-inset-block) var(--connect-host-rail-inset-inline);
   border-right: 1px solid var(--connect-hairline);
 }
+.connect-host-rail[data-active-host-index="0"] { --connect-host-rail-active-index: 0; }
+.connect-host-rail[data-active-host-index="1"] { --connect-host-rail-active-index: 1; }
+.connect-host-rail[data-active-host-index="2"] { --connect-host-rail-active-index: 2; }
+.connect-host-rail[data-active-host-index="3"] { --connect-host-rail-active-index: 3; }
+.connect-host-rail[data-active-host-index="4"] { --connect-host-rail-active-index: 4; }
+.connect-host-rail[data-active-host-index="5"] { --connect-host-rail-active-index: 5; }
 .connect-host-rail-active-indicator {
-  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  position: absolute; left: var(--connect-host-rail-inset-inline); top: var(--connect-host-rail-inset-block);
+  width: var(--connect-host-rail-indicator-width); height: var(--connect-host-rail-tab-height);
+  transform: translate3d(
+    calc(var(--connect-host-rail-active-column) * (100% + var(--connect-host-rail-gap))),
+    calc(var(--connect-host-rail-active-row) * (100% + var(--connect-host-rail-gap))),
+    0
+  );
   border: 1px solid var(--connect-host-rail-indicator-border);
   border-radius: 10px;
   background: var(--connect-host-rail-indicator-background);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   pointer-events: none;
-  opacity: 0;
-  transition: transform var(--motion-rail-indicator-duration) var(--motion-glide-easing),
-              width var(--motion-rail-indicator-duration) var(--motion-glide-easing),
-              height var(--motion-rail-indicator-duration) var(--motion-glide-easing),
-              opacity 120ms ease;
+  transition: transform var(--motion-rail-indicator-duration) var(--motion-glide-easing);
 }
 .connect-host-rail-active-indicator::before {
   content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px;
   border-radius: 2px; background: var(--connect-host-rail-indicator-accent);
   box-shadow: 0 0 8px rgba(241, 243, 248, 0.35);
 }
-.connect-host-rail[data-indicator-ready="true"] .connect-host-rail-active-indicator { opacity: 1; }
 .connect-host-rail-tab {
   position: relative; z-index: 1;
   display: flex; align-items: center; gap: var(--space-12);
-  min-height: var(--connect-control-min-size); padding: 0 var(--space-12);
+  flex: none; height: var(--connect-host-rail-tab-height); padding: 0 var(--space-12);
   border: 0; border-radius: 10px;
   background: transparent; color: var(--connect-text-secondary);
   font-family: inherit; font-size: 14px; line-height: 20px; font-weight: 500; text-align: left; cursor: pointer;
@@ -980,15 +1025,29 @@ a {
 .connect-host-panels {
   position: relative; min-width: 0;
   padding: var(--space-24);
-  transition: height var(--motion-panel-crossfade-duration) var(--motion-glide-easing);
 }
 .connect-host-panel { display: flex; flex-direction: column; gap: var(--space-16); min-width: 0; }
-.connect-host-panel[data-selected="false"] { display: none; }
 .connect-host-panel:focus-visible { outline: none; }
-.connect-host-panel[data-entering="true"] { animation: connect-panel-crossfade-in var(--motion-panel-crossfade-duration) var(--motion-glide-easing) both; }
-@keyframes connect-panel-crossfade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+
+/* All panels share one grid cell, so the pane keeps the tallest panel's height and switching never moves the page. */
+.connect-host-picker-ready .connect-host-panels { display: grid; grid-template: 1fr / 1fr; overflow: hidden; }
+.connect-host-picker-ready .connect-host-panel {
+  grid-area: 1 / 1; align-self: start;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate3d(0, 6px, 0);
+}
+.connect-host-picker-ready .connect-host-panel[data-leaving="true"] {
+  transform: translate3d(0, -4px, 0);
+  transition: opacity var(--motion-panel-exit-duration) var(--motion-panel-exit-easing),
+              transform var(--motion-panel-exit-duration) var(--motion-panel-exit-easing),
+              visibility 0s linear var(--motion-panel-exit-duration);
+}
+.connect-host-picker-ready .connect-host-panel[data-selected="true"] {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translate3d(0, 0, 0);
+  transition: opacity var(--motion-panel-enter-duration) var(--motion-panel-enter-easing),
+              transform var(--motion-panel-enter-duration) var(--motion-panel-enter-easing),
+              visibility 0s;
 }
 
 /* ---------- Panel header ---------- */
@@ -1073,7 +1132,7 @@ a {
   background: var(--connect-recessed-well-header-background);
 }
 .connect-code-well-filename { color: var(--connect-text-muted); font-family: var(--connect-code-font); font-size: 12.5px; line-height: 20px; }
-.connect-code-well-body { padding: var(--space-12) var(--space-16) var(--space-16); overflow-x: auto; }
+.connect-code-well-body { padding: var(--space-12) var(--space-16) var(--space-16); overflow-x: auto; overscroll-behavior-x: contain; }
 .connect-code-text {
   display: block; margin: 0; min-width: 0;
   color: var(--connect-text-primary);
@@ -1092,7 +1151,7 @@ a {
 
 /* ---------- Terminal bar (CLI commands) ---------- */
 .connect-terminal-bar { display: flex; align-items: stretch; }
-.connect-terminal-scroll { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-8); padding: 11px var(--space-12) 11px var(--space-16); overflow-x: auto; }
+.connect-terminal-scroll { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-8); padding: 11px var(--space-12) 11px var(--space-16); overflow-x: auto; overscroll-behavior-x: contain; }
 .connect-code-prompt { flex: none; color: var(--syntax-punctuation); font-family: var(--connect-code-font); font-size: 13px; line-height: 22px; user-select: none; }
 
 /* ---------- Copy button + morph ---------- */
@@ -1144,10 +1203,18 @@ a {
   .connect-url-bar { grid-column: 1 / -1; grid-row: 2; flex-basis: auto; }
   .connect-workbench-body { grid-template-columns: minmax(0, 1fr); }
   .connect-host-rail {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8);
-    padding: var(--space-12) var(--space-16); border-right: 0; border-bottom: 1px solid var(--connect-hairline);
+    --connect-host-rail-gap: var(--space-8);
+    --connect-host-rail-inset-inline: var(--space-16);
+    --connect-host-rail-tab-height: 64px;
+    --connect-host-rail-indicator-width: calc((100% - 2 * var(--connect-host-rail-inset-inline) - 2 * var(--connect-host-rail-gap)) / 3);
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-right: 0; border-bottom: 1px solid var(--connect-hairline);
   }
-  .connect-host-rail-tab { flex-direction: column; justify-content: center; gap: var(--space-4); min-height: 64px; padding: var(--space-8) var(--space-4); text-align: center; font-size: 13px; }
+  .connect-host-rail:is([data-active-host-index="1"], [data-active-host-index="4"]) { --connect-host-rail-active-column: 1; }
+  .connect-host-rail:is([data-active-host-index="2"], [data-active-host-index="5"]) { --connect-host-rail-active-column: 2; }
+  .connect-host-rail:is([data-active-host-index="3"], [data-active-host-index="4"], [data-active-host-index="5"]) { --connect-host-rail-active-row: 1; }
+  .connect-host-rail:is([data-active-host-index="1"], [data-active-host-index="2"]) { --connect-host-rail-active-row: 0; }
+  .connect-host-rail-tab { flex-direction: column; justify-content: center; gap: var(--space-4); padding: var(--space-8) var(--space-4); text-align: center; font-size: 13px; }
   .connect-host-rail-active-indicator::before { left: 16px; right: 16px; top: auto; bottom: 0; width: auto; height: 2px; }
   .connect-host-panels { padding: var(--space-16); }
   .connect-panel-header { flex-wrap: wrap; }
@@ -1163,12 +1230,19 @@ a {
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .connect-host-rail-active-indicator, .connect-host-panels, .connect-enterprise-primary-button,
+  .connect-enterprise-primary-button,
   .connect-enterprise-primary-arrow, .connect-copy-icon-slot > svg, .connect-copy-label-slot > span,
   .connect-url-bar, .connect-code-well, .connect-terminal-bar, .connect-host-rail-tab, .connect-host-icon {
     transition-duration: 0.01ms !important;
   }
-  .connect-host-panel[data-entering="true"] { animation: none; }
+  .connect-host-picker-ready .connect-host-panel,
+  .connect-host-picker-ready .connect-host-panel[data-selected],
+  .connect-host-rail-active-indicator { transition: none; transition-duration: 0ms !important; transform: none; }
+  /* Without transforms the indicator is placed directly on the selected tab. */
+  .connect-host-rail-active-indicator {
+    left: calc(var(--connect-host-rail-inset-inline) + var(--connect-host-rail-active-column) * (var(--connect-host-rail-indicator-width) + var(--connect-host-rail-gap)));
+    top: calc(var(--connect-host-rail-inset-block) + var(--connect-host-rail-active-row) * (var(--connect-host-rail-tab-height) + var(--connect-host-rail-gap)));
+  }
   .connect-copy-button[data-copy-state="copied"] .connect-copy-check-stroke { animation: none; stroke-dashoffset: 0; }
   .connect-copy-button[data-copy-state="copied"] .connect-copy-button-label { animation: none; }
   .connect-enterprise-primary-button:hover, .connect-enterprise-primary-button:active { transform: none; }
@@ -1186,7 +1260,8 @@ a {
 /* Narrow screens: never hide the URL or JSON behind an ellipsis or an off-screen scroll */
 @media (max-width: 599px) {
   .connect-url-text { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; padding-top: var(--space-8); padding-bottom: var(--space-8); }
-  .connect-code-well .connect-code-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .connect-code-well .connect-code-text,
+  .connect-terminal-scroll .connect-code-text .syntax-url { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
 /* Mobile URL bar keeps the full URL on one line: tighter insets, compact docked copy button */
@@ -1195,31 +1270,16 @@ a {
   .connect-url-bar .connect-copy-button { padding: 0 var(--space-8); gap: var(--space-4); }
 }
 
-/* Mobile code: JSON keeps indentation by fitting the longest line; commands wrap only at spaces */
+/* Mobile code: JSON wraps inside its well so a swipe never gets caught in a sideways scroller; commands wrap only at spaces */
+@media (max-width: 767px) {
+  .connect-code-well .connect-code-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 @media (max-width: 599px) {
-  .connect-code-well .connect-code-text { white-space: pre; overflow-wrap: normal; font-size: 12px; }
-  .connect-code-well-body { overflow-x: auto; }
+  .connect-code-well .connect-code-text { font-size: 12px; }
   .connect-terminal-scroll .connect-code-text { white-space: pre-wrap; overflow-wrap: normal; word-break: normal; }
 }
 
-/* True crossfade: the outgoing panel stays painted on top while it fades out, so the pane never flashes empty */
 html, body { overflow-anchor: none; }
-.connect-host-panels { overflow: hidden; }
-.connect-host-panel[data-leaving="true"] {
-  position: absolute; left: var(--space-24); right: var(--space-24); top: var(--space-24);
-  pointer-events: none;
-  animation: connect-panel-crossfade-out var(--motion-panel-crossfade-duration) var(--motion-glide-easing) both;
-}
-@keyframes connect-panel-crossfade-out {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(-4px); }
-}
-@media (max-width: 767px) {
-  .connect-host-panel[data-leaving="true"] { left: var(--space-16); right: var(--space-16); top: var(--space-16); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .connect-host-panel[data-leaving="true"] { animation: none; opacity: 0; }
-}
 .syntax-nowrap { white-space: nowrap; }
 
 /* 768px tablet: the URL bar takes the free space in its row so the full URL shows */
@@ -1262,9 +1322,6 @@ html, body { overflow-anchor: none; }
 @media (max-width: 767px) {
   .connect-host-picker-ready .connect-host-rail { display: grid; }
 }
-.connect-host-picker-ready .connect-host-panel[data-selected="false"] { display: none; }
-.connect-host-panel[data-selected="false"] { display: flex; }
-.connect-host-picker-ready .connect-host-panel[data-leaving="true"] { display: flex; }
 
 /* Tablet 768-1023px: the URL well takes its own full-width row so the whole server URL shows without an ellipsis */
 @media (min-width: 768px) and (max-width: 1023px) {

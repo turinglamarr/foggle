@@ -21,7 +21,7 @@ export const dependencyImpactStyles = css`
 :host-context([data-theme="light"]),:host([data-theme="light"]){${lightDependencyImpactTheme}}
 @media (prefers-color-scheme:light){:host(:not([data-theme="dark"])){${lightDependencyImpactTheme}}}
 :host-context([data-theme="dark"]),:host([data-theme="dark"]){${darkDependencyImpactTheme}}
-.dependency-impact-card{container-type:inline-size;container-name:dependency-impact-card;display:flex;flex-direction:column;gap:16px;width:100%;min-width:0;padding:20px;border-radius:var(--foggle-radius-card);background:var(--foggle-surface);border:1px solid var(--foggle-card-border-color,var(--foggle-hairline));box-shadow:inset 0 1px 0 var(--dependency-impact-card-specular-highlight,var(--dependency-impact-specular-highlight));color:var(--foggle-on-surface)}
+.dependency-impact-card{container-type:inline-size;container-name:dependency-impact-card;display:flex;flex-direction:column;gap:16px;width:100%;min-width:0;min-height:var(--foggle-card-min-height,auto);padding:20px;border-radius:var(--foggle-radius-card);background:var(--foggle-surface);border:1px solid var(--foggle-card-border-color,var(--foggle-hairline));box-shadow:inset 0 1px 0 var(--dependency-impact-card-specular-highlight,var(--dependency-impact-specular-highlight));color:var(--foggle-on-surface)}
 .dependency-impact-card :is(p,h2,h3,dl,dd,ol){margin:0}
 .dependency-impact-card ol{padding:0;list-style:none}
 .dependency-impact-upstream{display:flex;flex-direction:column;gap:12px}
@@ -71,7 +71,7 @@ export const dependencyImpactStyles = css`
 .dependency-impact-row-detail strong{font-weight:600;color:var(--foggle-on-surface)}
 .dependency-impact-bar{display:block;width:100%;height:4px;border-radius:999px;background:var(--foggle-track);overflow:hidden}
 .dependency-impact-bar-fill{fill:var(--foggle-bar-snag)}
-.dependency-impact-copy-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:12px 18px;border:1px solid var(--foggle-outline);border-radius:10px;background:transparent;color:var(--foggle-on-surface);font:600 14px/20px var(--foggle-font-sans,"Inter",sans-serif);cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease}
+.dependency-impact-copy-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:12px 18px;border:1px solid var(--foggle-outline);border-radius:10px;margin-top:var(--foggle-card-primary-action-margin-top,0);background:transparent;color:var(--foggle-on-surface);font:600 14px/20px var(--foggle-font-sans,"Inter",sans-serif);cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease}
 .dependency-impact-copy-button:hover{background:var(--dependency-impact-button-hover-surface)}
 .dependency-impact-copy-button:active{border-color:var(--foggle-on-surface-variant)}
 .dependency-impact-copy-button:focus-visible{outline:2px solid var(--foggle-focus-ring);outline-offset:2px}

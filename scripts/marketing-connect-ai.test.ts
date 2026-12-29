@@ -125,12 +125,27 @@ describe('connect workbench v2 markup', () => {
     expect(css).toContain('--connect-code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;')
   })
 
-  it('defines the v2 motion: indicator glide, 180ms crossfade, copied morph, reduced motion', () => {
-    expect(css).toContain('--motion-panel-crossfade-duration: 180ms;')
-    expect(css).toContain('@keyframes connect-panel-crossfade-out')
+  it('defines the motion: 200ms indicator glide, 180ms enter, 120ms exit, copied morph, reduced motion', () => {
+    expect(css).toContain('--motion-rail-indicator-duration: 200ms;')
+    expect(css).toContain('--motion-glide-easing: cubic-bezier(0.22, 1, 0.36, 1);')
+    expect(css).toContain('--motion-panel-enter-duration: 180ms;')
+    expect(css).toContain('--motion-panel-enter-easing: cubic-bezier(0.05, 0.7, 0.1, 1.0);')
+    expect(css).toContain('--motion-panel-exit-duration: 120ms;')
+    expect(css).toContain('--motion-panel-exit-easing: cubic-bezier(0.3, 0, 0.8, 0.15);')
+    expect(css).toContain('transform: translate3d(0, 6px, 0);')
+    expect(css).toContain('transform: translate3d(0, -4px, 0);')
     expect(css).toContain('@keyframes connect-check-stroke-draw')
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*{[\s\S]*?\.connect-host-rail-active-indicator/)
-    expect(pickerScript).toContain("panel.dataset.leaving = 'true'")
+  })
+
+  it('leaves sizing and motion to the stylesheet, with no inline styles, timers, or forced reflows', () => {
+    expect(css).toContain('.connect-host-picker-ready .connect-host-panels { display: grid; grid-template: 1fr / 1fr;')
+    expect(css).not.toMatch(/transition:\s*height/)
+    expect(pickerScript).not.toMatch(/\.style\b|setAttribute\(\s*['"]style|offset(Width|Height|Top|Left)|getBoundingClientRect/)
+    const selectionCode = pickerScript.slice(0, pickerScript.indexOf('function announceCopyStatus'))
+    expect(selectionCode).toContain('function selectConnectHost')
+    expect(selectionCode).not.toContain('setTimeout')
+    CONNECT_HOSTS.forEach((_, index) => expect(css).toContain('[data-active-host-index="' + index + '"]'))
   })
 
   it('points every copy button at a snippet that exists', () => {
@@ -234,7 +249,7 @@ describe('connect workbench in the browser', () => {
           role: panel.getAttribute('role'),
           labelledby: panel.getAttribute('aria-labelledby'),
         })),
-        indicatorReady: document.querySelector('.connect-host-rail')?.getAttribute('data-indicator-ready'),
+        activeHostIndex: document.querySelector('.connect-host-rail')?.getAttribute('data-active-host-index'),
       }))
       expect(wiring.tablistRole).toBe('tablist')
       expect(wiring.tabs.map((tab) => tab.role)).toEqual(CONNECT_HOSTS.map(() => 'tab'))
@@ -243,7 +258,7 @@ describe('connect workbench in the browser', () => {
       expect(wiring.tabs.map((tab) => tab.controls)).toEqual(CONNECT_HOSTS.map((host) => 'connect-host-panel-' + host))
       expect(wiring.panels.map((panel) => panel.role)).toEqual(CONNECT_HOSTS.map(() => 'tabpanel'))
       expect(wiring.panels.map((panel) => panel.labelledby)).toEqual(CONNECT_HOSTS.map((host) => 'connect-host-tab-' + host))
-      expect(wiring.indicatorReady).toBe('true')
+      expect(wiring.activeHostIndex).toBe('0')
     } finally {
       await page.close()
     }
@@ -257,7 +272,7 @@ describe('connect workbench in the browser', () => {
         page.evaluate(() => ({
           focused: document.activeElement?.id,
           selected: document.querySelector('.connect-host-rail-tab[aria-selected="true"]')?.id,
-          panel: [...document.querySelectorAll('.connect-host-panel')].find((panel) => getComputedStyle(panel).display !== 'none' && panel.getAttribute('data-leaving') !== 'true')?.id,
+          panel: [...document.querySelectorAll('.connect-host-panel')].find((panel) => getComputedStyle(panel).visibility === 'visible')?.id,
         }))
       const expectations: ReadonlyArray<readonly [string, string]> = [
         ['ArrowDown', 'claude'],

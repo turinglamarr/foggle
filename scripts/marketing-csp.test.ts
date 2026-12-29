@@ -108,11 +108,11 @@ describe('marketing homepage strict self CSP', () => {
         expect(response?.headers()['content-security-policy']).toBe(LIVE_SITE_CSP)
         await page.waitForSelector('.chat-showcase-ready .prompt-pill')
         await page.waitForFunction(() =>
-          [...document.querySelectorAll('foggle-conformance-card, foggle-highlights-card, foggle-path-card')].every((card) =>
+          [...document.querySelectorAll('foggle-conformance-card, foggle-highlights-card, foggle-path-card, foggle-dependency-impact-card')].every((card) =>
             card.matches(':defined'),
           ),
         )
-        for (const sample of ['slowest', 'usage', 'checkout']) {
+        for (const sample of ['slowest', 'usage', 'integrations', 'checkout']) {
           await page.click('.prompt-pill[data-sample="' + sample + '"]')
           const shown = await page.evaluate(() =>
             [...document.querySelectorAll('.chat-exchange[data-selected="true"]')].map((exchange) => exchange.getAttribute('data-sample')),
