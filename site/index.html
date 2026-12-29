@@ -59,6 +59,7 @@
                 <button class="prompt-pill" type="button" aria-pressed="true" aria-controls="sample-checkout" data-sample="checkout">Why did checkout drop after yesterday's deploy?</button>
                 <button class="prompt-pill" type="button" aria-pressed="false" aria-controls="sample-slowest" data-sample="slowest">What's slowest today?</button>
                 <button class="prompt-pill" type="button" aria-pressed="false" aria-controls="sample-usage" data-sample="usage">What are people actually using?</button>
+                <button class="prompt-pill" type="button" aria-pressed="false" aria-controls="sample-integrations" data-sample="integrations">Are any integrations failing?</button>
               </div>
             </div>
 
@@ -90,6 +91,16 @@
                   <div class="chat-card-slot">
                     <foggle-conformance-card class="live-card" surface-id="marketing_usage" state="populated" health="healthy" data-theme="dark"></foggle-conformance-card>
                     <p class="card-fallback">Product health card showing that people come back for search and saved items, while the tips panel is rarely opened.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="chat-exchange" id="sample-integrations" data-sample="integrations">
+                <p class="chat-bubble">Are any integrations failing?</p>
+                <div class="chat-answer">
+                  <p class="chat-finding">Plaid Identity API started returning 503 errors 14 minutes ago, blocking 186 users in onboarding.</p>
+                  <div class="chat-card-slot">
+                    <foggle-dependency-impact-card class="live-card" surface-id="marketing_integrations" state="populated" data-theme="dark"></foggle-dependency-impact-card>
+                    <p class="card-fallback">Dependency impact card showing that Plaid Identity API is returning 503 errors, which blocks 186 users in onboarding and slows Bank Link and Account Activation.</p>
                   </div>
                 </div>
               </div>

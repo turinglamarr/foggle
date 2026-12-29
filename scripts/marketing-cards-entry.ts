@@ -1,13 +1,57 @@
-// Marketing homepage entry. Registers only the three live cards the hero
+// Marketing homepage entry. Registers only the four live cards the hero
 // chat shows, then fills each card with its sample data.
 import { defineElement } from '../packages/a2ui-cards/src/elements/define.js'
 import { FoggleConformanceCard, conformanceCardTag } from '../packages/a2ui-cards/src/elements/conformanceCard.js'
 import { FoggleHighlightsCard, highlightsCardTag } from '../packages/a2ui-cards/src/elements/highlightsCard.js'
 import { FogglePathCard, pathCardTag } from '../packages/a2ui-cards/src/elements/pathCard.js'
+import { registerDependencyImpactCard, type DependencyImpactCardModel } from '../packages/a2ui-cards/src/entries/dependencyImpact.js'
 
 defineElement(conformanceCardTag, FoggleConformanceCard)
 defineElement(highlightsCardTag, FoggleHighlightsCard)
 defineElement(pathCardTag, FogglePathCard)
+registerDependencyImpactCard()
+
+const integrationsSample: DependencyImpactCardModel = {
+  cardType: 'dependency_impact',
+  upstreamCause: {
+    dependencyServiceName: 'Plaid Identity API',
+    httpStatusCodes: [503],
+    httpStatusLabel: 'Service Unavailable',
+    outageStartedMinutesAgo: 14,
+    isOutageOngoing: true,
+    errorRatePercent: 38.4,
+    failedCallCount: 412,
+    p95LatencySeconds: 4.8,
+    p95LatencyBaselineMultiplier: 6.2,
+  },
+  downstreamUserFlowImpacts: [
+    {
+      userFlowName: 'Onboarding & ID Verification',
+      severityLevel: 'critical',
+      changePercent: -41,
+      changeMetricKind: 'completion',
+      affectedActorCount: 186,
+      affectedActorCountLabel: 'users blocked',
+    },
+    {
+      userFlowName: 'Bank Link',
+      severityLevel: 'high',
+      changePercent: -29,
+      changeMetricKind: 'completion',
+      affectedActorCount: 94,
+      affectedActorCountLabel: 'attempts failed',
+    },
+    {
+      userFlowName: 'Account Activation',
+      severityLevel: 'elevated',
+      changePercent: -18,
+      changeMetricKind: 'conversion',
+      affectedActorCount: 62,
+      affectedActorCountLabel: 'drop-offs',
+    },
+  ],
+  fixPromptForYourAi: 'Plaid Identity API has returned 503 errors for 14 minutes. Find what is failing in identity verification and propose a fix.',
+}
 
 type CardWithData = Element & { dataModel: Readonly<Record<string, unknown>> }
 
@@ -57,9 +101,10 @@ const sampleDataBySurface: Readonly<Record<string, Readonly<Record<string, unkno
     scoreLabel: '88%',
     subtitle: 'People keep coming back for search and saved items.',
   },
+  marketing_integrations: { ...integrationsSample },
 }
 
-for (const card of document.querySelectorAll('foggle-path-card, foggle-highlights-card, foggle-conformance-card')) {
+for (const card of document.querySelectorAll('foggle-path-card, foggle-highlights-card, foggle-conformance-card, foggle-dependency-impact-card')) {
   const sampleData = sampleDataBySurface[card.getAttribute('surface-id') ?? '']
   if (sampleData === undefined) continue
   ;(card as CardWithData).dataModel = sampleData

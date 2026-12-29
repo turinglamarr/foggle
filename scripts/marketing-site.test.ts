@@ -110,6 +110,7 @@ describe('marketing homepage copy', () => {
     const proseOutsidePicker = [visibleText(htmlWithoutConnectPicker), ...readableAttributes(htmlWithoutConnectPicker)]
       .join('\n')
       .replace(/API key/g, ' ')
+      .replace(/Plaid Identity API/g, ' ')
     const hits = BANNED_JARGON.filter((term) => new RegExp(term, 'i').test(proseOutsidePicker))
     expect(hits).toEqual([])
   })
@@ -201,35 +202,38 @@ describe('marketing homepage look', () => {
     expect(existsSync(join(repoRoot, 'site/brand/foggle-mascot-v2-c.svg'))).toBe(true)
   })
 
-  it('offers three "Try asking" pills with aria-pressed and a polite answer region', () => {
+  it('offers four "Try asking" pills with aria-pressed and a polite answer region', () => {
     const pills = [...html.matchAll(/<button class="prompt-pill"[^>]*>([\s\S]*?)<\/button>/g)]
     expect(pills.map((pill) => visibleText(pill[1] ?? '').trim())).toEqual([
       "Why did checkout drop after yesterday's deploy?",
       "What's slowest today?",
       'What are people actually using?',
+      'Are any integrations failing?',
     ])
-    expect(pills.map((pill) => /aria-pressed="(true|false)"/.exec(pill[0])?.[1])).toEqual(['true', 'false', 'false'])
+    expect(pills.map((pill) => /aria-pressed="(true|false)"/.exec(pill[0])?.[1])).toEqual(['true', 'false', 'false', 'false'])
     expect(html).toContain('role="group" aria-labelledby="try-asking-label"')
     expect(html).toContain('<div class="chat-answers" aria-live="polite">')
     expect(html).toContain('<script src="./chat-showcase.js"></script>')
     expect(existsSync(join(repoRoot, 'site/chat-showcase.js'))).toBe(true)
   })
 
-  it('includes the three sample answers and the sample label', () => {
+  it('includes the four sample answers and the sample label', () => {
     const text = visibleText(html)
     expect(text).toContain("Checkout dropped after yesterday's deploy, mostly at the payment step.")
     expect(text).toContain('Search results slowed to 4 seconds today while other pages stayed near 1 second.')
     expect(text).toContain('Search and saved items drive weekly return visits, while the tips panel is rarely opened.')
+    expect(text).toContain('Plaid Identity API started returning 503 errors 14 minutes ago, blocking 186 users in onboarding.')
     expect(text).toContain('Sample question and answer.')
   })
 
   it('puts one live card inside each hero reply and no standalone cards section', () => {
     const exchanges = [...html.matchAll(/<div class="chat-exchange" id="sample-([a-z]+)"[\s\S]*?<\/foggle-[a-z-]+>/g)]
-    expect(exchanges.map((exchange) => exchange[1])).toEqual(['checkout', 'slowest', 'usage'])
+    expect(exchanges.map((exchange) => exchange[1])).toEqual(['checkout', 'slowest', 'usage', 'integrations'])
     expect(exchanges.map((exchange) => /<(foggle-[a-z-]+)/.exec(exchange[0])?.[1])).toEqual([
       'foggle-path-card',
       'foggle-highlights-card',
       'foggle-conformance-card',
+      'foggle-dependency-impact-card',
     ])
     expect(html).toContain(`ai-prompt="Find what changed in the payment step in yesterday's deploy and fix it."`)
     expect(html).toContain('<script src="./cards.js" defer></script>')
@@ -239,6 +243,14 @@ describe('marketing homepage look', () => {
     expect(existsSync(join(repoRoot, 'site/cards.js'))).toBe(true)
     expect(existsSync(join(repoRoot, 'scripts/build-marketing-cards.mjs'))).toBe(true)
     expect(existsSync(join(repoRoot, 'scripts/marketing-cards-entry.ts'))).toBe(true)
+  })
+
+  it('loads the Plaid 503 sample through the dependency-impact entry and embeds it borderless', () => {
+    const cardsEntry = readFileSync(join(repoRoot, 'scripts/marketing-cards-entry.ts'), 'utf8')
+    expect(cardsEntry).toContain("from '../packages/a2ui-cards/src/entries/dependencyImpact.js'")
+    expect(cardsEntry).toContain("dependencyServiceName: 'Plaid Identity API'")
+    expect(cardsEntry).toContain('httpStatusCodes: [503]')
+    expect(css).toContain('--dependency-impact-card-specular-highlight: transparent;')
   })
 
   it('marks the default sample so the other replies stay hidden before first paint', () => {

@@ -1,4 +1,4 @@
-// "Try asking" chat showcase. Without this file the page shows all three
+// "Try asking" chat showcase. Without this file the page shows all four
 // sample questions and answers stacked, and hides the pills.
 // With it, one pill is pressed at a time and its sample is the only one shown.
 

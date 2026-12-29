@@ -420,7 +420,7 @@ a {
   display: none;
 }
 
-/* With scripts, stack all three samples in one grid cell and hide the inactive ones in place, so the region always has the tallest sample's height. */
+/* With scripts, stack all four samples in one grid cell and hide the inactive ones in place, so the region always has the tallest sample's height. */
 .chat-showcase-ready .chat-answers {
   display: grid;
 }
@@ -746,6 +746,7 @@ a {
 .chat-card-slot .live-card {
   --foggle-card-min-height: 100%;
   --foggle-card-border-color: transparent;
+  --dependency-impact-card-specular-highlight: transparent;
   --foggle-card-primary-action-margin-top: auto;
   --foggle-card-primary-action-background: transparent;
   --foggle-card-primary-action-label: var(--foggle-on-surface);
@@ -773,9 +774,15 @@ a {
   border: 0;
 }
 
-/* Card reserve: the usage card is the tallest of the three at every chat frame width, so the slot holds its height and swaps never move the page. */
+/* Card reserve: the slot holds the tallest card's height at each chat frame width, so loading the cards never moves the page. */
 .chat-showcase-ready .chat-card-slot {
-  min-height: 677px;
+  min-height: 719px;
+}
+
+@container chat-frame (min-width: 280px) {
+  .chat-showcase-ready .chat-card-slot {
+    min-height: 677px;
+  }
 }
 
 @container chat-frame (min-width: 305px) {
