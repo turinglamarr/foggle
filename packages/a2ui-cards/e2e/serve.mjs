@@ -34,7 +34,29 @@ const dependencyImpactFiles = new Map([
   ['/dependency-impact-harness.css', { file: join(root, 'e2e', 'dependency-impact-harness.css'), headers: {} }],
 ])
 
+await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: ['e2e/dynamicSurfaceHarness.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: join(outDir, 'dynamic-surface-harness.js'),
+  platform: 'browser',
+})
+
+const dynamicSurfaceFiles = new Map([
+  ['/dynamic-surface-harness.html', {
+    file: join(root, 'e2e', 'dynamic-surface-harness.html'),
+    headers: { 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+  }],
+  ['/dynamic-surface-harness.js', { file: join(outDir, 'dynamic-surface-harness.js'), headers: {} }],
+  ['/dynamic-surface-harness.css', { file: join(root, 'e2e', 'dynamic-surface-harness.css'), headers: {} }],
+  ['/dynamic-surface-vectors.json', { file: join(root, '..', '..', 'fixtures', 'v2-shared-fixture.json'), headers: {} }],
+])
+
+const harnessFiles = new Map([...dependencyImpactFiles, ...dynamicSurfaceFiles])
+
 const types = {
+  '.json': 'application/json',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -49,12 +71,12 @@ createServer((request, response) => {
     response.end('missing')
     return
   }
-  response.writeHead(200, { 'content-type': types[extname(file)] ?? 'text/plain', ...dependencyImpactFiles.get(path)?.headers })
+  response.writeHead(200, { 'content-type': types[extname(file)] ?? 'text/plain', ...harnessFiles.get(path)?.headers })
   response.end(readFileSync(file))
 }).listen(4177, '127.0.0.1')
 
 function fileFor(path) {
-  if (dependencyImpactFiles.has(path)) return dependencyImpactFiles.get(path).file
+  if (harnessFiles.has(path)) return harnessFiles.get(path).file
   if (path.endsWith('.js')) return join(outDir, 'harness.js')
   if (path.endsWith('.css')) return join(root, 'e2e', 'harness.css')
   return join(root, 'e2e', 'harness.html')
