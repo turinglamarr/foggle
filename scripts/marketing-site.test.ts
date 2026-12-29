@@ -294,7 +294,7 @@ describe('marketing homepage look', () => {
   it('publishes absolute Open Graph and Twitter thumbnail tags for link previews', () => {
     const metaContent = (attribute: string, name: string): string | undefined =>
       new RegExp('<meta ' + attribute + '="' + name + '" content="([^"]*)">').exec(html)?.[1]
-    const thumbnail = 'https://foggle.turinglamarr.xyz/brand/foggle-og-proposal-1200x630.png'
+    const thumbnail = 'https://foggle.turinglamarr.xyz/brand/foggle-og-proposal-1200x630.png?v=2'
     expect({
       url: metaContent('property', 'og:url'),
       type: metaContent('property', 'og:type'),
