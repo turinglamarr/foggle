@@ -16,6 +16,10 @@
       "types": "./dist/entries/dependencyImpact.d.ts",
       "import": "./dist/entries/dependencyImpact.js"
     },
+    "./dynamic-surface": {
+      "types": "./dist/entries/dynamicSurface.d.ts",
+      "import": "./dist/entries/dynamicSurface.js"
+    },
     "./schemas/*": "./dist/schemas/*"
   },
   "files": ["dist", "README.md"],
@@ -24,7 +28,8 @@
     "compile:schemas": "node scripts/compile-schemas.mjs",
     "test:e2e": "playwright test -c playwright.config.ts",
     "check:bundle": "node scripts/check-bundle-size.mjs",
-    "check:dependency-impact-bundle": "node scripts/check-dependency-impact-bundle-size.mjs"
+    "check:dependency-impact-bundle": "node scripts/check-dependency-impact-bundle-size.mjs",
+    "check:dynamic-surface-bundle": "node scripts/check-bundle-size.mjs dynamic-surface"
   },
   "dependencies": {
     "ajv": "^8.17.1",
