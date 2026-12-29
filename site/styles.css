@@ -1335,3 +1335,46 @@ html, body { overflow-anchor: none; }
 @media (max-width: 599px) {
   .connect-url-text { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; padding-top: var(--space-8); padding-bottom: var(--space-8); }
 }
+
+/* Phones under 600px: show only the selected sample, so the chat frame hugs that card instead of the tallest one (Option A, user bubble kept) */
+@media (max-width: 599px) {
+  .chat-frame {
+    gap: 12px;
+  }
+
+  .chat-exchange {
+    gap: 12px;
+  }
+
+  .try-asking {
+    padding-top: 0;
+  }
+
+  .chat-showcase-ready .chat-answers {
+    display: block;
+  }
+
+  .chat-showcase-ready .chat-exchange {
+    height: auto;
+  }
+
+  .chat-showcase-ready .chat-exchange:not([data-selected="true"]) {
+    display: none;
+  }
+
+  .chat-showcase-ready .chat-card-slot {
+    min-height: 0;
+  }
+
+  .chat-showcase-ready .live-card {
+    flex: 0 0 auto;
+  }
+
+  .chat-card-slot .live-card {
+    --foggle-card-min-height: 0px;
+    --foggle-card-list-grow: 0;
+    --foggle-card-list-distribution: flex-start;
+    --foggle-card-primary-action-margin-top: 0px;
+    --foggle-card-panel-margin-top: 0px;
+  }
+}
