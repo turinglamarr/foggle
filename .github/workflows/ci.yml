@@ -41,6 +41,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm check:plugin-manifests
+      - run: pnpm build:openai-plugin-zip
+      - run: unzip -l dist-plugins/foggle-openai-plugin.zip
       - run: pnpm pack:npm
       - run: pnpm check:bundle
       - run: npm pack --dry-run
