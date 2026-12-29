@@ -6712,5 +6712,2535 @@
         ]
       }
     ]
+  },
+  "dynamicA2uiSurface": {
+    "description": "Vectors for validateDynamicA2uiSurface(input). A vector without input passes undefined. An invalid copyPromptText is stripped and the surface still passes.",
+    "vectors": [
+      {
+        "name": "cohort_comparison recipe",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "main_column"
+                  },
+                  {
+                    "id": "main_column",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "scope",
+                      "group_0",
+                      "group_1"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "Group comparison (Dec 14 to 20, 2026)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "scope",
+                    "component": "Text",
+                    "text": "Project: Acme Store. Compared by: Plan",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "group_0",
+                    "component": "Column",
+                    "children": [
+                      "group_0_label",
+                      "group_0_value_0",
+                      "group_0_value_1"
+                    ]
+                  },
+                  {
+                    "id": "group_0_label",
+                    "component": "Text",
+                    "text": "Growth",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "group_0_value_0",
+                    "component": "Text",
+                    "text": "90 events",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "group_0_value_1",
+                    "component": "Text",
+                    "text": "30 people",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "group_1",
+                    "component": "Column",
+                    "children": [
+                      "group_1_label",
+                      "group_1_value_0",
+                      "group_1_value_1"
+                    ]
+                  },
+                  {
+                    "id": "group_1_label",
+                    "component": "Text",
+                    "text": "Starter",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "group_1_value_0",
+                    "component": "Text",
+                    "text": "40 events",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "group_1_value_1",
+                    "component": "Text",
+                    "text": "12 people",
+                    "variant": "caption"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "**Group comparison (Dec 14 to 20, 2026)**\n\nProject: `Acme Store`. Compared by: `Plan`\n\n| `Plan` | `Events` | `People` |\n| --- | --- | --- |\n| `Growth` | 90 events | 30 people |\n| `Starter` | 40 events | 12 people |",
+          "copyPromptText": "Using Foggle read-only data, explain what differs between \"Plan\" groups for \"Acme Store\" over Dec 14 to 20, 2026."
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "anomaly_timeline recipe",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_anomaly_timeline_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "anomaly_timeline",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_anomaly_timeline_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "main_column"
+                  },
+                  {
+                    "id": "main_column",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "scope",
+                      "day_list",
+                      "footnote"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "Daily activity (Dec 14 to 20, 2026)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "scope",
+                    "component": "Text",
+                    "text": "Project: Acme Store. Tracking: Events",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "day_list",
+                    "component": "List",
+                    "children": [
+                      "day_0",
+                      "day_1",
+                      "day_2",
+                      "day_3",
+                      "day_4"
+                    ]
+                  },
+                  {
+                    "id": "day_0",
+                    "component": "Row",
+                    "children": [
+                      "day_0_date",
+                      "day_0_value"
+                    ]
+                  },
+                  {
+                    "id": "day_0_date",
+                    "component": "Text",
+                    "text": "Dec 14, 2026",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_0_value",
+                    "component": "Text",
+                    "text": "20 events",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_1",
+                    "component": "Row",
+                    "children": [
+                      "day_1_date",
+                      "day_1_value"
+                    ]
+                  },
+                  {
+                    "id": "day_1_date",
+                    "component": "Text",
+                    "text": "Dec 15, 2026",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_1_value",
+                    "component": "Text",
+                    "text": "22 events",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_2",
+                    "component": "Row",
+                    "children": [
+                      "day_2_date",
+                      "day_2_value",
+                      "day_2_change"
+                    ]
+                  },
+                  {
+                    "id": "day_2_date",
+                    "component": "Text",
+                    "text": "Dec 17, 2026",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_2_value",
+                    "component": "Text",
+                    "text": "60 events",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_2_change",
+                    "component": "Text",
+                    "text": "spike",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_3",
+                    "component": "Row",
+                    "children": [
+                      "day_3_date",
+                      "day_3_value"
+                    ]
+                  },
+                  {
+                    "id": "day_3_date",
+                    "component": "Text",
+                    "text": "Dec 18, 2026",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_3_value",
+                    "component": "Text",
+                    "text": "21 events",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_4",
+                    "component": "Row",
+                    "children": [
+                      "day_4_date",
+                      "day_4_value",
+                      "day_4_change"
+                    ]
+                  },
+                  {
+                    "id": "day_4_date",
+                    "component": "Text",
+                    "text": "Dec 19, 2026",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_4_value",
+                    "component": "Text",
+                    "text": "8 events",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "day_4_change",
+                    "component": "Text",
+                    "text": "drop",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "footnote",
+                    "component": "Text",
+                    "text": "Only days with data are shown.",
+                    "variant": "caption"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "**Daily activity (Dec 14 to 20, 2026)**\n\nProject: `Acme Store`. Tracking: `Events`\n\n| Day | `Events` | Change |\n| --- | --- | --- |\n| Dec 14, 2026 | 20 events |  |\n| Dec 15, 2026 | 22 events |  |\n| Dec 17, 2026 | 60 events | spike |\n| Dec 18, 2026 | 21 events |  |\n| Dec 19, 2026 | 8 events | drop |\n\nOnly days with data are shown.",
+          "copyPromptText": "Using Foggle read-only data, explain what may have caused daily spikes or drops in \"Events\" for \"Acme Store\" over Dec 14 to 20, 2026."
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "multi_metric_side_by_side recipe",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_multi_metric_side_by_side_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "multi_metric_side_by_side",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_multi_metric_side_by_side_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "main_column"
+                  },
+                  {
+                    "id": "main_column",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "scope",
+                      "metric_row"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "Activity at a glance (Dec 14 to 20, 2026)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "scope",
+                    "component": "Text",
+                    "text": "Project: Acme Store",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "metric_row",
+                    "component": "Row",
+                    "children": [
+                      "metric_0",
+                      "metric_1",
+                      "metric_2"
+                    ]
+                  },
+                  {
+                    "id": "metric_0",
+                    "component": "Column",
+                    "children": [
+                      "metric_0_value",
+                      "metric_0_label"
+                    ]
+                  },
+                  {
+                    "id": "metric_0_value",
+                    "component": "Text",
+                    "text": "120 events",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "metric_0_label",
+                    "component": "Text",
+                    "text": "Events",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "metric_1",
+                    "component": "Column",
+                    "children": [
+                      "metric_1_value",
+                      "metric_1_label"
+                    ]
+                  },
+                  {
+                    "id": "metric_1_value",
+                    "component": "Text",
+                    "text": "45 people",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "metric_1_label",
+                    "component": "Text",
+                    "text": "People",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "metric_2",
+                    "component": "Column",
+                    "children": [
+                      "metric_2_value",
+                      "metric_2_label"
+                    ]
+                  },
+                  {
+                    "id": "metric_2_value",
+                    "component": "Text",
+                    "text": "63.5",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "metric_2_label",
+                    "component": "Text",
+                    "text": "Average cart value",
+                    "variant": "caption"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "**Activity at a glance (Dec 14 to 20, 2026)**\n\nProject: `Acme Store`\n\n| Metric | Value |\n| --- | --- |\n| `Events` | 120 events |\n| `People` | 45 people |\n| `Average cart value` | 63.5 |",
+          "copyPromptText": "Using Foggle read-only data, summarize how \"Events\", \"People\", \"Average cart value\" relate for \"Acme Store\" over Dec 14 to 20, 2026."
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "filtered_journey_slice recipe",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_filtered_journey_slice_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "filtered_journey_slice",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_filtered_journey_slice_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "main_column"
+                  },
+                  {
+                    "id": "main_column",
+                    "component": "Column",
+                    "children": [
+                      "title",
+                      "scope",
+                      "step_list"
+                    ]
+                  },
+                  {
+                    "id": "title",
+                    "component": "Text",
+                    "text": "Journey (Dec 14 to 20, 2026)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "scope",
+                    "component": "Text",
+                    "text": "Project: Acme Store. Filtered by: Plan",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "step_list",
+                    "component": "List",
+                    "children": [
+                      "step_0",
+                      "step_1",
+                      "step_2",
+                      "step_3"
+                    ]
+                  },
+                  {
+                    "id": "step_0",
+                    "component": "Text",
+                    "text": "Navigation: 100 people (100% of the first step)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "step_1",
+                    "component": "Text",
+                    "text": "Opened the cart: 60 people (60% of the first step)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "step_2",
+                    "component": "Text",
+                    "text": "Checkout started: 30 people (30% of the first step)",
+                    "variant": "body"
+                  },
+                  {
+                    "id": "step_3",
+                    "component": "Text",
+                    "text": "Order placed: 20 people (20% of the first step)",
+                    "variant": "body"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "**Journey (Dec 14 to 20, 2026)**\n\nProject: `Acme Store`. Filtered by: `Plan`\n\n| Step | People | Share of first step |\n| --- | --- | --- |\n| `Navigation` | 100 people | 100% |\n| `Opened the cart` | 60 people | 60% |\n| `Checkout started` | 30 people | 30% |\n| `Order placed` | 20 people | 20% |",
+          "copyPromptText": "Using Foggle read-only data, explain what may cause drop-off along \"Navigation\", \"Opened the cart\", \"Checkout started\", \"Order placed\" for \"Acme Store\" over Dec 14 to 20, 2026, filtered by \"Plan\"."
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "all eight read-only primitives",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "tabs"
+                  },
+                  {
+                    "id": "tabs",
+                    "component": "Tabs",
+                    "tabs": [
+                      {
+                        "title": "One",
+                        "child": "column"
+                      },
+                      {
+                        "title": "Two",
+                        "child": "list"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "column",
+                    "component": "Column",
+                    "children": [
+                      "row",
+                      "divider"
+                    ]
+                  },
+                  {
+                    "id": "row",
+                    "component": "Row",
+                    "children": [
+                      "icon",
+                      "caption"
+                    ]
+                  },
+                  {
+                    "id": "icon",
+                    "component": "Icon",
+                    "name": "info"
+                  },
+                  {
+                    "id": "caption",
+                    "component": "Text",
+                    "text": "Shown for review",
+                    "variant": "caption"
+                  },
+                  {
+                    "id": "divider",
+                    "component": "Divider",
+                    "axis": "horizontal"
+                  },
+                  {
+                    "id": "list",
+                    "component": "List",
+                    "direction": "vertical",
+                    "children": [
+                      "item"
+                    ]
+                  },
+                  {
+                    "id": "item",
+                    "component": "Text",
+                    "text": "First item",
+                    "variant": "body"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "Summarize \"checkout\" activity."
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "tree depth 6 allowed",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "n1"
+                  },
+                  {
+                    "id": "n1",
+                    "component": "Card",
+                    "child": "n2"
+                  },
+                  {
+                    "id": "n2",
+                    "component": "Card",
+                    "child": "n3"
+                  },
+                  {
+                    "id": "n3",
+                    "component": "Card",
+                    "child": "n4"
+                  },
+                  {
+                    "id": "n4",
+                    "component": "Card",
+                    "child": "n5"
+                  },
+                  {
+                    "id": "n5",
+                    "component": "Card",
+                    "child": "n6"
+                  },
+                  {
+                    "id": "n6",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "multiline copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "line one\nline two"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "bidi copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "a\u202eb"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "binding copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "${/x}"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "oversized copy prompt is stripped",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "copyPromptText": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "expectOk": true,
+        "failureCodes": []
+      },
+      {
+        "name": "payload over 32768 bytes",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "payload_too_large"
+        ]
+      },
+      {
+        "name": "input that JSON cannot represent (no input)",
+        "expectOk": false,
+        "failureCodes": [
+          "invalid_json_snapshot"
+        ]
+      },
+      {
+        "name": "nested __proto__ key",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "x",
+                    "__proto__": {
+                      "polluted": true
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "prototype_pollution"
+        ]
+      },
+      {
+        "name": "envelope is not an object",
+        "input": [],
+        "expectOk": false,
+        "failureCodes": [
+          "invalid_envelope"
+        ]
+      },
+      {
+        "name": "unknown envelope key",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello",
+          "html": "<b></b>"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "unknown_envelope_key"
+        ]
+      },
+      {
+        "name": "unsupported envelope version",
+        "input": {
+          "envelopeVersion": "2.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "unsupported_version"
+        ]
+      },
+      {
+        "name": "message catalog is not pinned",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://example.com/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "catalog_mismatch"
+        ]
+      },
+      {
+        "name": "prototype key as layout",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "toString",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "presentation_layout_invalid"
+        ]
+      },
+      {
+        "name": "surface id names another layout",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_anomaly_timeline_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "surface_id_invalid"
+        ]
+      },
+      {
+        "name": "message surface id differs",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demox",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "surface_id_mismatch"
+        ]
+      },
+      {
+        "name": "two createSurface messages",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            },
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "message_count_invalid"
+        ]
+      },
+      {
+        "name": "updateComponents message",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "updateComponents": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "message_type_not_allowed"
+        ]
+      },
+      {
+        "name": "data model on createSurface",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ],
+                "dataModel": {}
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "data_model_not_allowed"
+        ]
+      },
+      {
+        "name": "Button component",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Button",
+                    "child": "a",
+                    "action": {
+                      "event": {
+                        "name": "send_prompt"
+                      }
+                    }
+                  },
+                  {
+                    "id": "a",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "component_type_not_allowed"
+        ]
+      },
+      {
+        "name": "weight property",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello",
+                    "weight": 1
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "component_property_not_allowed"
+        ]
+      },
+      {
+        "name": "unknown icon name",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Icon",
+                    "name": "rocket"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "component_property_value_invalid"
+        ]
+      },
+      {
+        "name": "path binding",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": {
+                      "@path": "/title"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "binding_not_allowed"
+        ]
+      },
+      {
+        "name": "formatString call with nested openUrl",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": {
+                      "@call": "formatString",
+                      "args": {
+                        "value": "${openUrl(url:'https://example.com')}"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "binding_not_allowed"
+        ]
+      },
+      {
+        "name": "binding syntax in a string",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "${/title}"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "binding_not_allowed"
+        ]
+      },
+      {
+        "name": "action on a component",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello",
+                    "action": {
+                      "event": {
+                        "name": "send_prompt"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "action_not_allowed"
+        ]
+      },
+      {
+        "name": "@checks on a component",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello",
+                    "@checks": []
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "action_not_allowed"
+        ]
+      },
+      {
+        "name": "template children",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "List",
+                    "children": {
+                      "componentId": "a",
+                      "path": "/items"
+                    }
+                  },
+                  {
+                    "id": "a",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "template_children_not_allowed"
+        ]
+      },
+      {
+        "name": "uppercase component id",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "Title"
+                  },
+                  {
+                    "id": "Title",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "component_id_invalid"
+        ]
+      },
+      {
+        "name": "repeated component id",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "duplicate_component_id"
+        ]
+      },
+      {
+        "name": "no root component",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "main",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "missing_root"
+        ]
+      },
+      {
+        "name": "reference to unknown id",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "missing"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "dangling_component_reference"
+        ]
+      },
+      {
+        "name": "unreferenced component",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "orphan",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "unreachable_component"
+        ]
+      },
+      {
+        "name": "component shared by two parents",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Row",
+                    "children": [
+                      "a",
+                      "b"
+                    ]
+                  },
+                  {
+                    "id": "a",
+                    "component": "Card",
+                    "child": "c"
+                  },
+                  {
+                    "id": "b",
+                    "component": "Card",
+                    "child": "c"
+                  },
+                  {
+                    "id": "c",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "component_has_multiple_parents"
+        ]
+      },
+      {
+        "name": "cycle back to root",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "root"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "component_has_multiple_parents"
+        ]
+      },
+      {
+        "name": "tree depth 7",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Card",
+                    "child": "n1"
+                  },
+                  {
+                    "id": "n1",
+                    "component": "Card",
+                    "child": "n2"
+                  },
+                  {
+                    "id": "n2",
+                    "component": "Card",
+                    "child": "n3"
+                  },
+                  {
+                    "id": "n3",
+                    "component": "Card",
+                    "child": "n4"
+                  },
+                  {
+                    "id": "n4",
+                    "component": "Card",
+                    "child": "n5"
+                  },
+                  {
+                    "id": "n5",
+                    "component": "Card",
+                    "child": "n6"
+                  },
+                  {
+                    "id": "n6",
+                    "component": "Card",
+                    "child": "n7"
+                  },
+                  {
+                    "id": "n7",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "tree_too_deep"
+        ]
+      },
+      {
+        "name": "81 components",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "c0",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c1",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c2",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c3",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c4",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c5",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c6",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c7",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c8",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c9",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c10",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c11",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c12",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c13",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c14",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c15",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c16",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c17",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c18",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c19",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c20",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c21",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c22",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c23",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c24",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c25",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c26",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c27",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c28",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c29",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c30",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c31",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c32",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c33",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c34",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c35",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c36",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c37",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c38",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c39",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c40",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c41",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c42",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c43",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c44",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c45",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c46",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c47",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c48",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c49",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c50",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c51",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c52",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c53",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c54",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c55",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c56",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c57",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c58",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c59",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c60",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c61",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c62",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c63",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c64",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c65",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c66",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c67",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c68",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c69",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c70",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c71",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c72",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c73",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c74",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c75",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c76",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c77",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c78",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c79",
+                    "component": "Divider"
+                  },
+                  {
+                    "id": "c80",
+                    "component": "Divider"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "too_many_components"
+        ]
+      },
+      {
+        "name": "9 children in a row",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Row",
+                    "children": [
+                      "c0",
+                      "c1",
+                      "c2",
+                      "c3",
+                      "c4",
+                      "c5",
+                      "c6",
+                      "c7",
+                      "c8"
+                    ]
+                  },
+                  {
+                    "id": "c0",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c1",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c2",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c3",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c4",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c5",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c6",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c7",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c8",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "too_many_children"
+        ]
+      },
+      {
+        "name": "13 list items",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "List",
+                    "children": [
+                      "c0",
+                      "c1",
+                      "c2",
+                      "c3",
+                      "c4",
+                      "c5",
+                      "c6",
+                      "c7",
+                      "c8",
+                      "c9",
+                      "c10",
+                      "c11",
+                      "c12"
+                    ]
+                  },
+                  {
+                    "id": "c0",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c1",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c2",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c3",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c4",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c5",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c6",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c7",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c8",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c9",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c10",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c11",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c12",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "too_many_list_items"
+        ]
+      },
+      {
+        "name": "5 tabs",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Tabs",
+                    "tabs": [
+                      {
+                        "title": "c0",
+                        "child": "c0"
+                      },
+                      {
+                        "title": "c1",
+                        "child": "c1"
+                      },
+                      {
+                        "title": "c2",
+                        "child": "c2"
+                      },
+                      {
+                        "title": "c3",
+                        "child": "c3"
+                      },
+                      {
+                        "title": "c4",
+                        "child": "c4"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c0",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c1",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c2",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c3",
+                    "component": "Text",
+                    "text": "Hello"
+                  },
+                  {
+                    "id": "c4",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "too_many_tabs"
+        ]
+      },
+      {
+        "name": "257 byte text",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "Hello"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "text_too_many_bytes"
+        ]
+      },
+      {
+        "name": "empty fallback",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": ""
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "fallback_missing"
+        ]
+      },
+      {
+        "name": "fallback over 4096 bytes",
+        "input": {
+          "envelopeVersion": "1.0",
+          "surfaceKind": "dynamic",
+          "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+          "catalogVersion": "a2ui-basic-1.0",
+          "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+          "presentationLayout": "cohort_comparison",
+          "messages": [
+            {
+              "version": "1.0",
+              "createSurface": {
+                "surfaceId": "foggle_dynamic_cohort_comparison_proj_web_demo",
+                "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+                "components": [
+                  {
+                    "id": "root",
+                    "component": "Text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            }
+          ],
+          "fallbackMarkdown": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "expectOk": false,
+        "failureCodes": [
+          "fallback_too_many_bytes"
+        ]
+      }
+    ]
   }
 }
