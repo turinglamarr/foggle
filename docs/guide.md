@@ -148,6 +148,29 @@ Pass an object for more:
 
 Capture never includes text content, input values, or query strings. Engagement types (`click`, `dblclick`, `keydown`, `submit`, `change`) move stats. Every other captured type is recorded as activity only. Ranking counts accessible activations of a call to action: a click, including the click a native button or link sends when Enter or Space activates it, and Enter on a non-native control. Space on a non-native control does not change rank. View impressions are recorded and never change rank.
 
+### Network dependency calls
+
+Set `autoTrack={{ network: true }}` to record `fetch` and `XMLHttpRequest` calls. Without React, call `installNetworkAutoTrack(runtime, options)`.
+
+- Calls to the page host or `firstPartyDependencyHosts` record a normalized path. Other hosts record `/` unless `dependencyPathTemplates` lists templates for that host.
+- `pathNormalizer` can only replace segments with `:placeholder` names.
+- A call within `correlationWindowMilliseconds` (default 2000) of a click, submit, or key activation shares that interaction's random identifiers.
+- Defaults cap capture at 200 calls per page load and 60 per minute. Hard maximums are 500 and 120.
+- `propagateTraceTargets` sends `x-foggle-trace-identifier` and `x-foggle-interaction-identifier` to an exact origin and path prefix. Targets must not redirect cross-origin. See the README.
+
+On the server, wrap `fetch` and flush before the handler returns. `createTrackedFetch` also records `/` for hosts outside `firstPartyDependencyHosts` with no templates. `trackDependencyCall` keeps the normalized path you pass.
+
+```ts
+import { cloudSink, createEmitter, createTrackedFetch, emitDependencyCallsTo, readFoggleTraceHeaders } from 'foggle/core'
+
+const emitter = createEmitter({ sinks: [cloudSink({ endpoint, writeKey: serverWriteKey })], maxBatch: 20 })
+const trackedFetch = createTrackedFetch({
+  emitDependencyCall: emitDependencyCallsTo(emitter),
+  dependencyPathTemplates: { 'api.stripe.com': ['/v1/charges'] },
+  readIncomingTrace: () => readFoggleTraceHeaders(request.headers),
+})
+```
+
 ## Events, consent, and vitals
 
 `FoggleProvider` takes a few optional props for a production telemetry path:
