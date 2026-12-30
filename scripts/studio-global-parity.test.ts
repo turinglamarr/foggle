@@ -210,7 +210,7 @@ describe('Global parity panels', () => {
   })
 
   it('shows Held back for an unpublished kind', () => {
-    expect(kind('error')).toBe('Held back No error row published')
+    expect(kind('error')).toBe('Held back < 5 visitors')
     expect(kind('impression')).toBe('153 31.0% of 494')
   })
 
@@ -247,7 +247,7 @@ describe('Global parity panels', () => {
     const dataset = { scope: 'global', buildId: 'build-1', load } as const
     expect(navigationBadgesFor(dataset)).toEqual({ suggestions: collected(pair('a', 20, 8)).auditSuggestions.length, widgets: 4, events: 60 })
     const text = textOf(markupOf(createElement(GlobalStudioView, { dataset, tab: 'suggestions', onRefresh: () => undefined, onUsePersonalized: () => undefined, renderAnalyzeView: () => 'shared plan' })))
-    expect(text).toContain('1 of 4 widgets published')
+    expect(text).toContain('1/4 per-widget')
     expect(text).toContain('shared plan')
   })
 })

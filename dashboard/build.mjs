@@ -61,6 +61,7 @@ const result = await build({
   bundle: true,
   format: 'esm',
   outfile: resolve(out, 'bundle.js'),
+  loader: { '.woff2': 'file' },
   jsx: 'automatic',
   define: {
     'process.env.NODE_ENV': '"production"',

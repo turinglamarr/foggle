@@ -280,7 +280,7 @@ describe('studio strict self CSP and public Global rollups', () => {
           })
           await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
           await page.getByRole('button', { name: 'Global' }).click()
-          await page.getByRole('heading', { name: 'Widget totals' }).waitFor()
+          await page.getByRole('article', { name: 'Widget totals' }).waitFor()
           expect(await page.getByText('wallet.balance').count()).toBeGreaterThan(0)
           expect(await page.getByRole('button', { name: 'Refresh' }).count()).toBe(1)
           expect(await page.getByRole('button', { name: /sign in|sign out/i }).count()).toBe(0)
@@ -322,9 +322,9 @@ describe('studio strict self CSP and public Global rollups', () => {
         const badges = page.locator('.studio-nav-badge')
         const activeTab = navigation.locator('[aria-current="page"] .studio-nav-text')
         const tabs = [
-          { label: 'Widgets', globalHeading: 'Widget allocation & usage' },
+          { label: 'Widgets', globalHeading: 'Global widget share vs bundle allocation' },
           { label: 'Events', globalHeading: 'Aggregate breakdown' },
-          { label: 'Suggestions', globalHeading: 'What stays in Personalized' },
+          { label: 'Suggestions', globalHeading: 'Event mix' },
         ]
 
         for (const { label, globalHeading } of tabs) {
@@ -395,8 +395,8 @@ describe('studio strict self CSP and public Global rollups', () => {
         const personalizedThresholds = await page.locator('.studio-thresholds').innerText()
         await scopeToggle.getByRole('button', { name: 'Global' }).click()
         const strip = page.getByRole('region', { name: 'Global coverage and confidence' })
-        expect(await strip.innerText()).toContain('All builds')
-        expect(await strip.innerText()).toContain('6 of 7')
+        expect(await strip.innerText()).toContain('All visitors')
+        expect(await strip.innerText()).toContain('7/7 widgets')
         expect((await scopeToggle.getByRole('button', { name: 'Global' }).boundingBox())?.height).toBe(toggleHeight)
         expect(await page.locator('.studio-thresholds').innerText()).toBe(personalizedThresholds)
         expect(await page.getByRole('button', { name: 'Copy brief' }).count()).toBe(1)
@@ -410,9 +410,9 @@ describe('studio strict self CSP and public Global rollups', () => {
         await page.locator('tr[data-focused="true"]').waitFor()
         const withheldRow = page.locator('tr[data-withheld="below-privacy-floor"]')
         expect(await withheldRow.count()).toBe(1)
-        expect(await withheldRow.locator('.studio-col-verdict').innerText()).toContain('Below privacy floor')
+        expect(await withheldRow.locator('.studio-col-verdict').innerText()).toContain('Split')
         expect(await withheldRow.locator('.studio-col-allocated').innerText()).toMatch(/\d\.\d kB/)
-        expect(await withheldRow.locator('.studio-col-impressions').innerText()).toBe('Withheld')
+        expect(await withheldRow.locator('.studio-col-global-ctr').innerText()).toContain('Below privacy floor')
         expect(await page.getByRole('region', { name: 'Build totals' }).count()).toBe(1)
         expect(await page.getByRole('heading', { name: 'Output chunks' }).count()).toBe(1)
         expect(await page.getByRole('heading', { name: 'Shared modules' }).count()).toBe(1)

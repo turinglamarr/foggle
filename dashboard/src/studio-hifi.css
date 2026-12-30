@@ -1,0 +1,803 @@
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../../site/fonts/inter-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Liberation Sans'), local('Arial'), local('Arimo');
+  size-adjust: 100.45%;
+  ascent-override: 96.44%;
+  descent-override: 24.04%;
+  line-gap-override: 0%;
+}
+
+.studio-app {
+  --md-sys-color-surface: #f5f3ee;
+  --md-sys-color-surface-container-low: #fbfaf7;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container: #efede6;
+  --md-sys-color-outline-variant: #e3dfd5;
+  --md-sys-color-on-surface: #14171f;
+  --md-sys-color-on-surface-variant: #4c5261;
+  --md-sys-color-primary: #3b5bdb;
+  --md-sys-color-primary-container: #eef2ff;
+  --hifi-indigo: #3b5bdb;
+  --hifi-teal: #0f766e;
+  --hifi-sky: #0369a1;
+  --hifi-violet: #6d28d9;
+  --hifi-amber: #b45309;
+  --hifi-slate: #64748b;
+  --hifi-track: #e9e6dd;
+  --hifi-elevation: 0 1px 2px rgba(20, 23, 31, 0.04), 0 1px 3px rgba(20, 23, 31, 0.03);
+  --font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --bg: var(--md-sys-color-surface);
+  --surface: var(--md-sys-color-surface-container-lowest);
+  --surface-2: var(--md-sys-color-surface-container-low);
+  --surface-3: var(--md-sys-color-surface-container);
+  --ink: var(--md-sys-color-on-surface);
+  --muted: var(--md-sys-color-on-surface-variant);
+  --line: var(--md-sys-color-outline-variant);
+  --accent: var(--md-sys-color-primary);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+body {
+  background: #f5f3ee;
+}
+
+.studio-sidebar {
+  background: var(--md-sys-color-surface-container-low);
+  border-right: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.studio-panel,
+.studio-total,
+.studio-event-kind-card,
+.studio-sug {
+  background: var(--md-sys-color-surface-container-lowest);
+  border-color: var(--md-sys-color-outline-variant);
+  box-shadow: var(--hifi-elevation);
+}
+
+.studio-topbar {
+  background: var(--md-sys-color-surface);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.studio-topbar-title {
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+
+.studio-hifi-number,
+.studio-total-value,
+.studio-event-kind-count,
+.studio-nav-badge {
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-hifi-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.studio-hifi-pill,
+.studio-hifi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-hifi-pill-accent {
+  background: var(--md-sys-color-primary-container);
+  border-color: #d7defb;
+  color: #2b44b8;
+}
+
+.studio-hifi-pill-good {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.studio-hifi-pill-warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.studio-hifi-refresh,
+.studio-hifi-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.studio-hifi-link-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+}
+
+.studio-hifi-refresh:hover,
+.studio-hifi-link-button:hover {
+  background: var(--md-sys-color-surface-container);
+}
+
+.studio-hifi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.studio-hifi-bento-top,
+.studio-hifi-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.studio-hifi-bento-bottom,
+.studio-hifi-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.studio-hifi-card {
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--hifi-elevation);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.studio-hifi-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.studio-hifi-eyebrow {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-eyebrow code,
+.studio-hifi-card-title code {
+  font-size: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.studio-hifi-card-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  color: var(--md-sys-color-on-surface);
+}
+
+.studio-hifi-donut-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.studio-hifi-donut {
+  position: relative;
+  width: 138px;
+  height: 138px;
+  flex: none;
+}
+
+.studio-hifi-donut svg {
+  display: block;
+}
+
+.studio-hifi-donut-track {
+  fill: none;
+  stroke: var(--hifi-track);
+  stroke-width: 18;
+}
+
+.studio-hifi-donut-arc {
+  fill: none;
+  stroke-width: 18;
+}
+
+.studio-hifi-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.studio-hifi-donut-center strong {
+  font-size: 26px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-hifi-donut-center span {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-tone-indigo { stroke: var(--hifi-indigo); }
+.studio-hifi-tone-sky { stroke: var(--hifi-sky); }
+.studio-hifi-tone-teal { stroke: var(--hifi-teal); }
+.studio-hifi-tone-violet { stroke: var(--hifi-violet); }
+.studio-hifi-tone-amber { stroke: var(--hifi-amber); }
+.studio-hifi-tone-slate { stroke: var(--hifi-slate); }
+
+.studio-hifi-fill-indigo { fill: var(--hifi-indigo); background: var(--hifi-indigo); }
+.studio-hifi-fill-sky { fill: var(--hifi-sky); background: var(--hifi-sky); }
+.studio-hifi-fill-teal { fill: var(--hifi-teal); background: var(--hifi-teal); }
+.studio-hifi-fill-violet { fill: var(--hifi-violet); background: var(--hifi-violet); }
+.studio-hifi-fill-amber { fill: var(--hifi-amber); background: var(--hifi-amber); }
+.studio-hifi-fill-slate { fill: var(--hifi-slate); background: var(--hifi-slate); }
+
+.studio-hifi-hatch-ground { fill: #d6dbe3; }
+.studio-hifi-hatch-line { fill: #64748b; }
+
+.studio-hifi-legend,
+.studio-hifi-reconcile,
+.studio-hifi-bars,
+.studio-hifi-ctr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.studio-hifi-legend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-hifi-legend li,
+.studio-hifi-reconcile li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.studio-hifi-legend-muted {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+  flex: none;
+}
+
+.studio-hifi-hatched {
+  background: repeating-linear-gradient(45deg, #64748b 0 2px, #d6dbe3 2px 4px);
+}
+
+.studio-hifi-swatch-spacer {
+  width: 10px;
+}
+
+.studio-hifi-share,
+.studio-hifi-muted {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-share {
+  min-width: 44px;
+  text-align: right;
+  font-size: 12px;
+}
+
+.studio-hifi-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.studio-hifi-hero strong {
+  font-size: 30px;
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.studio-hifi-hero span,
+.studio-hifi-hero code {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 13px;
+}
+
+.studio-hifi-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-hifi-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+}
+
+.studio-hifi-bar-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-hifi-bar-name code {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+}
+
+.studio-hifi-bar-values {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.studio-hifi-track,
+.studio-hifi-stack,
+.studio-hifi-gauge {
+  display: block;
+  width: 100%;
+}
+
+.studio-hifi-track-ground {
+  fill: var(--hifi-track);
+}
+
+.studio-hifi-stack {
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.studio-hifi-ctr-widgets {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  font-size: 12px;
+}
+
+.studio-hifi-ctr-widgets > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-hifi-ctr-widgets span {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-ctr-widgets-published {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.studio-hifi-ctr-widgets-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.studio-hifi-ctr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-hifi-ctr-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.studio-hifi-speed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.studio-hifi-speed-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.studio-hifi-speed-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-speed-head .studio-hifi-pill {
+  min-height: 20px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+
+.studio-hifi-speed-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.studio-hifi-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.studio-hifi-footer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.studio-hifi-kpi-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-kpi-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-hifi-total-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  font-size: 12.5px;
+}
+
+.studio-hifi-reconcile-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-hifi-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.studio-hifi-reconcile {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-hifi-reconcile-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  font-weight: 650;
+}
+
+.studio-hifi-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.studio-hifi-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.studio-hifi-table th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.studio-hifi-table td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  vertical-align: middle;
+  font-size: 12.5px;
+}
+
+.studio-hifi-table th:nth-child(1) { width: 24%; }
+.studio-hifi-table th:nth-child(2) { width: 16%; }
+.studio-hifi-table th:nth-child(3) { width: 22%; }
+.studio-hifi-table th:nth-child(4) { width: 22%; }
+.studio-hifi-table th:nth-child(5) { width: 16%; }
+
+.studio-hifi-table tr.is-focused td {
+  background: var(--md-sys-color-primary-container);
+}
+
+.studio-hifi-widget-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-hifi-table code {
+  display: block;
+  margin-left: 18px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+}
+
+.studio-hifi-activity-cell {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.studio-hifi-ctr-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-hifi-event-tiles .studio-event-kinds {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.studio-hifi-event-tiles {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.studio-hifi-skeleton {
+  min-height: 180px;
+  background: linear-gradient(90deg, #efede6 0%, #fbfaf7 50%, #efede6 100%);
+}
+
+.studio-hifi-skeleton-tall {
+  min-height: 240px;
+}
+
+.studio-hifi-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.studio-hifi-view .studio-panel {
+  border-radius: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .studio-app {
+    --md-sys-color-surface: #111318;
+    --md-sys-color-surface-container-low: #181b22;
+    --md-sys-color-surface-container-lowest: #1e222b;
+    --md-sys-color-surface-container: #232833;
+    --md-sys-color-outline-variant: #2d3340;
+    --md-sys-color-on-surface: #f1f3f7;
+    --md-sys-color-on-surface-variant: #aeb6c7;
+    --md-sys-color-primary: #748ffc;
+    --md-sys-color-primary-container: #1c2440;
+    --hifi-track: #2d3340;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-hifi-refresh,
+  .studio-hifi-link-button {
+    transition: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .studio-hifi-bento-bottom,
+  .studio-hifi-kpi-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .studio-hifi-bento-top,
+  .studio-hifi-two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .studio-hifi-context {
+    justify-content: flex-start;
+  }
+
+  .studio-hifi-refresh,
+  .studio-hifi-link-button {
+    min-height: 44px;
+  }
+
+  .studio-hifi-event-tiles .studio-event-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-hifi-donut-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .studio-hifi-donut {
+    align-self: center;
+  }
+
+  .studio-hifi-table,
+  .studio-hifi-table thead,
+  .studio-hifi-table tbody,
+  .studio-hifi-table tr,
+  .studio-hifi-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .studio-hifi-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .studio-hifi-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  }
+
+  .studio-hifi-table td {
+    border-bottom: 0;
+    padding: 4px 0;
+  }
+}
+
+@media (max-width: 479px) {
+  .studio-hifi-card {
+    padding: 16px;
+  }
+
+  .studio-hifi-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.studio-event-summary.studio-hifi-event-tiles {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.studio-hifi-event-tiles .studio-event-kind-card {
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 14px;
+  box-shadow: var(--hifi-elevation);
+  padding: 14px 16px;
+}
+
+.studio-hifi-event-tiles .studio-event-kind-count {
+  font-size: 26px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.studio-hifi-cell-label {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .studio-hifi-cell-label {
+    display: block;
+    margin: 6px 0 2px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .studio-hifi-table td.studio-col-global-ctr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .studio-hifi-table td.studio-col-global-ctr .studio-hifi-cell-label {
+    width: 100%;
+  }
+}

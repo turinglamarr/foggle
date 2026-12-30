@@ -12,7 +12,14 @@ import {
   type ReconciledEventTotals,
 } from './globalOverallTotals.js'
 import { GlobalIcon, type GlobalIconName } from './GlobalIcon.js'
-import { hasGlobalActivity, publishedWidgetCount, type GlobalStudioDataset, type LiveGlobalLoadState, type StudioTab } from './studioDataset.js'
+import { hasGlobalActivity, type GlobalStudioDataset, type LiveGlobalLoadState, type StudioTab } from './studioDataset.js'
+import {
+  GlobalContextStrip,
+  GlobalLoadingSkeleton,
+  GlobalOverviewHifi,
+  GlobalSuggestionsBento,
+  HIGH_FIDELITY_TAB_SUBTITLES,
+} from './StudioHighFidelityViews.js'
 
 const TOPIC_ICONS: Record<ObservationTopic, GlobalIconName> = {
   'widget-activity': 'eye',
@@ -21,31 +28,7 @@ const TOPIC_ICONS: Record<ObservationTopic, GlobalIconName> = {
   'page-speed': 'pulse',
 }
 
-const STAYS_IN_PERSONALIZED: readonly { readonly icon: GlobalIconName; readonly title: string; readonly detail: string }[] = [
-  {
-    icon: 'cursor',
-    title: 'Per-widget click-through rate',
-    detail: 'Widget rows combine impressions, interactions and loads.',
-  },
-  {
-    icon: 'lock',
-    title: `Rows under ${MINIMUM_VISITORS_PER_ROW} visitors`,
-    detail: 'Dropped before publishing and never named.',
-  },
-  {
-    icon: 'calendar',
-    title: 'Raw event times and sessions',
-    detail: 'Global only has totals. Personalized shows this browser’s events.',
-  },
-]
-
-export const GLOBAL_TAB_SUBTITLES: Record<StudioTab, string> = {
-  demo: 'Overall event and widget totals from public sample data.',
-  overview: 'Overall event and widget totals from public sample data.',
-  suggestions: 'Ranked actions derived from the widget audit and Global usage.',
-  widgets: 'Byte allocation from the real esbuild metafile, joined to Global usage.',
-  events: 'Public event totals from all visitors, reconciled to the route total.',
-}
+export const GLOBAL_TAB_SUBTITLES: Record<StudioTab, string> = HIGH_FIDELITY_TAB_SUBTITLES
 
 const UPDATED_AT_FORMAT = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -70,13 +53,16 @@ function StatusPanel({ title, children }: { readonly title: string; readonly chi
   )
 }
 
-function EmptyActivity() {
+function EmptyActivity({ onUsePersonalized }: { readonly onUsePersonalized: () => void }) {
   return (
     <StatusPanel title="No public activity is showing yet">
       <p>
         Totals appear here once at least {MINIMUM_VISITORS_PER_ROW} visitors have been active on the same day. Try
         Refresh in a minute or two.
       </p>
+      <button type="button" className="studio-btn studio-btn-primary" onClick={onUsePersonalized}>
+        Switch to Personalized
+      </button>
     </StatusPanel>
   )
 }
@@ -86,51 +72,6 @@ function ExplanatoryNote({ label, children }: { readonly label: string; readonly
     <section className="studio-overall-note" aria-label={label}>
       <GlobalIcon name="shield" size={16} />
       <p>{children}</p>
-    </section>
-  )
-}
-
-function VisibleEventsShare({ events }: { readonly events: GlobalEventTotals }) {
-  if (events.status !== 'reconciled') return null
-  return (
-    <>
-      {' · '}
-      <strong>{formatShare(shareOf(events.visibleEventCount, events.routeEventCount))}</strong> events visible
-    </>
-  )
-}
-
-function CoverageStrip({ load, onRefresh }: { readonly load: LiveGlobalLoadState; readonly onRefresh: () => void }) {
-  const { totals, audit } = load
-  return (
-    <section className="studio-scope-summary studio-coverage-strip" aria-label="Global coverage and confidence">
-      <div className="studio-scope-summary-badges">
-        <span className="studio-scope-summary-badge studio-scope-summary-badge-accent">
-          <GlobalIcon name="layers" /> Global · All visitors · All builds
-        </span>
-        <span className="studio-scope-summary-badge">
-          <GlobalIcon name="calendar" /> Window <strong>{totals.startDate}</strong> to <strong>{totals.endDate}</strong>
-        </span>
-        <span className="studio-scope-summary-badge">
-          <GlobalIcon name="bars" />{' '}
-          <strong>
-            {publishedWidgetCount(load)} of {audit.auditReport.widgets.length}
-          </strong>{' '}
-          widgets published
-          <VisibleEventsShare events={totals.events} />
-        </span>
-        <span className="studio-scope-summary-badge">
-          <GlobalIcon name="shield" /> Privacy floor <strong>≥ {MINIMUM_VISITORS_PER_ROW}</strong> visitors
-        </span>
-      </div>
-      <button type="button" className="studio-btn studio-scope-summary-refresh" onClick={onRefresh}>
-        <GlobalIcon name="refresh" /> Refresh
-      </button>
-      {totals.isTruncated && (
-        <p className="studio-scope-summary-warning" role="status">
-          The public response was cut short, so these totals may be incomplete.
-        </p>
-      )}
     </section>
   )
 }
@@ -308,96 +249,9 @@ function EventTotalsPanel({ events }: { readonly events: GlobalEventTotals }) {
   )
 }
 
-function ObservationCopy({ segments }: { readonly segments: readonly ObservationSegment[] }) {
-  return (
-    <>
-      {segments.map((segment, index) =>
-        typeof segment === 'string' ? (
-          <Fragment key={index}>{segment}</Fragment>
-        ) : (
-          <Identifier key={index}>{segment.identifier}</Identifier>
-        ),
-      )}
-    </>
-  )
-}
-
-function ObservationCard({ observation, position }: { readonly observation: GlobalObservation; readonly position: number }) {
-  return (
-    <article className="studio-sug studio-observation">
-      <header className="studio-sug-head">
-        <span className="studio-observation-topic">
-          <GlobalIcon name={TOPIC_ICONS[observation.topic]} size={13} /> {observation.label}
-        </span>
-        <span className="studio-sug-rank">#{position}</span>
-      </header>
-      <h3 className="studio-sug-title">
-        <ObservationCopy segments={observation.title} />
-      </h3>
-      <p className="studio-sug-detail">
-        <ObservationCopy segments={observation.detail} />
-      </p>
-      <footer className="studio-sug-foot">
-        <span className="studio-sug-alloc">From public totals · {observation.source}</span>
-      </footer>
-    </article>
-  )
-}
-
-interface TabContentProps {
-  readonly totals: GlobalOverallTotals
-  readonly observations: readonly GlobalObservation[]
-}
-
-function GlobalSuggestions({ totals, observations }: TabContentProps) {
-  if (observations.length === 0) return <EmptyActivity />
-  return (
-    <>
-      <section className="studio-panel studio-observation-intro">
-        <h2 className="studio-panel-title">Observations from overall totals</h2>
-        <p className="studio-panel-sub">
-          Each card uses totals across {totals.startDate} to {totals.endDate}. Cards describe what the totals show. They
-          do not rank fixes, because per-widget impressions and interactions are not published yet.
-        </p>
-      </section>
-      <div className="studio-observation-grid">
-        {observations.map((observation, index) => (
-          <ObservationCard key={observation.topic} observation={observation} position={index + 1} />
-        ))}
-      </div>
-      <section className="studio-panel studio-personalized-only" aria-label="What stays in Personalized">
-        <header className="studio-panel-head studio-panel-head-pad">
-          <div>
-            <h2 className="studio-panel-title">What stays in Personalized</h2>
-            <p className="studio-panel-sub">
-              These need data that Foggle Cloud does not publish. They are not missing because of an error.
-            </p>
-          </div>
-        </header>
-        <ul className="studio-personalized-only-list">
-          {STAYS_IN_PERSONALIZED.map((item) => (
-            <li key={item.title}>
-              <GlobalIcon name={item.icon} size={16} />
-              <div>
-                <strong>{item.title}</strong>
-                <span>{item.detail}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  )
-}
-
-function GlobalOverview({ totals }: TabContentProps) {
-  if (!hasEventActivity(totals.events) && totals.widgets.widgets.length === 0) return <EmptyActivity />
-  return (
-    <>
-      {hasEventActivity(totals.events) && <EventTotalsPanel events={totals.events} />}
-      {totals.widgets.widgets.length > 0 && <WidgetTotalsPanel widgets={totals.widgets} />}
-    </>
-  )
+function GlobalOverview({ totals, onUsePersonalized }: TabContentProps) {
+  if (!hasEventActivity(totals.events) && totals.widgets.widgets.length === 0) return <EmptyActivity onUsePersonalized={onUsePersonalized} />
+  return <GlobalOverviewHifi totals={totals} />
 }
 
 function GlobalLiveDemo(props: TabContentProps) {
@@ -411,15 +265,29 @@ function GlobalLiveDemo(props: TabContentProps) {
   )
 }
 
+interface TabContentProps {
+  readonly totals: GlobalOverallTotals
+  readonly observations: readonly GlobalObservation[]
+  readonly onUsePersonalized: () => void
+}
+
 export type GlobalAnalyzeTab = 'suggestions' | 'widgets' | 'events'
 
 export type RenderGlobalAnalyzeView = (tab: GlobalAnalyzeTab, load: LiveGlobalLoadState) => ReactNode
 
-function liveTabContent(tab: StudioTab, load: LiveGlobalLoadState, renderAnalyzeView: RenderGlobalAnalyzeView): ReactNode {
-  if (!hasGlobalActivity(load)) return <EmptyActivity />
-  if (tab === 'demo') return <GlobalLiveDemo {...load} />
-  if (tab === 'overview') return <GlobalOverview {...load} />
-  if (tab === 'suggestions' && load.audit.status === 'not-collected') return <GlobalSuggestions {...load} />
+function liveTabContent(
+  tab: StudioTab,
+  load: LiveGlobalLoadState,
+  renderAnalyzeView: RenderGlobalAnalyzeView,
+  onUsePersonalized: () => void,
+): ReactNode {
+  if (!hasGlobalActivity(load)) return <EmptyActivity onUsePersonalized={onUsePersonalized} />
+  if (tab === 'demo') return <GlobalLiveDemo {...load} onUsePersonalized={onUsePersonalized} />
+  if (tab === 'overview') return <GlobalOverview {...load} onUsePersonalized={onUsePersonalized} />
+  if (tab === 'suggestions') {
+    const collectedSuggestions = load.audit.status === 'collected' ? renderAnalyzeView(tab, load) : null
+    return <GlobalSuggestionsBento load={load} onUsePersonalized={onUsePersonalized} collectedSuggestions={collectedSuggestions} />
+  }
   return renderAnalyzeView(tab, load)
 }
 
@@ -455,11 +323,7 @@ export function GlobalStudioView({
     )
   }
   if (load.status === 'loading') {
-    return (
-      <StatusPanel title="Loading public sample data">
-        <p>Getting the last 7 days of public sample data from Foggle Cloud.</p>
-      </StatusPanel>
-    )
+    return <GlobalLoadingSkeleton />
   }
   if (load.status === 'error') {
     return (
@@ -477,9 +341,13 @@ export function GlobalStudioView({
     )
   }
   return (
-    <div className="studio-stack studio-overall-stack">
-      <CoverageStrip load={load} onRefresh={onRefresh} />
-      {liveTabContent(tab, load, renderAnalyzeView)}
+    <div className="studio-stack studio-overall-stack studio-hifi-view">
+      {load.totals.isTruncated && (
+        <p className="studio-hifi-warning" role="status">
+          The public response was cut short, so these totals may be incomplete.
+        </p>
+      )}
+      {liveTabContent(tab, load, renderAnalyzeView, onUsePersonalized)}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { toneForKind } from './studioHighFidelityData.js'
 import { Fragment, type ReactNode } from 'react'
 import type { WidgetReport } from '@foggle/audit'
 import { awaitsPublishedUsage, isWithheld } from './globalAudit.js'
@@ -151,19 +152,30 @@ export function globalEventsNote(events: GlobalEventTotals): string {
   return `all visitors · ${events.visibleEventCount} visible in event kinds · ${events.suppressedEventCount} privacy-suppressed`
 }
 
+function EventKindTileBar({ share, kind }: { readonly share: number; readonly kind: string }) {
+  return (
+    <svg className="studio-hifi-track studio-hifi-kind-tile-bar" width="100%" height="6" aria-hidden="true" focusable="false">
+      <rect className="studio-hifi-track-ground" width="100%" height="6" rx="3" />
+      <rect className={'studio-hifi-fill-' + toneForKind(kind)} width={percentWidth(share)} height="6" rx="3" />
+    </svg>
+  )
+}
+
 export function GlobalEventKindCount({ events, kind }: { readonly events: GlobalEventTotals; readonly kind: string }) {
   const published = events.eventKinds.find((total) => total.name === kind)
   if (published === undefined) {
     return (
       <>
         <strong className="studio-event-kind-count studio-event-kind-held-back">Held back</strong>
-        <span className="studio-event-kind-note">No {kind} row published</span>
+        <EventKindTileBar share={0} kind={kind} />
+        <span className="studio-event-kind-note">{'< ' + MINIMUM_VISITORS_PER_ROW + ' visitors'}</span>
       </>
     )
   }
   return (
     <>
       <strong className="studio-event-kind-count">{published.eventCount}</strong>
+      <EventKindTileBar share={published.shareOfTotal} kind={kind} />
       <span className="studio-event-kind-note">
         {formatShare(published.shareOfTotal)} of {totalEventCount(events)}
       </span>
