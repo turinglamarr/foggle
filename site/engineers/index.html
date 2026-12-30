@@ -10,8 +10,62 @@
   <link rel="icon" href="../brand/foggle-icon-a.svg" type="image/svg+xml">
   <link rel="icon" href="../brand/foggle-icon-a-64.png" type="image/png" sizes="64x64">
   <link rel="apple-touch-icon" href="../brand/foggle-icon-a.png">
+  <meta property="og:url" content="https://foggle.turinglamarr.xyz/engineers/">
+  <meta name="twitter:title" content="foggle How - Deterministic widget ranking and bundle audit.">
+  <meta name="twitter:description" content="How foggle resolves per-user widget order inside fixed guards, joins esbuild metafiles to real usage, and outputs a deterministic brief for coding agents.">
+  <link rel="canonical" href="https://foggle.turinglamarr.xyz/engineers/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="stylesheet" href="../styles.css">
   <script src="../main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "url": "https://foggle.turinglamarr.xyz/engineers/",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does foggle need React Router?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. The History API is the default location source, so React Router, TanStack Router, Next, Remix, any other router, or none, can drive it without an adapter. Pass source for tests or a custom router."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Do I need a server or an account?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Not for the runtime or the CLI. Profiles resolve on device, and no collector, warehouse or hosted backend ships in v0.1. statsSync and event sinks are seams you point at your own services when you have them."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does defer mean I have to use Module Federation?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. defer is a loading decision: move the widget out of the initial path (visible or intent) and keep the feature. loadWidget is an optional delivery seam, and nothing prescribes it."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What do I need for the widget audit?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Three inputs: an esbuild metafile, a widget-to-path map and an event log. foggle-report joins bundle bytes to usage from those files. In Studio the same report is computed live, in the browser, from a real metafile and that browser's events."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is it production-ready?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "v0.1 is a working slice, not a hardened release. The packages are licensed under MITNC-1.0 (source-available) and not on npm yet, there is no backend, and Studio runs locally. Read it as a working slice through the problem."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>

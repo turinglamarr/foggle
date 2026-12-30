@@ -1,0 +1,31 @@
+# Foggle
+
+> Foggle is slot-based widget personalization for React, plus a build report that shows which widgets are worth splitting or deferring.
+
+Foggle is made by Turing Lamarr (https://turinglamarr.xyz/). The public site is https://foggle.turinglamarr.xyz/.
+
+`<FoggleSlot>` renders widgets in a per-user order and load mode inside fixed guards. `<FoggleProvider>` is optional, so slots can be adopted one at a time. The homepage also describes asking an AI how an app is doing and getting a plain-English answer plus a fix prompt. You approve every change.
+
+## Install
+
+Package name: `foggle`
+
+```bash
+npm install foggle
+```
+
+- npm: https://www.npmjs.com/package/foggle
+- GitHub: https://github.com/turinglamarr/foggle
+
+React 18 or newer is an optional peer dependency. Import the React runtime from `foggle` or `foggle/react`, the TypeScript core from `foggle/core`, and the widget audit from `foggle/audit`.
+
+## Public pages
+
+- Home: https://foggle.turinglamarr.xyz/
+- How: https://foggle.turinglamarr.xyz/engineers/
+- Docs: https://foggle.turinglamarr.xyz/docs/
+- Deck: https://foggle.turinglamarr.xyz/deck/
+- Light landing: https://foggle.turinglamarr.xyz/light/
+- Studio: https://foggle.turinglamarr.xyz/studio/
+- Agent instructions: https://foggle.turinglamarr.xyz/agent.md
+- Developer guide: https://foggle.turinglamarr.xyz/docs/guide.md
