@@ -113,8 +113,16 @@ describe('OpenCode Foggle plugin server part', () => {
     ])
   })
 
-  it('lets the foggleMcpServerUrl plugin option win over the environment override', async () => {
-    vi.stubEnv('FOGGLE_MCP_SERVER_URL', exampleMcpServerUrl)
+  it('lets FOGGLE_MCP_SERVER_URL win over the foggleMcpServerUrl plugin option', async () => {
+    vi.stubEnv('FOGGLE_MCP_SERVER_URL', stagingMcpServerUrl)
+    const { calls } = await loadPlugin({ foggleMcpServerUrl: exampleMcpServerUrl })
+    expect(payloadsOfKind(calls, 'mcp.set')).toEqual([
+      { name: 'foggle', config: { type: 'remote', url: stagingMcpServerUrl } },
+    ])
+  })
+
+  it('wires the MCP server to the foggleMcpServerUrl plugin option when the environment override is unset', async () => {
+    vi.stubEnv('FOGGLE_MCP_SERVER_URL', '')
     const { calls } = await loadPlugin({ foggleMcpServerUrl: stagingMcpServerUrl })
     expect(payloadsOfKind(calls, 'mcp.set')).toEqual([
       { name: 'foggle', config: { type: 'remote', url: stagingMcpServerUrl } },
@@ -181,11 +189,20 @@ describe('Foggle MCP server URL resolution', () => {
     expect(PRODUCTION_FOGGLE_MCP_SERVER_URL).toBe(productionMcpServerUrl)
   })
 
-  it('uses the plugin option when it is set', () => {
+  it('lets FOGGLE_MCP_SERVER_URL beat foggleMcpServerUrl when both are set', () => {
+    expect(
+      resolveFoggleMcpServerUrl({
+        pluginOptions: { foggleMcpServerUrl: exampleMcpServerUrl },
+        environmentVariables: { FOGGLE_MCP_SERVER_URL: stagingMcpServerUrl },
+      }),
+    ).toBe(stagingMcpServerUrl)
+  })
+
+  it('uses the plugin option when the environment variable is unset', () => {
     expect(
       resolveFoggleMcpServerUrl({
         pluginOptions: { foggleMcpServerUrl: stagingMcpServerUrl },
-        environmentVariables: { FOGGLE_MCP_SERVER_URL: exampleMcpServerUrl },
+        environmentVariables: {},
       }),
     ).toBe(stagingMcpServerUrl)
   })
@@ -208,11 +225,11 @@ describe('Foggle MCP server URL resolution', () => {
     ).toBe(PRODUCTION_FOGGLE_MCP_SERVER_URL)
   })
 
-  it('falls through a blank plugin option to the environment override', () => {
+  it('falls through a blank environment override to the plugin option', () => {
     expect(
       resolveFoggleMcpServerUrl({
-        pluginOptions: { foggleMcpServerUrl: '   ' },
-        environmentVariables: { FOGGLE_MCP_SERVER_URL: `  ${stagingMcpServerUrl}  ` },
+        pluginOptions: { foggleMcpServerUrl: `  ${stagingMcpServerUrl}  ` },
+        environmentVariables: { FOGGLE_MCP_SERVER_URL: '   ' },
       }),
     ).toBe(stagingMcpServerUrl)
   })
@@ -231,6 +248,15 @@ describe('Foggle MCP server URL resolution', () => {
       resolveFoggleMcpServerUrl({
         pluginOptions: {},
         environmentVariables: { FOGGLE_MCP_SERVER_URL: 'http://staging.example.com/mcp' },
+      }),
+    ).toThrow('must be an https URL')
+  })
+
+  it('refuses a non-https environment override even when the plugin option is https', () => {
+    expect(() =>
+      resolveFoggleMcpServerUrl({
+        pluginOptions: { foggleMcpServerUrl: stagingMcpServerUrl },
+        environmentVariables: { FOGGLE_MCP_SERVER_URL: 'http://mcp.example.com/mcp' },
       }),
     ).toThrow('must be an https URL')
   })
@@ -273,7 +299,7 @@ describe('OpenCode Desktop GUI connection dialog', () => {
       'MCP server: foggle',
       `Configured URL: ${productionMcpServerUrl}`,
       `This is the plugin option foggleMcpServerUrl when it is set, otherwise the production default ${productionMcpServerUrl}.`,
-      'An explicit mcp.servers.foggle entry or FOGGLE_MCP_SERVER_URL may override the active connection. Open /mcps to see the live server and whether foggle needs sign-in.',
+      'FOGGLE_MCP_SERVER_URL overrides both the plugin option and the default. An explicit mcp.servers.foggle entry still wins over every other source. Open /mcps to see the live server and whether foggle needs sign-in.',
     ])
   })
 

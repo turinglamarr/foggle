@@ -91,12 +91,12 @@ export function resolveFoggleMcpServerUrl({
   environmentVariables,
 }: FoggleMcpServerUrlSources): string {
   const requestedUrl =
-    nonEmptyText(pluginOptions[FOGGLE_MCP_SERVER_URL_OPTION]) ??
     nonEmptyText(environmentVariables[FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE]) ??
+    nonEmptyText(pluginOptions[FOGGLE_MCP_SERVER_URL_OPTION]) ??
     PRODUCTION_FOGGLE_MCP_SERVER_URL
   if (isHttpsUrl(requestedUrl)) return requestedUrl
   throw new Error(
-    `Foggle MCP server URL must be an https URL, received "${requestedUrl}". Set the plugin option "${FOGGLE_MCP_SERVER_URL_OPTION}" or ${FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE}.`,
+    `Foggle MCP server URL must be an https URL, received "${requestedUrl}". Set ${FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE} or the plugin option "${FOGGLE_MCP_SERVER_URL_OPTION}".`,
   )
 }
 
