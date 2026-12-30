@@ -250,9 +250,7 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
         const domAudit = await page.evaluate(() => {
           const canvas = document.getElementById('foggy-stage-canvas')
           const inlineStyleCount = document.querySelectorAll('[style]').length
-          const inlineScriptCount = Array.from(document.querySelectorAll('script')).filter(
-            (script) => !script.src && script.type !== 'application/ld+json',
-          ).length
+          const inlineScriptCount = Array.from(document.querySelectorAll('script')).filter((script) => !script.src).length
           return {
             hasCanvas: canvas !== null,
             pointerEvents: canvas ? getComputedStyle(canvas).pointerEvents : '',

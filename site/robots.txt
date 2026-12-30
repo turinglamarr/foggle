@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://foggle.turinglamarr.xyz/sitemap.xml
-Host: https://foggle.turinglamarr.xyz
