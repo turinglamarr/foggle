@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const PERIMETER_NODE_COUNT = 16;
+  const PERIMETER_NODE_COUNT = 32;
   const DENSE_CURVE_SAMPLE_COUNT = 240;
   const MASCOT_VIEWBOX_SIZE = 512;
   const MASCOT_BODY_CENTER_X = 256;
@@ -14,21 +14,46 @@
   const GOGGLE_SPRING_DAMPING = 16.5;
   const GOGGLE_ROTATION_STIFFNESS = 190;
   const GOGGLE_ROTATION_DAMPING = 14;
+  const BRIDGE_TILT_CRACKED_STIFFNESS = 260;
+  const BRIDGE_TILT_CRACKED_DAMPING = 13;
+  const BRIDGE_TILT_REPAIR_STIFFNESS = 300;
+  const BRIDGE_TILT_REPAIR_DAMPING = 30;
+  const BRIDGE_TILT_TARGET_DEGREES = 8.0;
+  const BRIDGE_TILT_BREAK_IMPULSE = 5.2;
+  const REPAIR_POP_STIFFNESS = 320;
+  const REPAIR_POP_DAMPING = 14;
+  const REPAIR_POP_IMPULSE = 2.6;
+  const IMPACT_FLASH_DURATION_SECONDS = 0.24;
+  const REPAIR_FLASH_DURATION_SECONDS = 0.26;
   const EAR_SPRING_STIFFNESS = 175;
   const EAR_SPRING_DAMPING = 11;
-  const ARM_SPRING_STIFFNESS = 150;
-  const ARM_SPRING_DAMPING = 10;
+  const ARM_SPRING_STIFFNESS = 165;
+  const ARM_SPRING_DAMPING = 10.5;
   const BREATHING_ANGULAR_FREQUENCY = 1.9;
   const INITIAL_BLINK_TIME_SECONDS = 0.85;
   const BLINK_INTERVAL_SECONDS = 3.4;
   const BLINK_DURATION_SECONDS = 0.17;
   const DESKTOP_BREAKPOINT_PIXELS = 1024;
   const MIN_DESKTOP_GUTTER_PIXELS = 112;
-  const NARROW_SQUISH_END_GAP = -48;
-  const NARROW_TUCK_END_GAP = -88;
+  const ANTICIPATION_START_GAP = 64;
+  const SELF_REPAIR_REST_GAP = 58;
+  const NARROW_SQUISH_END_GAP = -46;
+  const NARROW_TUCK_END_GAP = -114;
   const CONSTRAINT_SOLVER_ITERATIONS = 4;
+  const ROUNDNESS_RELAXATION_PASSES = 6;
+  const ROUNDNESS_RELAXATION_STRENGTH = 0.5;
+  const SHARP_CORNER_TURN_RADIANS = (34 * Math.PI) / 180;
+  const LEFT_EAR_ANCHOR_FRACTION = 15 / 16;
+  const RIGHT_EAR_ANCHOR_FRACTION = 1 / 16;
+  const LEFT_ARM_ANCHOR_FRACTION = 12 / 16;
+  const RIGHT_ARM_ANCHOR_FRACTION = 4 / 16;
   const HEADER_CLEARANCE_PIXELS = 2;
   const RADIANS_PER_DEGREE = Math.PI / 180;
+  const SWEAT_POOL_SIZE = 3;
+  const SWEAT_SPAWN_INTERVAL_SECONDS = 0.2;
+  const SWEAT_DROP_LIFETIME_SECONDS = 0.44;
+  const CRACK_TRIGGER_SQUEEZE_THRESHOLD = 0.68;
+  const CRACK_TRIGGER_SQUISH_FACTOR_THRESHOLD = 0.74;
 
   // Exact SVG body silhouette from site/brand/foggle-mascot-v2-c.svg
   const BODY_SILHOUETTE_SEGMENTS = [
@@ -38,6 +63,20 @@
     [[256, 442], [210, 442], [170, 434], [136, 412]],
     [[136, 412], [88, 380], [69, 318], [74, 240]],
     [[74, 240], [80, 146], [152, 84], [256, 84]],
+  ];
+
+  // Deterministic right-lens hairline spiderweb crack geometry in 512-viewBox lens coordinates (r = 75)
+  const RIGHT_LENS_IMPACT_ORIGIN = { x: 20, y: -24 };
+  const RIGHT_LENS_CRACK_BRANCHES = [
+    [[20, -24], [38, -46], [56, -58]],
+    [[20, -24], [48, -18], [74, -10]],
+    [[20, -24], [34, 8], [52, 34], [64, 52]],
+    [[20, -24], [-6, -2], [-28, 28], [-42, 62]],
+    [[20, -24], [-14, -40], [-42, -62]],
+  ];
+  const RIGHT_LENS_SPIDER_RINGS = [
+    [[32, -39], [39, -20], [29, -4], [4, -11], [2, -33], [32, -39]],
+    [[47, -52], [61, -14], [43, 21], [-17, 13], [-27, -50]],
   ];
 
   const clampNumber = (value, minimum, maximum) => {
@@ -100,10 +139,10 @@
     return Array.from({ length: PERIMETER_NODE_COUNT }, (_, nodeIndex) => {
       const targetDistance = (nodeIndex / PERIMETER_NODE_COUNT) * totalPerimeterLength;
       const matchIndex = cumulativeSamples.findIndex((sample) => sample.distance >= targetDistance);
-      const sampledPoint = interpolateSampleAtDistance(cumulativeSamples, matchIndex, targetDistance);
+      const interpolated = interpolateSampleAtDistance(cumulativeSamples, matchIndex, targetDistance);
       return {
-        x: sampledPoint.x - MASCOT_BODY_CENTER_X,
-        y: sampledPoint.y - MASCOT_BODY_CENTER_Y,
+        x: interpolated.x - MASCOT_BODY_CENTER_X,
+        y: interpolated.y - MASCOT_BODY_CENTER_Y,
       };
     });
   };
@@ -112,8 +151,8 @@
     if (matchIndex <= 0) return samples[0];
     const previousSample = samples[matchIndex - 1];
     const currentSample = samples[matchIndex];
-    const segmentSpan = Math.max(1e-5, currentSample.distance - previousSample.distance);
-    const fraction = (targetDistance - previousSample.distance) / segmentSpan;
+    const segmentSpan = currentSample.distance - previousSample.distance;
+    const fraction = segmentSpan > 1e-6 ? (targetDistance - previousSample.distance) / segmentSpan : 0;
     return {
       x: linearInterpolate(previousSample.x, currentSample.x, fraction),
       y: linearInterpolate(previousSample.y, currentSample.y, fraction),
@@ -121,19 +160,19 @@
   };
 
   const computePolygonArea = (points) => {
-    const signedDoubleArea = points.reduce((total, currentPoint, index) => {
+    const doubleArea = points.reduce((sum, point, index) => {
       const nextPoint = points[(index + 1) % points.length];
-      return total + (currentPoint.x * nextPoint.y - nextPoint.x * currentPoint.y);
+      return sum + point.x * nextPoint.y - nextPoint.x * point.y;
     }, 0);
-    return Math.abs(signedDoubleArea) * 0.5;
+    return Math.abs(doubleArea) * 0.5;
   };
 
   const REST_PERIMETER_NODES = sampleRestPerimeterNodes();
-  const REST_POLYGON_AREA = computePolygonArea(REST_PERIMETER_NODES);
-  const REST_NEIGHBOR_DISTANCES = REST_PERIMETER_NODES.map((point, index) => {
-    const nextPoint = REST_PERIMETER_NODES[(index + 1) % PERIMETER_NODE_COUNT];
-    return Math.hypot(nextPoint.x - point.x, nextPoint.y - point.y);
+  const REST_NEIGHBOR_DISTANCES = REST_PERIMETER_NODES.map((node, index) => {
+    const nextNode = REST_PERIMETER_NODES[(index + 1) % PERIMETER_NODE_COUNT];
+    return Math.hypot(nextNode.x - node.x, nextNode.y - node.y);
   });
+  const REST_POLYGON_AREA = computePolygonArea(REST_PERIMETER_NODES);
 
   const stepDampedSpring = (currentValue, currentVelocity, targetValue, stiffness, damping, deltaSeconds) => {
     const acceleration = (targetValue - currentValue) * stiffness - currentVelocity * damping;
@@ -146,7 +185,9 @@
 
   const stepBlinkState = (blinkState, elapsedTimeSeconds, deltaSeconds) => {
     if (blinkState.blinkElapsedSeconds < 0) {
-      if (elapsedTimeSeconds < blinkState.nextBlinkAtSeconds) return blinkState;
+      if (elapsedTimeSeconds < blinkState.nextBlinkAtSeconds) {
+        return { ...blinkState, blinkAmount: 0 };
+      }
       return {
         blinkAmount: 0,
         blinkElapsedSeconds: 0,
@@ -177,6 +218,112 @@
     };
   };
 
+  const createEmptySweatDrop = () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    velocityX: 0,
+    velocityY: 0,
+    ageSeconds: 0,
+    maxAgeSeconds: SWEAT_DROP_LIFETIME_SECONDS,
+    dropSize: 1,
+    sideSign: 1,
+  });
+
+  const createSweatDropPool = () =>
+    Array.from({ length: SWEAT_POOL_SIZE }, () => createEmptySweatDrop());
+
+  const advanceSingleSweatDrop = (sweatDrop, gravity, deltaSeconds) => {
+    if (!sweatDrop.active) return sweatDrop;
+    const nextAgeSeconds = sweatDrop.ageSeconds + deltaSeconds;
+    if (nextAgeSeconds >= sweatDrop.maxAgeSeconds) {
+      return { ...sweatDrop, active: false, ageSeconds: 0 };
+    }
+    return {
+      ...sweatDrop,
+      x: sweatDrop.x + sweatDrop.velocityX * deltaSeconds,
+      y: sweatDrop.y + sweatDrop.velocityY * deltaSeconds,
+      velocityY: sweatDrop.velocityY + gravity * deltaSeconds,
+      ageSeconds: nextAgeSeconds,
+    };
+  };
+
+  const createSpawnedSweatDrop = (spawnIndex, goggleCenterX, goggleCenterY, targetScale) => {
+    const sideSign = spawnIndex % 2 === 0 ? 1 : -1;
+    const variantIndex = spawnIndex % 3;
+    return {
+      active: true,
+      x: goggleCenterX + sideSign * (126 + variantIndex * 8) * targetScale,
+      y: goggleCenterY - (56 + variantIndex * 12) * targetScale,
+      velocityX: sideSign * (78 + variantIndex * 16) * targetScale,
+      velocityY: (-66 - variantIndex * 14) * targetScale,
+      ageSeconds: 0,
+      maxAgeSeconds: SWEAT_DROP_LIFETIME_SECONDS,
+      dropSize: (11 + variantIndex * 2) * targetScale,
+      sideSign,
+    };
+  };
+
+  const stepSweatDropPool = (
+    previousDrops,
+    panicAmount,
+    phase,
+    headerGap,
+    goggleCenterX,
+    goggleCenterY,
+    targetScale,
+    previousCooldownSeconds,
+    previousSpawnIndex,
+    deltaSeconds
+  ) => {
+    if (phase === 'rest' && headerGap > SELF_REPAIR_REST_GAP) {
+      return {
+        sweatDrops: previousDrops.map((sweatDrop) =>
+          sweatDrop.active ? { ...sweatDrop, active: false, ageSeconds: 0 } : sweatDrop
+        ),
+        sweatCooldownSeconds: 0,
+        sweatSpawnIndex: 0,
+      };
+    }
+
+    const gravity = 280 * targetScale;
+    const advancedDrops = previousDrops.map((sweatDrop) =>
+      advanceSingleSweatDrop(sweatDrop, gravity, deltaSeconds)
+    );
+    const decrementedCooldown = Math.max(0, previousCooldownSeconds - deltaSeconds);
+    const shouldSpawnDrop = panicAmount > 0.22 && phase === 'anticipate' && decrementedCooldown <= 0;
+    if (!shouldSpawnDrop) {
+      return {
+        sweatDrops: advancedDrops,
+        sweatCooldownSeconds: decrementedCooldown,
+        sweatSpawnIndex: previousSpawnIndex,
+      };
+    }
+
+    const emptySlotIndex = advancedDrops.findIndex((sweatDrop) => !sweatDrop.active);
+    if (emptySlotIndex === -1) {
+      return {
+        sweatDrops: advancedDrops,
+        sweatCooldownSeconds: decrementedCooldown,
+        sweatSpawnIndex: previousSpawnIndex,
+      };
+    }
+
+    const spawnedDrop = createSpawnedSweatDrop(
+      previousSpawnIndex,
+      goggleCenterX,
+      goggleCenterY,
+      targetScale
+    );
+    return {
+      sweatDrops: advancedDrops.map((sweatDrop, slotIndex) =>
+        slotIndex === emptySlotIndex ? spawnedDrop : sweatDrop
+      ),
+      sweatCooldownSeconds: SWEAT_SPAWN_INTERVAL_SECONDS,
+      sweatSpawnIndex: previousSpawnIndex + 1,
+    };
+  };
+
   const buildPoseResult = (overrides, sharedGeometry) => ({
     phase: 'rest',
     targetCenterX: sharedGeometry.restCenterX,
@@ -186,9 +333,10 @@
     breathingScaleX: sharedGeometry.breathingScaleX,
     breathingScaleY: sharedGeometry.breathingScaleY,
     squishFactor: 0,
+    panicFactor: 0,
     wrapFactor: 0,
     peekFactor: 0,
-    tuckOpacity: 1,
+    tuckProgress: 0,
     eyeTargetX: 0,
     eyeTargetY: 0,
     frameTop: sharedGeometry.frameTop,
@@ -212,31 +360,40 @@
     const rimFloorY = Math.min(desktopRimFloor, sharedGeometry.tryAskingTop - 4);
     const corridorHeight = Math.max(24 * baseScale, rimFloorY - headerFloorY);
     const corridorMidY = headerFloorY + corridorHeight * 0.52;
+    const squishedCenterY = Math.max(headerFloorY + 18 * baseScale, corridorMidY);
 
     if (headerGap > NARROW_SQUISH_END_GAP) {
       const squishFactor = smoothStep(0, NARROW_SQUISH_END_GAP, headerGap);
       const blendedCenterY = linearInterpolate(sharedGeometry.restCenterY, corridorMidY, squishFactor);
+      const residualPanic = 1 - smoothStep(0, 0.55, squishFactor);
       return buildPoseResult(
         {
           phase: 'squish',
           squishFactor,
+          panicFactor: residualPanic,
           targetCenterY: Math.max(headerFloorY + 18 * baseScale, blendedCenterY),
           targetRotationRadians: linearInterpolate(-3, 2, squishFactor) * RADIANS_PER_DEGREE,
-          eyeTargetY: -12 * (1 - squishFactor),
+          eyeTargetY: -22 * residualPanic,
         },
         sharedGeometry
       );
     }
 
+    // Physical zero-opacity tuck: slide smoothly UP behind .site-header's solid bottom edge
     const tuckProgress = smoothStep(NARROW_SQUISH_END_GAP, NARROW_TUCK_END_GAP, headerGap);
-    const promptFade = clampNumber((rimFloorY - headerFloorY - 14 * baseScale) / (28 * baseScale), 0, 1);
+    const tuckedCenterY = linearInterpolate(
+      squishedCenterY,
+      sharedGeometry.headerBottom - 195 * baseScale,
+      tuckProgress
+    );
     return buildPoseResult(
       {
         phase: 'tuck',
         squishFactor: 1,
-        targetCenterY: Math.max(headerFloorY + 18 * baseScale, corridorMidY),
+        panicFactor: 0,
+        tuckProgress,
+        targetCenterY: tuckedCenterY,
         targetRotationRadians: 2 * RADIANS_PER_DEGREE,
-        tuckOpacity: Math.min(1 - tuckProgress, promptFade),
       },
       sharedGeometry
     );
@@ -253,16 +410,18 @@
 
     if (headerGap > -44) {
       const squishFactor = smoothStep(0, -44, headerGap);
+      const residualPanic = 1 - smoothStep(0, 0.55, squishFactor);
       const availableHeight = Math.max(54, sharedGeometry.frameTop + 26 - headerFloorY);
       return buildPoseResult(
         {
           phase: 'squish',
           squishFactor,
+          panicFactor: residualPanic,
           targetCenterX: sharedGeometry.restCenterX + squishFactor * 24,
           targetCenterY: headerFloorY + availableHeight * 0.52,
           targetRotationRadians: linearInterpolate(-3, 5, squishFactor) * RADIANS_PER_DEGREE,
           eyeTargetX: squishFactor * 8,
-          eyeTargetY: linearInterpolate(-18, -4, squishFactor),
+          eyeTargetY: linearInterpolate(-22, -4, squishFactor),
         },
         sharedGeometry
       );
@@ -322,10 +481,6 @@
 
     const desiredPeekY =
       sharedGeometry.headerBottom + 118 + Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY) * 2.2;
-    const bottomFadeOpacity =
-      sharedGeometry.frameBottom < sharedGeometry.headerBottom + 160
-        ? clampNumber((sharedGeometry.frameBottom - (sharedGeometry.headerBottom + 30)) / 130, 0, 1)
-        : 1;
 
     return buildPoseResult(
       {
@@ -335,7 +490,6 @@
         targetCenterX: safePeekCenterX,
         targetCenterY: Math.min(desiredPeekY, sharedGeometry.frameBottom - 90),
         targetRotationRadians: -11 * RADIANS_PER_DEGREE,
-        tuckOpacity: bottomFadeOpacity,
         eyeTargetX: -17,
         eyeTargetY: 2,
       },
@@ -386,7 +540,7 @@
       breathingScaleY: 1 - breathingWave * 0.018,
     };
 
-    if (headerGap > 56) {
+    if (headerGap > ANTICIPATION_START_GAP) {
       return buildPoseResult(
         {
           phase: 'rest',
@@ -397,13 +551,15 @@
     }
 
     if (headerGap > 0) {
-      const anticipationProgress = smoothStep(56, 0, headerGap);
+      const panicFactor = smoothStep(ANTICIPATION_START_GAP, 0, headerGap);
+      const nervousEyeDartX = Math.sin(elapsedTimeSeconds * 52) * 1.8 * panicFactor;
       return buildPoseResult(
         {
           phase: 'anticipate',
-          eyeTargetX: 3 * anticipationProgress,
-          eyeTargetY: -22 * anticipationProgress,
-          targetRotationRadians: linearInterpolate(-8, -3, anticipationProgress) * RADIANS_PER_DEGREE,
+          panicFactor,
+          eyeTargetX: nervousEyeDartX,
+          eyeTargetY: -28 * panicFactor,
+          targetRotationRadians: linearInterpolate(-8, -3, panicFactor) * RADIANS_PER_DEGREE,
         },
         sharedGeometry
       );
@@ -511,8 +667,8 @@
 
   const pushNodeOutsideRoundedRect = (node, bounds, cornerRadius, margin) => {
     const expandedLeft = bounds.frameLeft - margin;
-    const expandedTop = bounds.frameTop - margin;
     const expandedRight = bounds.frameRight + margin;
+    const expandedTop = bounds.frameTop - margin;
     const expandedBottom = bounds.frameBottom + margin;
     const isOutsideBoundingBox =
       node.x <= expandedLeft ||
@@ -593,19 +749,67 @@
     return node;
   };
 
+
+
+
+
+  const computeNodeTurnRadians = (previousNode, node, nextNode) => {
+    const incomingAngle = Math.atan2(node.y - previousNode.y, node.x - previousNode.x);
+    const outgoingAngle = Math.atan2(nextNode.y - node.y, nextNode.x - node.x);
+    const rawTurn = outgoingAngle - incomingAngle;
+    return Math.atan2(Math.sin(rawTurn), Math.cos(rawTurn));
+  };
+
+  // Gentle circular-roundness relaxation: only nodes sitting on a sharp corner (turn well above the
+  // ~13 deg rest maximum) ease toward the smooth curve through their neighbours, so spikes and boxy
+  // corners left by contact clamps melt into full, pillowy curves while smooth arcs keep their
+  // plump rest profile. Contact clamps run again afterwards, so pressed edges stay pressed.
+  const relaxSharpCornersTowardRoundness = (nodes) => {
+    const nodeCount = nodes.length;
+    return Array.from({ length: ROUNDNESS_RELAXATION_PASSES }).reduce((currentNodes) => {
+      const relaxedNodes = currentNodes.map((node, index) => {
+        const previousNode = currentNodes[(index + nodeCount - 1) % nodeCount];
+        const nextNode = currentNodes[(index + 1) % nodeCount];
+        const turnRadians = Math.abs(computeNodeTurnRadians(previousNode, node, nextNode));
+        if (turnRadians <= SHARP_CORNER_TURN_RADIANS) return node;
+        const cornerWeight = smoothStep(SHARP_CORNER_TURN_RADIANS, SHARP_CORNER_TURN_RADIANS * 2, turnRadians);
+        const neighborMidpointX = (previousNode.x + nextNode.x) * 0.5;
+        const neighborMidpointY = (previousNode.y + nextNode.y) * 0.5;
+        return {
+          ...node,
+          x: linearInterpolate(node.x, neighborMidpointX, ROUNDNESS_RELAXATION_STRENGTH * cornerWeight),
+          y: linearInterpolate(node.y, neighborMidpointY, ROUNDNESS_RELAXATION_STRENGTH * cornerWeight),
+        };
+      });
+      return relaxedNodes;
+    }, nodes);
+  };
+
   const solvePerimeterConstraints = (initialNodes, targetPose, layout) => {
     const targetArea = REST_POLYGON_AREA * targetPose.targetScale * targetPose.targetScale;
     const headerFloorY = targetPose.headerBottom + HEADER_CLEARANCE_PIXELS;
+    const allowTuckBehindHeader = !targetPose.hasDesktopGutter && targetPose.phase === 'tuck';
 
-    return Array.from({ length: CONSTRAINT_SOLVER_ITERATIONS }).reduce((currentNodes) => {
-      const afterCohesion = enforceNeighborCohesion(currentNodes, targetPose.targetScale);
-      const afterArea = enforceAreaConservation(afterCohesion, targetArea);
-      const afterHeader = afterArea.map((node) => clampNodeBelowHeader(node, headerFloorY));
+    const applyContactClamps = (nodes) => {
+      const afterHeader = allowTuckBehindHeader
+        ? nodes
+        : nodes.map((node) => clampNodeBelowHeader(node, headerFloorY));
       const afterPhase = afterHeader.map((node) => clampNodeForPhaseContact(node, targetPose, layout));
+      if (allowTuckBehindHeader) return afterPhase;
       return afterPhase.map((node) =>
         node.y < headerFloorY ? { ...node, y: headerFloorY } : node
       );
+    };
+
+    const constrainedNodes = Array.from({ length: CONSTRAINT_SOLVER_ITERATIONS }).reduce((currentNodes) => {
+      const afterCohesion = enforceNeighborCohesion(currentNodes, targetPose.targetScale);
+      const afterArea = enforceAreaConservation(afterCohesion, targetArea);
+      return applyContactClamps(afterArea);
     }, initialNodes);
+
+    const relaxedNodes = relaxSharpCornersTowardRoundness(constrainedNodes);
+    const areaRestoredNodes = enforceAreaConservation(relaxedNodes, targetArea);
+    return applyContactClamps(areaRestoredNodes);
   };
 
   const measureBodyBounds = (nodes) => {
@@ -653,7 +857,18 @@
     peakWobbleEnergy: 0,
     phase: 'rest',
     squeezeAmount: 0,
-    tuckOpacity: 1,
+    panicAmount: 0,
+    cracked: false,
+    impactFlash: 0,
+    repairFlash: 0,
+    repairPop: 0,
+    repairPopVelocity: 0,
+    bridgeTiltRadians: 0,
+    bridgeTiltVelocity: 0,
+    sweatCooldownSeconds: 0,
+    sweatSpawnIndex: 0,
+    sweatDrops: createSweatDropPool(),
+    minGlobalAlpha: 1,
     perimeterNodes: [],
     goggleCenterX: 0,
     goggleCenterY: 0,
@@ -690,6 +905,91 @@
       })),
       goggleCenterY: state.goggleCenterY - scrollDeltaY,
     };
+  };
+
+  const resolveBreakTransition = (previousState, targetPose, nextSqueezeAmount, deltaSeconds) => {
+    const decayedImpactFlash = Math.max(0, previousState.impactFlash - deltaSeconds / IMPACT_FLASH_DURATION_SECONDS);
+    const decayedRepairFlash = Math.max(0, previousState.repairFlash - deltaSeconds / REPAIR_FLASH_DURATION_SECONDS);
+
+    const shouldBreakGoggles =
+      !previousState.cracked &&
+      (nextSqueezeAmount >= CRACK_TRIGGER_SQUEEZE_THRESHOLD ||
+        targetPose.squishFactor >= CRACK_TRIGGER_SQUISH_FACTOR_THRESHOLD);
+    if (shouldBreakGoggles) {
+      return {
+        cracked: true,
+        impactFlash: 1,
+        repairFlash: decayedRepairFlash,
+        bridgeTiltVelocity: previousState.bridgeTiltVelocity + BRIDGE_TILT_BREAK_IMPULSE,
+        repairPopVelocity: previousState.repairPopVelocity,
+      };
+    }
+
+    const shouldRepairGoggles =
+      previousState.cracked && targetPose.phase === 'rest' && targetPose.headerGap > SELF_REPAIR_REST_GAP;
+    if (shouldRepairGoggles) {
+      return {
+        cracked: false,
+        impactFlash: decayedImpactFlash,
+        repairFlash: 1,
+        bridgeTiltVelocity: previousState.bridgeTiltVelocity,
+        repairPopVelocity: previousState.repairPopVelocity + REPAIR_POP_IMPULSE,
+      };
+    }
+
+    return {
+      cracked: previousState.cracked,
+      impactFlash: decayedImpactFlash,
+      repairFlash: decayedRepairFlash,
+      bridgeTiltVelocity: previousState.bridgeTiltVelocity,
+      repairPopVelocity: previousState.repairPopVelocity,
+    };
+  };
+
+  const stepGoggleBreakState = (previousState, targetPose, nextSqueezeAmount, deltaSeconds) => {
+    const transition = resolveBreakTransition(previousState, targetPose, nextSqueezeAmount, deltaSeconds);
+    const targetBridgeTilt = transition.cracked ? BRIDGE_TILT_TARGET_DEGREES * RADIANS_PER_DEGREE : 0;
+    const bridgeSpring = stepDampedSpring(
+      previousState.bridgeTiltRadians,
+      transition.bridgeTiltVelocity,
+      targetBridgeTilt,
+      transition.cracked ? BRIDGE_TILT_CRACKED_STIFFNESS : BRIDGE_TILT_REPAIR_STIFFNESS,
+      transition.cracked ? BRIDGE_TILT_CRACKED_DAMPING : BRIDGE_TILT_REPAIR_DAMPING,
+      deltaSeconds
+    );
+    const repairPopSpring = stepDampedSpring(
+      previousState.repairPop,
+      transition.repairPopVelocity,
+      0,
+      REPAIR_POP_STIFFNESS,
+      REPAIR_POP_DAMPING,
+      deltaSeconds
+    );
+
+    const isCleanRest =
+      !transition.cracked && targetPose.phase === 'rest' && targetPose.headerGap > SELF_REPAIR_REST_GAP;
+    const isBridgeAtRestZero =
+      isCleanRest && Math.abs(bridgeSpring.value) < 0.008 && Math.abs(bridgeSpring.velocity) < 0.08;
+    const isRepairPopAtRestZero = isCleanRest && Math.abs(repairPopSpring.value) < 0.001;
+
+    return {
+      cracked: transition.cracked,
+      impactFlash: transition.impactFlash,
+      repairFlash: transition.repairFlash,
+      bridgeTiltRadians: isBridgeAtRestZero ? 0 : bridgeSpring.value,
+      bridgeTiltVelocity: isBridgeAtRestZero ? 0 : bridgeSpring.velocity,
+      repairPop: isRepairPopAtRestZero ? 0 : repairPopSpring.value,
+      repairPopVelocity: isRepairPopAtRestZero ? 0 : repairPopSpring.velocity,
+    };
+  };
+
+  const computeClampedGoggleY = (springY, targetPose, headerFloorY, goggleHalfHeight, allowTuckBehindHeader) => {
+    const headerClampedY = allowTuckBehindHeader ? springY : Math.max(headerFloorY + goggleHalfHeight, springY);
+    const isNarrowSquishOrTuck =
+      !targetPose.hasDesktopGutter && (targetPose.phase === 'squish' || targetPose.phase === 'tuck');
+    if (!isNarrowSquishOrTuck) return headerClampedY;
+    const promptSafeGoggleFloor = targetPose.tryAskingTop - 6 - goggleHalfHeight;
+    return Math.min(headerClampedY, promptSafeGoggleFloor);
   };
 
   const stepSimulationState = (previousState, layout, scrollOffsetY, deltaSeconds) => {
@@ -746,15 +1046,24 @@
       Math.max(measuredSqueeze, targetPose.squishFactor * 0.85),
       clampNumber(deltaSeconds * 14, 0, 1)
     );
+    const nextPanicAmount = linearInterpolate(
+      baseState.panicAmount,
+      targetPose.panicFactor,
+      clampNumber(deltaSeconds * 16, 0, 1)
+    );
+
+    const breakState = stepGoggleBreakState(baseState, targetPose, nextSqueezeAmount, deltaSeconds);
 
     const headerFloorY = targetPose.headerBottom + HEADER_CLEARANCE_PIXELS;
-    const targetGoggleScale = targetPose.targetScale * (1 - nextSqueezeAmount * 0.06);
+    const allowTuckBehindHeader = !targetPose.hasDesktopGutter && targetPose.phase === 'tuck';
+    const repairScaleBoost = 1 + clampNumber(breakState.repairPop * 0.42, -0.04, 0.09);
+    const targetGoggleScale = targetPose.targetScale * (1 - nextSqueezeAmount * 0.06) * repairScaleBoost;
     const goggleOffsetY = (-52 + nextSqueezeAmount * 28) * targetPose.targetScale;
     const targetGoggleX = bodyBounds.bodyCenterX - Math.sin(targetPose.targetRotationRadians) * goggleOffsetY;
-    const targetGoggleY = Math.max(
-      headerFloorY + 84 * targetGoggleScale + 2,
-      bodyBounds.bodyCenterY + Math.cos(targetPose.targetRotationRadians) * goggleOffsetY
-    );
+    const rawTargetGoggleY = bodyBounds.bodyCenterY + Math.cos(targetPose.targetRotationRadians) * goggleOffsetY;
+    const targetGoggleY = allowTuckBehindHeader
+      ? rawTargetGoggleY
+      : Math.max(headerFloorY + 84 * targetGoggleScale + 2, rawTargetGoggleY);
     const targetGoggleRotation =
       targetPose.targetRotationRadians + clampNumber(normalizedVelocity * 0.14, -0.22, 0.22);
 
@@ -789,12 +1098,24 @@
     );
 
     const goggleHalfHeight = 86 * nextGoggleScale;
-    const clampedGoggleY = Math.max(headerFloorY + goggleHalfHeight, goggleYSpring.value);
+    const clampedGoggleY = computeClampedGoggleY(
+      goggleYSpring.value,
+      targetPose,
+      headerFloorY,
+      goggleHalfHeight,
+      allowTuckBehindHeader
+    );
     const isPeekPhase = targetPose.phase === 'peek' || targetPose.phase === 'pop';
     const minimumPeekGoggleX = targetPose.frameRight + 8 + 168 * nextGoggleScale;
     const clampedGoggleX = isPeekPhase ? Math.max(minimumPeekGoggleX, goggleXSpring.value) : goggleXSpring.value;
 
-    const anticipationBonus = targetPose.phase === 'anticipate' ? 1 : 0;
+    const panicBrace = clampNumber(
+      nextPanicAmount * 1.15 + (targetPose.phase === 'squish' ? (1 - targetPose.squishFactor) * 0.45 : 0),
+      0,
+      1
+    );
+    const panicWiggle = Math.sin(elapsedTimeSeconds * 38) * 0.09 * nextPanicAmount;
+    const earTremble = Math.sin(elapsedTimeSeconds * 58) * 0.08 * nextPanicAmount;
     const wrapArmBonus = targetPose.phase === 'wrap' ? -0.55 : 0;
     const earVelocityImpulse = clampNumber(normalizedVelocity * 0.35, -0.45, 0.45);
     const armVelocityImpulse = clampNumber(normalizedVelocity * 0.5, -0.6, 0.6);
@@ -802,7 +1123,7 @@
     const leftEarSpring = stepDampedSpring(
       baseState.leftEarAngleRadians,
       baseState.leftEarAngularVelocity,
-      -0.31 - nextSqueezeAmount * 0.85 - anticipationBonus * 0.22 + earVelocityImpulse,
+      -0.31 - nextSqueezeAmount * 0.85 - nextPanicAmount * 0.34 + earTremble + earVelocityImpulse,
       EAR_SPRING_STIFFNESS,
       EAR_SPRING_DAMPING,
       deltaSeconds
@@ -810,15 +1131,23 @@
     const rightEarSpring = stepDampedSpring(
       baseState.rightEarAngleRadians,
       baseState.rightEarAngularVelocity,
-      0.28 + nextSqueezeAmount * 0.85 + anticipationBonus * 0.22 + earVelocityImpulse,
+      0.28 + nextSqueezeAmount * 0.85 + nextPanicAmount * 0.34 - earTremble + earVelocityImpulse,
       EAR_SPRING_STIFFNESS,
       EAR_SPRING_DAMPING,
       deltaSeconds
     );
+
+    const targetLeftArmAngle =
+      linearInterpolate(0.56 - nextSqueezeAmount * 0.55, -0.42, panicBrace) + panicWiggle + armVelocityImpulse;
+    const targetRightArmAngle =
+      linearInterpolate(0.42 + nextSqueezeAmount * 0.48 + wrapArmBonus, -1.16, panicBrace) -
+      panicWiggle +
+      armVelocityImpulse;
+
     const leftArmSpring = stepDampedSpring(
       baseState.leftArmAngleRadians,
       baseState.leftArmAngularVelocity,
-      0.56 - nextSqueezeAmount * 0.55 - anticipationBonus * 0.35 + armVelocityImpulse,
+      targetLeftArmAngle,
       ARM_SPRING_STIFFNESS,
       ARM_SPRING_DAMPING,
       deltaSeconds
@@ -826,9 +1155,22 @@
     const rightArmSpring = stepDampedSpring(
       baseState.rightArmAngleRadians,
       baseState.rightArmAngularVelocity,
-      0.42 + nextSqueezeAmount * 0.48 + wrapArmBonus + armVelocityImpulse,
+      targetRightArmAngle,
       ARM_SPRING_STIFFNESS,
       ARM_SPRING_DAMPING,
+      deltaSeconds
+    );
+
+    const sweatStep = stepSweatDropPool(
+      baseState.sweatDrops,
+      nextPanicAmount,
+      targetPose.phase,
+      targetPose.headerGap,
+      clampedGoggleX,
+      clampedGoggleY,
+      targetPose.targetScale,
+      baseState.sweatCooldownSeconds,
+      baseState.sweatSpawnIndex,
       deltaSeconds
     );
 
@@ -842,7 +1184,18 @@
       peakWobbleEnergy: Math.max(baseState.peakWobbleEnergy, bodyBounds.wobbleEnergy),
       phase: targetPose.phase,
       squeezeAmount: nextSqueezeAmount,
-      tuckOpacity: linearInterpolate(baseState.tuckOpacity, targetPose.tuckOpacity, clampNumber(deltaSeconds * 16, 0, 1)),
+      panicAmount: nextPanicAmount,
+      cracked: breakState.cracked,
+      impactFlash: breakState.impactFlash,
+      repairFlash: breakState.repairFlash,
+      repairPop: breakState.repairPop,
+      repairPopVelocity: breakState.repairPopVelocity,
+      bridgeTiltRadians: breakState.bridgeTiltRadians,
+      bridgeTiltVelocity: breakState.bridgeTiltVelocity,
+      sweatCooldownSeconds: sweatStep.sweatCooldownSeconds,
+      sweatSpawnIndex: sweatStep.sweatSpawnIndex,
+      sweatDrops: sweatStep.sweatDrops,
+      minGlobalAlpha: Math.min(baseState.minGlobalAlpha, 1),
       perimeterNodes: solvedNodes,
       goggleCenterX: clampedGoggleX,
       goggleCenterY: clampedGoggleY,
@@ -851,8 +1204,8 @@
       goggleRotationRadians: goggleRotationSpring.value,
       goggleAngularVelocity: goggleRotationSpring.velocity,
       goggleUniformScale: nextGoggleScale,
-      pupilOffsetX: linearInterpolate(baseState.pupilOffsetX, targetPose.eyeTargetX, clampNumber(deltaSeconds * 14, 0, 1)),
-      pupilOffsetY: linearInterpolate(baseState.pupilOffsetY, targetPose.eyeTargetY, clampNumber(deltaSeconds * 14, 0, 1)),
+      pupilOffsetX: linearInterpolate(baseState.pupilOffsetX, targetPose.eyeTargetX, clampNumber(deltaSeconds * 16, 0, 1)),
+      pupilOffsetY: linearInterpolate(baseState.pupilOffsetY, targetPose.eyeTargetY, clampNumber(deltaSeconds * 16, 0, 1)),
       blinkState: nextBlinkState,
       leftEarAngleRadians: leftEarSpring.value,
       leftEarAngularVelocity: leftEarSpring.velocity,
@@ -871,6 +1224,42 @@
     };
   };
 
+  const distanceBetweenPoints = (pointA, pointB) => Math.hypot(pointB.x - pointA.x, pointB.y - pointA.y);
+
+  // Centripetal (alpha = 0.5) Catmull-Rom segment converted to a cubic Bezier.
+  // Unlike the uniform form, it never forms cusps or loops when contact clamps bunch nodes together.
+  const computeCentripetalControlPoints = (pointZero, pointOne, pointTwo, pointThree) => {
+    const spanZeroOne = Math.sqrt(distanceBetweenPoints(pointZero, pointOne)) || 1e-4;
+    const spanOneTwo = Math.sqrt(distanceBetweenPoints(pointOne, pointTwo)) || 1e-4;
+    const spanTwoThree = Math.sqrt(distanceBetweenPoints(pointTwo, pointThree)) || 1e-4;
+    const tangentOne = {
+      x:
+        (pointOne.x - pointZero.x) / spanZeroOne -
+        (pointTwo.x - pointZero.x) / (spanZeroOne + spanOneTwo) +
+        (pointTwo.x - pointOne.x) / spanOneTwo,
+      y:
+        (pointOne.y - pointZero.y) / spanZeroOne -
+        (pointTwo.y - pointZero.y) / (spanZeroOne + spanOneTwo) +
+        (pointTwo.y - pointOne.y) / spanOneTwo,
+    };
+    const tangentTwo = {
+      x:
+        (pointTwo.x - pointOne.x) / spanOneTwo -
+        (pointThree.x - pointOne.x) / (spanOneTwo + spanTwoThree) +
+        (pointThree.x - pointTwo.x) / spanTwoThree,
+      y:
+        (pointTwo.y - pointOne.y) / spanOneTwo -
+        (pointThree.y - pointOne.y) / (spanOneTwo + spanTwoThree) +
+        (pointThree.y - pointTwo.y) / spanTwoThree,
+    };
+    return {
+      controlOneX: pointOne.x + (tangentOne.x * spanOneTwo) / 3,
+      controlOneY: pointOne.y + (tangentOne.y * spanOneTwo) / 3,
+      controlTwoX: pointTwo.x - (tangentTwo.x * spanOneTwo) / 3,
+      controlTwoY: pointTwo.y - (tangentTwo.y * spanOneTwo) / 3,
+    };
+  };
+
   const traceClosedCatmullRomPath = (canvasContext, perimeterNodes) => {
     canvasContext.beginPath();
     const nodeCount = perimeterNodes.length;
@@ -879,11 +1268,15 @@
       const pointTwo = perimeterNodes[(index + 1) % nodeCount];
       const pointThree = perimeterNodes[(index + 2) % nodeCount];
       if (index === 0) canvasContext.moveTo(pointOne.x, pointOne.y);
-      const controlOneX = pointOne.x + (pointTwo.x - pointZero.x) / 6;
-      const controlOneY = pointOne.y + (pointTwo.y - pointZero.y) / 6;
-      const controlTwoX = pointTwo.x - (pointThree.x - pointOne.x) / 6;
-      const controlTwoY = pointTwo.y - (pointThree.y - pointOne.y) / 6;
-      canvasContext.bezierCurveTo(controlOneX, controlOneY, controlTwoX, controlTwoY, pointTwo.x, pointTwo.y);
+      const controls = computeCentripetalControlPoints(pointZero, pointOne, pointTwo, pointThree);
+      canvasContext.bezierCurveTo(
+        controls.controlOneX,
+        controls.controlOneY,
+        controls.controlTwoX,
+        controls.controlTwoY,
+        pointTwo.x,
+        pointTwo.y
+      );
     });
     canvasContext.closePath();
   };
@@ -948,10 +1341,22 @@
     canvasContext.restore();
   };
 
-  const drawSpringLimb = (canvasContext, anchorX, anchorY, radiusX, radiusY, angleRadians, targetScale, headerFloorY) => {
-    const clampedY = Math.max(headerFloorY + Math.min(radiusX, radiusY) + 1, anchorY);
+  const drawSpringLimb = (
+    canvasContext,
+    anchorX,
+    anchorY,
+    radiusX,
+    radiusY,
+    angleRadians,
+    targetScale,
+    headerFloorY,
+    allowAboveHeader
+  ) => {
+    const resolvedY = allowAboveHeader
+      ? anchorY
+      : Math.max(headerFloorY + Math.min(radiusX, radiusY) + 1, anchorY);
     canvasContext.save();
-    canvasContext.translate(anchorX, clampedY);
+    canvasContext.translate(anchorX, resolvedY);
     canvasContext.rotate(angleRadians);
     canvasContext.beginPath();
     canvasContext.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
@@ -963,6 +1368,7 @@
     canvasContext.restore();
   };
 
+  // Exact luminous pearlescent body palette from site/brand/foggle-mascot-v2-c.svg
   const drawShadedBodyContour = (canvasContext, simulationState, bodyBounds, targetScale) => {
     const perimeterNodes = simulationState.perimeterNodes;
     const bodyWidth = Math.max(40, bodyBounds.maximumX - bodyBounds.minimumX);
@@ -1068,17 +1474,7 @@
     canvasContext.stroke();
   };
 
-  const traceMouthCurve = (canvasContext, phase, squeezeAmount, mouthY, headerGap) => {
-    if (phase === 'anticipate') {
-      const anticipationProgress = smoothStep(56, 0, headerGap);
-      const halfWidth = linearInterpolate(34, 18, anticipationProgress);
-      const smileDepth = linearInterpolate(28, 12, anticipationProgress);
-      canvasContext.moveTo(-halfWidth, mouthY);
-      canvasContext.bezierCurveTo(-halfWidth * 0.72, mouthY + smileDepth, -halfWidth * 0.35, mouthY + smileDepth, 0, mouthY + smileDepth);
-      canvasContext.bezierCurveTo(halfWidth * 0.35, mouthY + smileDepth, halfWidth * 0.72, mouthY + smileDepth, halfWidth, mouthY);
-      return;
-    }
-
+  const traceMouthCurve = (canvasContext, phase, squeezeAmount, mouthY) => {
     if (squeezeAmount > 0.15) {
       const strainProgress = smoothStep(0.15, 0.9, squeezeAmount);
       const halfWidth = linearInterpolate(34, 30, strainProgress);
@@ -1102,9 +1498,58 @@
     canvasContext.bezierCurveTo(12, mouthY + 28, 25, mouthY + 19, 34, mouthY);
   };
 
+  const drawPanicBraceMouth = (canvasContext, mouthY, panicMouthWeight, elapsedTimeSeconds) => {
+    const jawWobble = Math.sin(elapsedTimeSeconds * 48) * 1.8 * panicMouthWeight;
+    const mouthHalfWidth = linearInterpolate(24, 34, panicMouthWeight);
+    const mouthHalfHeight = linearInterpolate(4, 17, panicMouthWeight);
+    const mouthCenterY = mouthY + 12;
+
+    canvasContext.save();
+    canvasContext.beginPath();
+    canvasContext.moveTo(-mouthHalfWidth, mouthCenterY + jawWobble);
+    canvasContext.bezierCurveTo(
+      -mouthHalfWidth * 0.75,
+      mouthCenterY - mouthHalfHeight,
+      mouthHalfWidth * 0.75,
+      mouthCenterY - mouthHalfHeight,
+      mouthHalfWidth,
+      mouthCenterY - jawWobble
+    );
+    canvasContext.bezierCurveTo(
+      mouthHalfWidth * 0.82,
+      mouthCenterY + mouthHalfHeight * 1.12,
+      -mouthHalfWidth * 0.82,
+      mouthCenterY + mouthHalfHeight * 1.12,
+      -mouthHalfWidth,
+      mouthCenterY + jawWobble
+    );
+    canvasContext.closePath();
+
+    canvasContext.fillStyle = `rgba(27,34,51,${(0.92 * panicMouthWeight).toFixed(3)})`;
+    canvasContext.fill();
+
+    canvasContext.save();
+    canvasContext.clip();
+    canvasContext.fillStyle = `rgba(248,251,255,${(0.92 * panicMouthWeight).toFixed(3)})`;
+    canvasContext.fillRect(
+      -mouthHalfWidth,
+      mouthCenterY - mouthHalfHeight - 2,
+      mouthHalfWidth * 2,
+      mouthHalfHeight * 0.55
+    );
+    canvasContext.restore();
+
+    canvasContext.lineWidth = 7.5;
+    canvasContext.lineCap = 'round';
+    canvasContext.lineJoin = 'round';
+    canvasContext.strokeStyle = '#232a3a';
+    canvasContext.stroke();
+    canvasContext.restore();
+  };
+
   const drawBlushAndMouth = (canvasContext, simulationState, targetPose) => {
     const squeezeAmount = simulationState.squeezeAmount;
-    const headerGap = targetPose.headerGap;
+    const panicAmount = simulationState.panicAmount;
 
     canvasContext.save();
     traceClosedCatmullRomPath(canvasContext, simulationState.perimeterNodes);
@@ -1114,8 +1559,8 @@
     canvasContext.scale(simulationState.goggleUniformScale, simulationState.goggleUniformScale);
 
     const cheekY = linearInterpolate(118, 96, squeezeAmount);
-    const cheekRadiusX = linearInterpolate(27, 33, squeezeAmount);
-    const cheekOpacity = linearInterpolate(0.62, 0.88, squeezeAmount);
+    const cheekRadiusX = linearInterpolate(27, 33, Math.max(squeezeAmount, panicAmount * 0.6));
+    const cheekOpacity = linearInterpolate(0.62, 0.88, Math.max(squeezeAmount, panicAmount * 0.7));
     canvasContext.fillStyle = `rgba(255,179,193,${cheekOpacity.toFixed(3)})`;
     canvasContext.beginPath();
     canvasContext.ellipse(-114, cheekY, cheekRadiusX, 14, 0, 0, Math.PI * 2);
@@ -1123,12 +1568,17 @@
     canvasContext.fill();
 
     const mouthY = linearInterpolate(110, 92, squeezeAmount);
-    canvasContext.beginPath();
-    traceMouthCurve(canvasContext, targetPose.phase, squeezeAmount, mouthY, headerGap);
-    canvasContext.lineWidth = 9;
-    canvasContext.lineCap = 'round';
-    canvasContext.strokeStyle = '#232a3a';
-    canvasContext.stroke();
+    const panicMouthWeight = panicAmount * (1 - smoothStep(0.18, 0.55, squeezeAmount));
+    if (panicMouthWeight > 0.08) {
+      drawPanicBraceMouth(canvasContext, mouthY, panicMouthWeight, simulationState.elapsedTimeSeconds);
+    } else {
+      canvasContext.beginPath();
+      traceMouthCurve(canvasContext, targetPose.phase, squeezeAmount, mouthY);
+      canvasContext.lineWidth = 9;
+      canvasContext.lineCap = 'round';
+      canvasContext.strokeStyle = '#232a3a';
+      canvasContext.stroke();
+    }
     canvasContext.restore();
   };
 
@@ -1156,14 +1606,159 @@
     canvasContext.stroke();
   };
 
-  const drawGoggleLens = (canvasContext, lensOffsetX, lensOffsetY, isLeftLens, simulationState) => {
+  const drawLensPupil = (canvasContext, pupilOffsetX, pupilOffsetY, squeezeAmount, panicAmount) => {
+    const pupilVisibility = clampNumber(1 - squeezeAmount * 1.15, 0, 1);
+    if (pupilVisibility <= 0.01) return;
+
+    const panicPupilScale = linearInterpolate(1, 0.72, panicAmount);
+    canvasContext.save();
+    canvasContext.translate(pupilOffsetX, 7 + pupilOffsetY);
+    canvasContext.scale(panicPupilScale, panicPupilScale * linearInterpolate(1, 0.35, squeezeAmount));
+    canvasContext.beginPath();
+    canvasContext.ellipse(0, 0, 29, 34, 0, 0, Math.PI * 2);
+    canvasContext.fillStyle = '#1b2233';
+    canvasContext.fill();
+
+    canvasContext.beginPath();
+    canvasContext.arc(11 - pupilOffsetX * 0.12, -13 - pupilOffsetY * 0.12, 12, 0, Math.PI * 2);
+    canvasContext.fillStyle = '#ffffff';
+    canvasContext.fill();
+
+    canvasContext.beginPath();
+    canvasContext.arc(-10 - pupilOffsetX * 0.12, 12 - pupilOffsetY * 0.12, 5.5, 0, Math.PI * 2);
+    canvasContext.fillStyle = 'rgba(255,255,255,0.85)';
+    canvasContext.fill();
+    canvasContext.restore();
+  };
+
+  const drawWorriedBrowArc = (canvasContext, isLeftLens, panicAmount, squeezeAmount) => {
+    if (panicAmount <= 0.15 || squeezeAmount >= 0.3) return;
+    const browAlpha = clampNumber((panicAmount - 0.15) * 0.65, 0, 0.55);
+    const tiltDirection = isLeftLens ? -1 : 1;
+    canvasContext.beginPath();
+    canvasContext.moveTo(-42, -52 + tiltDirection * 6);
+    canvasContext.quadraticCurveTo(0, -64, 42, -52 - tiltDirection * 6);
+    canvasContext.lineWidth = 5;
+    canvasContext.lineCap = 'round';
+    canvasContext.strokeStyle = `rgba(35,42,58,${browAlpha.toFixed(3)})`;
+    canvasContext.stroke();
+  };
+
+  const drawLensEyelids = (canvasContext, isLeftLens, squeezeAmount, blinkAmount) => {
+    const eyelidCloseAmount = Math.max(blinkAmount, squeezeAmount * 0.92);
+    if (eyelidCloseAmount <= 0.01) return;
+
+    const upperLidY = linearInterpolate(-82, 8, eyelidCloseAmount);
+    const lowerLidY = linearInterpolate(82, 16, eyelidCloseAmount * 0.85);
+
+    canvasContext.beginPath();
+    canvasContext.moveTo(-80, -82);
+    canvasContext.lineTo(80, -82);
+    canvasContext.lineTo(80, upperLidY);
+    canvasContext.quadraticCurveTo(0, upperLidY + 14 * eyelidCloseAmount, -80, upperLidY);
+    canvasContext.closePath();
+    canvasContext.fillStyle = '#c6dcfb';
+    canvasContext.fill();
+
+    canvasContext.beginPath();
+    canvasContext.moveTo(-80, 82);
+    canvasContext.lineTo(80, 82);
+    canvasContext.lineTo(80, lowerLidY);
+    canvasContext.quadraticCurveTo(0, lowerLidY - 12 * eyelidCloseAmount, -80, lowerLidY);
+    canvasContext.closePath();
+    canvasContext.fillStyle = '#b9d4fb';
+    canvasContext.fill();
+
+    drawEyelidCrease(canvasContext, isLeftLens, squeezeAmount, blinkAmount, upperLidY);
+  };
+
+  const strokePolylineList = (canvasContext, polylines, offsetX, offsetY, lineWidth, strokeStyle) => {
+    canvasContext.beginPath();
+    polylines.forEach((crackSegment) => {
+      crackSegment.forEach((point, pointIndex) => {
+        if (pointIndex === 0) {
+          canvasContext.moveTo(point[0] + offsetX, point[1] + offsetY);
+          return;
+        }
+        canvasContext.lineTo(point[0] + offsetX, point[1] + offsetY);
+      });
+    });
+    canvasContext.lineWidth = lineWidth;
+    canvasContext.lineCap = 'round';
+    canvasContext.lineJoin = 'round';
+    canvasContext.strokeStyle = strokeStyle;
+    canvasContext.stroke();
+  };
+
+  const drawRightLensSpiderwebCracks = (canvasContext) => {
+    canvasContext.save();
+    canvasContext.beginPath();
+    canvasContext.arc(0, 0, 74, 0, Math.PI * 2);
+    canvasContext.clip();
+
+    strokePolylineList(canvasContext, RIGHT_LENS_CRACK_BRANCHES, 1.8, 1.8, 4.2, 'rgba(14,32,68,0.72)');
+    strokePolylineList(canvasContext, RIGHT_LENS_SPIDER_RINGS, 1.4, 1.4, 2.6, 'rgba(18,38,78,0.46)');
+    strokePolylineList(canvasContext, RIGHT_LENS_CRACK_BRANCHES, 0, 0, 2.5, 'rgba(246,252,255,0.97)');
+    strokePolylineList(canvasContext, RIGHT_LENS_SPIDER_RINGS, 0, 0, 1.6, 'rgba(232,246,255,0.90)');
+
+    canvasContext.beginPath();
+    canvasContext.arc(RIGHT_LENS_IMPACT_ORIGIN.x, RIGHT_LENS_IMPACT_ORIGIN.y, 4.2, 0, Math.PI * 2);
+    canvasContext.fillStyle = '#f8fbff';
+    canvasContext.fill();
+    canvasContext.lineWidth = 1.6;
+    canvasContext.strokeStyle = 'rgba(14,32,68,0.65)';
+    canvasContext.stroke();
+
+    canvasContext.restore();
+  };
+
+  const drawGlintStar = (canvasContext, centerX, centerY, outerRadius, innerRadius, alpha) => {
+    if (alpha <= 0.01) return;
+    canvasContext.save();
+    canvasContext.translate(centerX, centerY);
+
+    const flashGlow = canvasContext.createRadialGradient(0, 0, 2, 0, 0, outerRadius * 1.4);
+    flashGlow.addColorStop(0, `rgba(255,255,255,${(0.95 * alpha).toFixed(3)})`);
+    flashGlow.addColorStop(0.45, `rgba(190,232,255,${(0.55 * alpha).toFixed(3)})`);
+    flashGlow.addColorStop(1, 'rgba(190,232,255,0)');
+    canvasContext.fillStyle = flashGlow;
+    canvasContext.beginPath();
+    canvasContext.arc(0, 0, outerRadius * 1.4, 0, Math.PI * 2);
+    canvasContext.fill();
+
+    canvasContext.beginPath();
+    Array.from({ length: 8 }).forEach((_, vertexIndex) => {
+      const vertexRadius = vertexIndex % 2 === 0 ? outerRadius : innerRadius;
+      const vertexAngle = (vertexIndex * Math.PI) / 4;
+      const vertexX = Math.cos(vertexAngle) * vertexRadius;
+      const vertexY = Math.sin(vertexAngle) * vertexRadius;
+      if (vertexIndex === 0) {
+        canvasContext.moveTo(vertexX, vertexY);
+        return;
+      }
+      canvasContext.lineTo(vertexX, vertexY);
+    });
+    canvasContext.closePath();
+    canvasContext.fillStyle = `rgba(255,255,255,${(0.96 * alpha).toFixed(3)})`;
+    canvasContext.fill();
+    canvasContext.restore();
+  };
+
+  const drawGoggleLens = (
+    canvasContext,
+    lensOffsetX,
+    lensOffsetY,
+    lensTiltRadians,
+    isLeftLens,
+    simulationState
+  ) => {
     const squeezeAmount = simulationState.squeezeAmount;
+    const panicAmount = simulationState.panicAmount;
     const blinkAmount = simulationState.blinkState.blinkAmount;
-    const pupilOffsetX = simulationState.pupilOffsetX;
-    const pupilOffsetY = simulationState.pupilOffsetY;
 
     canvasContext.save();
     canvasContext.translate(lensOffsetX, lensOffsetY);
+    canvasContext.rotate(lensTiltRadians);
 
     canvasContext.beginPath();
     canvasContext.arc(0, 0, 84, 0, Math.PI * 2);
@@ -1183,53 +1778,9 @@
     canvasContext.arc(0, 0, 75, 0, Math.PI * 2);
     canvasContext.clip();
 
-    const pupilVisibility = clampNumber(1 - squeezeAmount * 1.15, 0, 1);
-    if (pupilVisibility > 0.01) {
-      canvasContext.save();
-      canvasContext.translate(pupilOffsetX, 7 + pupilOffsetY);
-      canvasContext.scale(1, linearInterpolate(1, 0.35, squeezeAmount));
-      canvasContext.beginPath();
-      canvasContext.ellipse(0, 0, 29, 34, 0, 0, Math.PI * 2);
-      canvasContext.fillStyle = '#1b2233';
-      canvasContext.fill();
-
-      canvasContext.beginPath();
-      canvasContext.arc(11 - pupilOffsetX * 0.12, -13 - pupilOffsetY * 0.12, 12, 0, Math.PI * 2);
-      canvasContext.fillStyle = '#ffffff';
-      canvasContext.fill();
-
-      canvasContext.beginPath();
-      canvasContext.arc(-10 - pupilOffsetX * 0.12, 12 - pupilOffsetY * 0.12, 5.5, 0, Math.PI * 2);
-      canvasContext.fillStyle = 'rgba(255,255,255,0.85)';
-      canvasContext.fill();
-      canvasContext.restore();
-    }
-
-    const eyelidCloseAmount = Math.max(blinkAmount, squeezeAmount * 0.92);
-    if (eyelidCloseAmount > 0.01) {
-      const upperLidY = linearInterpolate(-82, 8, eyelidCloseAmount);
-      const lowerLidY = linearInterpolate(82, 16, eyelidCloseAmount * 0.85);
-
-      canvasContext.beginPath();
-      canvasContext.moveTo(-80, -82);
-      canvasContext.lineTo(80, -82);
-      canvasContext.lineTo(80, upperLidY);
-      canvasContext.quadraticCurveTo(0, upperLidY + 14 * eyelidCloseAmount, -80, upperLidY);
-      canvasContext.closePath();
-      canvasContext.fillStyle = '#c6dcfb';
-      canvasContext.fill();
-
-      canvasContext.beginPath();
-      canvasContext.moveTo(-80, 82);
-      canvasContext.lineTo(80, 82);
-      canvasContext.lineTo(80, lowerLidY);
-      canvasContext.quadraticCurveTo(0, lowerLidY - 12 * eyelidCloseAmount, -80, lowerLidY);
-      canvasContext.closePath();
-      canvasContext.fillStyle = '#b9d4fb';
-      canvasContext.fill();
-
-      drawEyelidCrease(canvasContext, isLeftLens, squeezeAmount, blinkAmount, upperLidY);
-    }
+    drawLensPupil(canvasContext, simulationState.pupilOffsetX, simulationState.pupilOffsetY, squeezeAmount, panicAmount);
+    drawWorriedBrowArc(canvasContext, isLeftLens, panicAmount, squeezeAmount);
+    drawLensEyelids(canvasContext, isLeftLens, squeezeAmount, blinkAmount);
 
     canvasContext.restore();
 
@@ -1263,14 +1814,27 @@
     canvasContext.fillStyle = 'rgba(255,255,255,0.36)';
     canvasContext.fill();
 
+    if (simulationState.cracked && !isLeftLens) {
+      drawRightLensSpiderwebCracks(canvasContext);
+    }
+
+    if (!isLeftLens && simulationState.impactFlash > 0.01) {
+      drawGlintStar(
+        canvasContext,
+        RIGHT_LENS_IMPACT_ORIGIN.x,
+        RIGHT_LENS_IMPACT_ORIGIN.y,
+        42,
+        10,
+        simulationState.impactFlash
+      );
+    }
+
     canvasContext.restore();
   };
 
-  const drawRigidGoggles = (canvasContext, simulationState) => {
+  const drawGoggleBridge = (canvasContext, simulationState) => {
     canvasContext.save();
-    canvasContext.translate(simulationState.goggleCenterX, simulationState.goggleCenterY);
-    canvasContext.rotate(simulationState.goggleRotationRadians);
-    canvasContext.scale(simulationState.goggleUniformScale, simulationState.goggleUniformScale);
+    canvasContext.rotate(simulationState.bridgeTiltRadians);
 
     canvasContext.beginPath();
     canvasContext.moveTo(-26, -16);
@@ -1283,9 +1847,101 @@
     canvasContext.strokeStyle = '#f8fbff';
     canvasContext.stroke();
 
-    drawGoggleLens(canvasContext, -86, 0, true, simulationState);
-    drawGoggleLens(canvasContext, 86, 0, false, simulationState);
+    if (simulationState.cracked) {
+      canvasContext.beginPath();
+      canvasContext.moveTo(4, -27);
+      canvasContext.lineTo(0, -19);
+      canvasContext.lineTo(6, -14);
+      canvasContext.lineWidth = 2.6;
+      canvasContext.strokeStyle = '#334155';
+      canvasContext.stroke();
+    }
+
     canvasContext.restore();
+  };
+
+  // Independent 3-assembly goggle rig: Bridge + Left Lens + Right Lens (aspect ratio === 1.000)
+  const drawRigidGoggles = (canvasContext, simulationState) => {
+    canvasContext.save();
+    canvasContext.translate(simulationState.goggleCenterX, simulationState.goggleCenterY);
+    canvasContext.rotate(simulationState.goggleRotationRadians);
+    canvasContext.scale(simulationState.goggleUniformScale, simulationState.goggleUniformScale);
+
+    const bridgeTiltRadians = simulationState.bridgeTiltRadians;
+    const verticalLensShift = Math.sin(bridgeTiltRadians) * 86;
+
+    drawGoggleBridge(canvasContext, simulationState);
+    drawGoggleLens(canvasContext, -86, -verticalLensShift * 0.55, bridgeTiltRadians * 0.65, true, simulationState);
+    drawGoggleLens(canvasContext, 86, verticalLensShift * 0.55, bridgeTiltRadians * 0.85, false, simulationState);
+
+    if (simulationState.repairFlash > 0.01) {
+      drawGlintStar(canvasContext, 0, -24, 38, 9, simulationState.repairFlash);
+      drawGlintStar(canvasContext, 86, -34, 24, 6, simulationState.repairFlash * 0.85);
+    }
+
+    canvasContext.restore();
+  };
+
+  const drawSweatDrops = (canvasContext, sweatDrops) => {
+    sweatDrops.forEach((sweatDrop) => {
+      if (!sweatDrop.active) return;
+      const lifeRatio = clampNumber(1 - sweatDrop.ageSeconds / sweatDrop.maxAgeSeconds, 0, 1);
+      const dropRadius = sweatDrop.dropSize * (0.7 + lifeRatio * 0.3);
+      const dropAngle = Math.atan2(sweatDrop.velocityY, sweatDrop.velocityX) + Math.PI * 0.5;
+
+      canvasContext.save();
+      canvasContext.translate(sweatDrop.x, sweatDrop.y);
+      canvasContext.rotate(dropAngle);
+      canvasContext.beginPath();
+      canvasContext.moveTo(0, -dropRadius * 1.45);
+      canvasContext.bezierCurveTo(
+        dropRadius * 0.95,
+        -dropRadius * 0.15,
+        dropRadius * 0.95,
+        dropRadius * 0.85,
+        0,
+        dropRadius * 0.95
+      );
+      canvasContext.bezierCurveTo(
+        -dropRadius * 0.95,
+        dropRadius * 0.85,
+        -dropRadius * 0.95,
+        -dropRadius * 0.15,
+        0,
+        -dropRadius * 1.45
+      );
+      canvasContext.closePath();
+      canvasContext.fillStyle = `rgba(220,244,255,${(0.95 * lifeRatio).toFixed(3)})`;
+      canvasContext.fill();
+      canvasContext.lineWidth = Math.max(1, dropRadius * 0.22);
+      canvasContext.strokeStyle = `rgba(84,174,255,${(0.9 * lifeRatio).toFixed(3)})`;
+      canvasContext.stroke();
+
+      canvasContext.beginPath();
+      canvasContext.arc(-dropRadius * 0.24, dropRadius * 0.18, dropRadius * 0.22, 0, Math.PI * 2);
+      canvasContext.fillStyle = `rgba(255,255,255,${(0.95 * lifeRatio).toFixed(3)})`;
+      canvasContext.fill();
+      canvasContext.restore();
+    });
+  };
+
+  const applyNarrowViewportClip = (canvasContext, layout, targetPose, bodyBounds) => {
+    if (targetPose.hasDesktopGutter) {
+      return { isVisible: true, clipTop: 0, clipBottom: layout.canvasHeight };
+    }
+
+    const clipTop = Math.max(0, targetPose.headerBottom);
+    const clipBottom = Math.min(layout.canvasHeight, targetPose.tryAskingTop - 2);
+    const clipHeight = Math.max(0, clipBottom - clipTop);
+    const isCompletelyAboveHeader = bodyBounds.maximumY + 30 * targetPose.targetScale < clipTop;
+    if (clipHeight <= 0 || isCompletelyAboveHeader) {
+      return { isVisible: false, clipTop, clipBottom };
+    }
+
+    canvasContext.beginPath();
+    canvasContext.rect(0, clipTop, layout.canvasWidth, clipHeight);
+    canvasContext.clip();
+    return { isVisible: true, clipTop, clipBottom };
   };
 
   const renderSoftBodyFrame = (canvasContext, layout, simulationStep) => {
@@ -1295,28 +1951,51 @@
     canvasContext.setTransform(layout.devicePixelRatio, 0, 0, layout.devicePixelRatio, 0, 0);
     canvasContext.clearRect(0, 0, layout.canvasWidth, layout.canvasHeight);
 
-    if (simulationState.tuckOpacity <= 0.01) {
+    canvasContext.save();
+    canvasContext.globalAlpha = 1.0;
+
+    const clipResult = applyNarrowViewportClip(canvasContext, layout, targetPose, bodyBounds);
+    if (!clipResult.isVisible) {
+      canvasContext.restore();
       return {
         lastFrameMilliseconds: performance.now() - renderStartMs,
         goggleDiameter: 168 * simulationState.goggleUniformScale,
+        clipTop: clipResult.clipTop,
+        clipBottom: clipResult.clipBottom,
+        isVisible: false,
       };
     }
 
-    canvasContext.save();
-    canvasContext.globalAlpha = simulationState.tuckOpacity;
-
     const targetScale = targetPose.targetScale;
     const headerFloorY = targetPose.headerBottom + HEADER_CLEARANCE_PIXELS;
+    const allowAboveHeader = !targetPose.hasDesktopGutter && targetPose.phase === 'tuck';
     const perimeterNodes = simulationState.perimeterNodes;
     const squeezeAmount = simulationState.squeezeAmount;
+    const panicAmount = simulationState.panicAmount;
+    const panicBraceLift = clampNumber(
+      panicAmount * 1.15 + (targetPose.phase === 'squish' ? (1 - targetPose.squishFactor) * 0.45 : 0),
+      0,
+      1
+    );
+
+    const trembleX =
+      panicAmount > 0.02
+        ? (Math.sin(simulationState.elapsedTimeSeconds * 64) * 0.85 +
+            Math.sin(simulationState.elapsedTimeSeconds * 101) * 0.45) *
+          panicAmount
+        : 0;
+    const trembleY =
+      panicAmount > 0.02 ? Math.cos(simulationState.elapsedTimeSeconds * 76) * 0.6 * panicAmount : 0;
+
+    canvasContext.translate(trembleX, trembleY);
 
     drawOuterHoverGlow(canvasContext, bodyBounds, targetScale);
     drawRimContactShadow(canvasContext, targetPose, bodyBounds, squeezeAmount);
 
-    const leftEarNode = perimeterNodes[15];
-    const rightEarNode = perimeterNodes[1];
-    const leftArmNode = perimeterNodes[12];
-    const rightArmNode = perimeterNodes[4];
+    const leftEarNode = perimeterNodes[Math.round(LEFT_EAR_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+    const rightEarNode = perimeterNodes[Math.round(RIGHT_EAR_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+    const leftArmNode = perimeterNodes[Math.round(LEFT_ARM_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+    const rightArmNode = perimeterNodes[Math.round(RIGHT_ARM_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
 
     drawSpringLimb(
       canvasContext,
@@ -1326,7 +2005,8 @@
       24 * targetScale,
       simulationState.leftEarAngleRadians,
       targetScale,
-      headerFloorY
+      headerFloorY,
+      allowAboveHeader
     );
     drawSpringLimb(
       canvasContext,
@@ -1336,38 +2016,45 @@
       24 * targetScale,
       simulationState.rightEarAngleRadians,
       targetScale,
-      headerFloorY
+      headerFloorY,
+      allowAboveHeader
     );
     drawSpringLimb(
       canvasContext,
-      leftArmNode.x - 10 * targetScale,
-      leftArmNode.y - 8 * targetScale,
+      leftArmNode.x - (10 + panicBraceLift * 10) * targetScale,
+      leftArmNode.y - (8 + panicBraceLift * 84) * targetScale,
       24 * targetScale,
       46 * targetScale,
       simulationState.leftArmAngleRadians,
       targetScale,
-      headerFloorY
+      headerFloorY,
+      allowAboveHeader
     );
     drawSpringLimb(
       canvasContext,
-      rightArmNode.x + 12 * targetScale,
-      rightArmNode.y + 8 * targetScale,
+      rightArmNode.x + (12 + panicBraceLift * 8) * targetScale,
+      rightArmNode.y + (8 - panicBraceLift * 92) * targetScale,
       42 * targetScale,
       23 * targetScale,
       simulationState.rightArmAngleRadians,
       targetScale,
-      headerFloorY
+      headerFloorY,
+      allowAboveHeader
     );
 
     drawShadedBodyContour(canvasContext, simulationState, bodyBounds, targetScale);
     drawBlushAndMouth(canvasContext, simulationState, targetPose);
     drawRigidGoggles(canvasContext, simulationState);
+    drawSweatDrops(canvasContext, simulationState.sweatDrops);
 
     canvasContext.restore();
 
     return {
       lastFrameMilliseconds: performance.now() - renderStartMs,
       goggleDiameter: 168 * simulationState.goggleUniformScale,
+      clipTop: clipResult.clipTop,
+      clipBottom: clipResult.clipBottom,
+      isVisible: true,
     };
   };
 
@@ -1376,10 +2063,18 @@
     const originX = targetPose.canvasOriginX;
     const originY = targetPose.canvasOriginY;
     const roundedDiameter = Number(renderStats.goggleDiameter.toFixed(2));
+    const activeSweatDrops = simulationState.sweatDrops.filter((sweatDrop) => sweatDrop.active).length;
+
     window.__foggyMetrics = {
       approach: 'softbody-canvas',
       phase: simulationState.phase,
       squeeze: Number(simulationState.squeezeAmount.toFixed(3)),
+      panicAmount: Number(simulationState.panicAmount.toFixed(3)),
+      cracked: simulationState.cracked,
+      bridgeTiltDeg: Number((simulationState.bridgeTiltRadians / RADIANS_PER_DEGREE).toFixed(2)),
+      impactFlash: Number(simulationState.impactFlash.toFixed(3)),
+      repairFlash: Number(simulationState.repairFlash.toFixed(3)),
+      activeSweatDrops,
       goggleWidth: roundedDiameter,
       goggleHeight: roundedDiameter,
       goggleAspectRatio: 1.0,
@@ -1392,7 +2087,11 @@
       wobbleEnergy: Number(simulationState.wobbleEnergy.toFixed(2)),
       peakWobble: Number(simulationState.peakWobbleEnergy.toFixed(2)),
       lastFrameMs: Number(renderStats.lastFrameMilliseconds.toFixed(3)),
-      tuckAlpha: Number(simulationState.tuckOpacity.toFixed(3)),
+      tuckAlpha: 1,
+      minGlobalAlpha: Number(simulationState.minGlobalAlpha.toFixed(3)),
+      isVisible: renderStats.isVisible,
+      clipTop: Number((renderStats.clipTop + originY).toFixed(2)),
+      clipBottom: Number((renderStats.clipBottom + originY).toFixed(2)),
       perimeterPoints: simulationState.perimeterNodes.map((node) => ({
         x: Number((node.x + originX).toFixed(2)),
         y: Number((node.y + originY).toFixed(2)),
@@ -1411,8 +2110,9 @@
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-    const isAnchoredMobileMode = viewportWidth < DESKTOP_BREAKPOINT_PIXELS && mobileCanvasElement !== null;
+    const isAnchoredMobileMode = Boolean(mobileCanvasElement) && viewportWidth < DESKTOP_BREAKPOINT_PIXELS;
     const activeCanvasElement = isAnchoredMobileMode ? mobileCanvasElement : desktopCanvasElement;
+    const scrollOffsetY = window.scrollY;
     const activeCanvasRect = activeCanvasElement.getBoundingClientRect();
     const canvasWidth = isAnchoredMobileMode ? Math.max(1, Math.round(activeCanvasRect.width)) : viewportWidth;
     const canvasHeight = isAnchoredMobileMode ? Math.max(1, Math.round(activeCanvasRect.height)) : viewportHeight;
@@ -1420,33 +2120,34 @@
     activeCanvasElement.width = Math.round(canvasWidth * devicePixelRatio);
     activeCanvasElement.height = Math.round(canvasHeight * devicePixelRatio);
 
-    const scrollOffsetY = window.scrollY;
-    const headerRect = headerElement.getBoundingClientRect();
     const anchorRect = anchorElement.getBoundingClientRect();
+    const headerRect = headerElement ? headerElement.getBoundingClientRect() : { bottom: 64 };
     const chatFrameRect = chatFrameElement.getBoundingClientRect();
     const tryAskingRect = tryAskingElement ? tryAskingElement.getBoundingClientRect() : null;
-    const computedRadius = parseFloat(getComputedStyle(chatFrameElement).borderTopRightRadius) || 20;
+    const computedRadius = parseFloat(window.getComputedStyle(chatFrameElement).borderTopRightRadius) || 20;
 
     return {
       viewportWidth,
       viewportHeight,
-      devicePixelRatio,
-      isAnchoredMobileMode,
       canvasWidth,
       canvasHeight,
+      devicePixelRatio,
+      isAnchoredMobileMode,
       documentCanvasLeft: isAnchoredMobileMode ? activeCanvasRect.left : 0,
       documentCanvasTop: isAnchoredMobileMode ? activeCanvasRect.top + scrollOffsetY : 0,
-      headerBottom: Math.round(headerRect.bottom),
+      headerBottom: headerRect.bottom,
+      anchorSize: anchorRect.width || 168,
       documentAnchorLeft: anchorRect.left,
       documentAnchorTop: anchorRect.top + scrollOffsetY,
-      anchorSize: anchorRect.width || 168,
-      documentFrameLeft: chatFrameRect.left,
       documentFrameTop: chatFrameRect.top + scrollOffsetY,
-      documentFrameRight: chatFrameRect.right,
       documentFrameBottom: chatFrameRect.bottom + scrollOffsetY,
-      documentTryAskingTop: tryAskingRect ? tryAskingRect.top + scrollOffsetY : chatFrameRect.top + scrollOffsetY + 24,
-      frameRadius: computedRadius,
+      documentFrameLeft: chatFrameRect.left,
+      documentFrameRight: chatFrameRect.right,
+      documentTryAskingTop: tryAskingRect
+        ? tryAskingRect.top + scrollOffsetY
+        : chatFrameRect.top + scrollOffsetY + 96,
       rightGutter: viewportWidth - chatFrameRect.right,
+      frameRadius: computedRadius,
     };
   };
 
@@ -1454,19 +2155,21 @@
     const desktopCanvasElement = document.getElementById('foggy-stage-canvas');
     const mobileCanvasElement = document.getElementById('foggy-mobile-canvas');
     const anchorElement = document.querySelector('.hero-mascot');
-    const headerElement = document.querySelector('.site-header');
     const chatFrameElement = document.querySelector('.chat-frame');
-    const tryAskingElement = document.querySelector('.try-asking-label');
-    if (!desktopCanvasElement || !anchorElement || !headerElement || !chatFrameElement) return;
+    const headerElement = document.querySelector('.site-header');
+    const tryAskingElement = document.querySelector('.try-asking');
+    if (!desktopCanvasElement || !anchorElement || !chatFrameElement) return;
 
-    const desktopCanvasContext = desktopCanvasElement.getContext('2d', { alpha: true });
-    if (!desktopCanvasContext) return;
-    const mobileCanvasContext = mobileCanvasElement ? mobileCanvasElement.getContext('2d', { alpha: true }) : null;
+    const desktopContext = desktopCanvasElement.getContext('2d');
+    const mobileContext = mobileCanvasElement ? mobileCanvasElement.getContext('2d') : null;
+    if (!desktopContext) return;
 
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (reducedMotionQuery.matches) return;
 
-    let cachedLayout = measurePageLayout(
+    document.documentElement.classList.add('foggy-softbody-active');
+
+    let currentLayout = measurePageLayout(
       desktopCanvasElement,
       mobileCanvasElement,
       anchorElement,
@@ -1480,30 +2183,32 @@
     let lastTimestampMs = performance.now();
 
     const getActiveCanvasContext = (layout) =>
-      layout.isAnchoredMobileMode && mobileCanvasContext ? mobileCanvasContext : desktopCanvasContext;
+      layout.isAnchoredMobileMode && mobileContext ? mobileContext : desktopContext;
 
     const clearInactiveCanvas = (layout) => {
       if (layout.isAnchoredMobileMode) {
-        desktopCanvasContext.clearRect(0, 0, desktopCanvasElement.width, desktopCanvasElement.height);
+        desktopContext.setTransform(1, 0, 0, 1, 0, 0);
+        desktopContext.clearRect(0, 0, desktopCanvasElement.width, desktopCanvasElement.height);
         return;
       }
-      if (!mobileCanvasElement || !mobileCanvasContext) return;
-      mobileCanvasContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
+      if (!mobileContext || !mobileCanvasElement) return;
+      mobileContext.setTransform(1, 0, 0, 1, 0, 0);
+      mobileContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
     };
 
     const advanceAndRenderFrame = (deltaSeconds) => {
-      const scrollOffsetY = window.scrollY;
-      const simulationStep = stepSimulationState(currentSimulationState, cachedLayout, scrollOffsetY, deltaSeconds);
+      const clampedDelta = clampNumber(deltaSeconds, 1 / 240, 0.05);
+      const simulationStep = stepSimulationState(currentSimulationState, currentLayout, window.scrollY, clampedDelta);
       currentSimulationState = simulationStep.state;
-      const activeCanvasContext = getActiveCanvasContext(cachedLayout);
-      const renderStats = renderSoftBodyFrame(activeCanvasContext, cachedLayout, simulationStep);
+      const renderStats = renderSoftBodyFrame(getActiveCanvasContext(currentLayout), currentLayout, simulationStep);
       publishLiveMetrics(simulationStep, renderStats);
       return window.__foggyMetrics;
     };
 
     const refreshLayout = () => {
-      const previousMobileMode = cachedLayout.isAnchoredMobileMode;
-      cachedLayout = measurePageLayout(
+      if (isStageStopped) return;
+      const previousIsAnchoredMobileMode = currentLayout.isAnchoredMobileMode;
+      currentLayout = measurePageLayout(
         desktopCanvasElement,
         mobileCanvasElement,
         anchorElement,
@@ -1511,15 +2216,20 @@
         chatFrameElement,
         tryAskingElement
       );
-      clearInactiveCanvas(cachedLayout);
-      if (previousMobileMode !== cachedLayout.isAnchoredMobileMode) {
-        currentSimulationState = createInitialSimulationState(window.scrollY);
+      clearInactiveCanvas(currentLayout);
+      if (previousIsAnchoredMobileMode !== currentLayout.isAnchoredMobileMode) {
+        currentSimulationState = {
+          ...currentSimulationState,
+          initialized: false,
+          lastScrollOffsetY: currentLayout.isAnchoredMobileMode ? Math.max(0, window.scrollY) : window.scrollY,
+        };
       }
+      advanceAndRenderFrame(1 / 120);
     };
 
     const animationFrameLoop = (timestampMs) => {
       if (isManualSteppingEnabled || isStageStopped) return;
-      const deltaSeconds = clampNumber((timestampMs - lastTimestampMs) / 1000, 1 / 240, 1 / 30);
+      const deltaSeconds = (timestampMs - lastTimestampMs) / 1000;
       lastTimestampMs = timestampMs;
       advanceAndRenderFrame(deltaSeconds);
       requestAnimationFrame(animationFrameLoop);
@@ -1529,13 +2239,11 @@
       if (!event.matches) return;
       isStageStopped = true;
       document.documentElement.classList.remove('foggy-softbody-active');
-      desktopCanvasContext.clearRect(0, 0, desktopCanvasElement.width, desktopCanvasElement.height);
-      if (!mobileCanvasElement || !mobileCanvasContext) return;
-      mobileCanvasContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
+      desktopContext.clearRect(0, 0, desktopCanvasElement.width, desktopCanvasElement.height);
+      if (mobileContext && mobileCanvasElement) {
+        mobileContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
+      }
     };
-
-    advanceAndRenderFrame(1 / 60);
-    document.documentElement.classList.add('foggy-softbody-active');
 
     window.addEventListener('resize', refreshLayout, { passive: true });
     if (window.visualViewport) {
