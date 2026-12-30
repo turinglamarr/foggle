@@ -172,6 +172,10 @@ export function latestPageSpeed(rows: readonly RollupRow[]): GlobalPageSpeed | n
   }
 }
 
+export function totalEventCount(events: GlobalEventTotals): number {
+  return events.status === 'reconciled' ? events.routeEventCount : events.visibleEventCount
+}
+
 export function hasEventActivity(events: GlobalEventTotals): boolean {
   return events.status === 'reconciled' || events.eventKinds.length > 0
 }

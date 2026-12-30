@@ -1,9 +1,10 @@
 import type { FoggleEventV2 } from '@foggle/core'
-import { correctedRates, toWebEventView } from '@foggle/web'
-import type { PositionSample } from '@foggle/web'
+import { engagementLookup, reduceEventsToAggregates, withheldEngagementReason } from './engagementAggregates.js'
+import type { AggregateAuditInput } from './engagementAggregates.js'
 import { matchAny } from './match.js'
 import type {
   AuditReport,
+  EngagementPublication,
   EsbuildMetafile,
   Verdict,
   WidgetMapping,
@@ -81,25 +82,6 @@ function closure(metafile: EsbuildMetafile, seeds: string[]): Set<string> {
   return seen
 }
 
-function samplesFromEvents(events: FoggleEvent[], buildId?: string): PositionSample[] {
-  return events.flatMap((raw) => {
-    const event = toWebEventView(raw)
-    if (!event.widget) return []
-    if (buildId !== undefined && event.buildId !== buildId) return []
-    const rate = event.sampleRate
-    if (typeof rate === 'number' && rate <= 0) return []
-    const weight = typeof rate === 'number' && rate < 1 ? 1 / rate : 1
-    const position = event.position ?? 0
-    if (event.kind === 'impression') {
-      return [{ widget: event.widget, position, impressions: weight, interactions: 0 }]
-    }
-    if (event.kind === 'interaction') {
-      return [{ widget: event.widget, position, impressions: 0, interactions: weight }]
-    }
-    return []
-  })
-}
-
 function count(value: number): string {
   if (Math.abs(value - Math.round(value)) < 1e-9) return String(Math.round(value))
   return value.toFixed(1)
@@ -126,6 +108,7 @@ function verdictFor(
     | undefined,
   minImpressions: number,
   minCtr: number,
+  publication?: EngagementPublication,
 ): { verdict: Verdict; reasons: string[] } {
   const reasons: string[] = []
   if (allocatedBytes < minBytes) {
@@ -138,6 +121,9 @@ function verdictFor(
       'split before deferring: lazily loading a chunk that still ships every sibling saves nothing',
     )
     return { verdict: 'split', reasons }
+  }
+  if (publication) {
+    return { verdict: 'insufficient-data', reasons: [withheldEngagementReason(publication)] }
   }
   if (!engagement || engagement.impressions <= 0) {
     reasons.push(`insufficient-data: no impressions yet (${minImpressions} needed)`)
@@ -169,17 +155,21 @@ function verdictFor(
 }
 
 export function analyze(options: AnalyzeOptions): AuditReport {
+  const { events, ...auditOptions } = options
+  return analyzeFromAggregates({ ...auditOptions, ...reduceEventsToAggregates(events ?? [], options.buildId) })
+}
+
+export function analyzeFromAggregates(input: AggregateAuditInput): AuditReport {
   const {
     metafile,
     widgets,
     infra = DEFAULT_INFRA,
     minBytes = 20_000,
-    events,
     buildId,
     minImpressions = 100,
     minCtr = 0.02,
     now = Date.now(),
-  } = options
+  } = input
 
   const bytesByModule = moduleBytes(metafile)
   const outputsByModule = moduleOutputs(metafile)
@@ -246,7 +236,7 @@ export function analyze(options: AnalyzeOptions): AuditReport {
     }
   }
 
-  const rates = events ? correctedRates(samplesFromEvents(events, buildId)) : {}
+  const engagementFor = engagementLookup(input)
 
   const widgetReports: WidgetReport[] = []
   for (const widget of widgets) {
@@ -258,7 +248,8 @@ export function analyze(options: AnalyzeOptions): AuditReport {
         if (otherId !== widget.id && other.ownOutputs.has(output)) coBundledWith.add(otherId)
       }
     }
-    const rate = rates[widget.id]
+    const { rate, publication } = engagementFor(widget.id)
+    const correctedRate = publication ? undefined : rate
     const effective = rate ? rate.impressions * rate.exposure : 0
     const engagement = rate
       ? {
@@ -275,10 +266,11 @@ export function analyze(options: AnalyzeOptions): AuditReport {
       engagement,
       minImpressions,
       minCtr,
+      publication,
     )
     const deadBytes =
-      rate && rate.impressions > 0
-        ? Math.round(allocatedBytes * Math.max(0, 1 - Math.min(1, rate.corrected)))
+      correctedRate && correctedRate.impressions > 0
+        ? Math.round(allocatedBytes * Math.max(0, 1 - Math.min(1, correctedRate.corrected)))
         : undefined
 
     widgetReports.push({
@@ -293,14 +285,15 @@ export function analyze(options: AnalyzeOptions): AuditReport {
       coBundledWith: [...coBundledWith].sort(),
       split: coBundledWith.size === 0,
       impressions: rate?.impressions,
-      effectiveImpressions: rate ? effective : undefined,
+      effectiveImpressions: correctedRate ? effective : undefined,
       interactions: rate?.interactions,
-      correctedCtr: rate?.corrected,
+      correctedCtr: correctedRate?.corrected,
       rawCtr: rate?.raw,
-      exposure: rate?.exposure,
+      exposure: correctedRate?.exposure,
       bytesPerInteraction:
         rate && rate.interactions > 0 ? Math.round(allocatedBytes / rate.interactions) : undefined,
       deadBytes,
+      ...(publication ? { engagementPublication: publication } : {}),
       verdict,
       reasons,
     })

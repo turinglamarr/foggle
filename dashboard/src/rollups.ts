@@ -6,6 +6,7 @@ export interface RollupRow {
   readonly uniqueUsers: number
   readonly minUsers: number
   readonly p75?: number
+  readonly positionHistogram?: Readonly<Record<string, number>>
   readonly updatedAt: number
 }
 
@@ -29,6 +30,21 @@ function readNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+const CANONICAL_POSITION_KEY = /^(-1|0|[1-9]|1[0-9]|20)$/
+
+function isPositionBucket(bucket: readonly [string, unknown]): bucket is [string, number] {
+  const [position, count] = bucket
+  return CANONICAL_POSITION_KEY.test(position) && typeof count === 'number' && Number.isInteger(count) && count >= 0
+}
+
+function readPositionHistogram(value: unknown): Readonly<Record<string, number>> | undefined {
+  if (!isRecord(value)) return undefined
+  const buckets = Object.entries(value)
+  const validBuckets = buckets.filter(isPositionBucket)
+  if (validBuckets.length !== buckets.length) return undefined
+  return Object.fromEntries(validBuckets)
+}
+
 function parseRollupRow(value: unknown): RollupRow | null {
   if (!isRecord(value)) return null
   const date = typeof value.date === 'string' ? value.date : ''
@@ -49,6 +65,7 @@ function parseRollupRow(value: unknown): RollupRow | null {
     return null
   }
   const p75 = readNumber(value.p75)
+  const positionHistogram = readPositionHistogram(value.positionHistogram)
   return {
     date,
     metric,
@@ -58,6 +75,7 @@ function parseRollupRow(value: unknown): RollupRow | null {
     minUsers,
     updatedAt,
     ...(p75 === undefined ? {} : { p75 }),
+    ...(positionHistogram === undefined ? {} : { positionHistogram }),
   }
 }
 

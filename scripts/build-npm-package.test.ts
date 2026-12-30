@@ -85,7 +85,7 @@ describe('npm staging package', () => {
     const reactIndex = readFileSync(join(stageDir, 'dist/react/index.js'), 'utf8')
     const reactTypes = readFileSync(join(stageDir, 'dist/react/index.d.ts'), 'utf8')
     const reactProvider = readFileSync(join(stageDir, 'dist/react/provider.js'), 'utf8')
-    const auditAnalyze = readFileSync(join(stageDir, 'dist/audit/analyze.js'), 'utf8')
+    const auditAnalyze = readFileSync(join(stageDir, 'dist/audit/engagementAggregates.js'), 'utf8')
     const cli = readFileSync(join(stageDir, 'dist/audit/cli.js'), 'utf8')
 
     expect(reactIndex.startsWith('"use client"')).toBe(true)

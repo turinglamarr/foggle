@@ -4,7 +4,6 @@ import {
   MINIMUM_VISITORS_PER_ROW,
   formatShare,
   hasEventActivity,
-  hasPublicActivity,
   shareOf,
   type GlobalEventTotals,
   type GlobalOverallTotals,
@@ -12,51 +11,8 @@ import {
   type RankedEventTotal,
   type ReconciledEventTotals,
 } from './globalOverallTotals.js'
-import type { GlobalStudioDataset, StudioTab } from './studioDataset.js'
-
-const ICON_PATHS = {
-  layers: (
-    <>
-      <path d="m10 2.8 7.2 3.8L10 10.4 2.8 6.6z" />
-      <path d="m2.8 10.2 7.2 3.8 7.2-3.8M2.8 13.6 10 17.4l7.2-3.8" />
-    </>
-  ),
-  calendar: (
-    <>
-      <rect x="3" y="4.5" width="14" height="12" rx="2" />
-      <path d="M3 8.5h14M7 3v3M13 3v3" />
-    </>
-  ),
-  bars: <path d="M4 16V9M8 16V5M12 16v-4M16 16V7" />,
-  refresh: (
-    <>
-      <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6" />
-      <path d="M16.8 3.4v3.4h-3.4" />
-    </>
-  ),
-  shield: (
-    <>
-      <path d="M10 2.6 16.2 4.8v4.5c0 3.7-2.5 6.4-6.2 8.1-3.7-1.7-6.2-4.4-6.2-8.1V4.8z" />
-      <path d="m7.2 9.9 2 1.9 3.6-3.9" />
-    </>
-  ),
-  lock: (
-    <>
-      <rect x="4" y="9" width="12" height="8" rx="2" />
-      <path d="M7 9V6.5a3 3 0 0 1 6 0V9" />
-    </>
-  ),
-  eye: (
-    <>
-      <path d="M2.5 10S5.5 4.8 10 4.8 17.5 10 17.5 10 14.5 15.2 10 15.2 2.5 10 2.5 10z" />
-      <circle cx="10" cy="10" r="2.2" />
-    </>
-  ),
-  cursor: <path d="M5 3.5 15.5 9l-4.6 1.6L9 15.4z" />,
-  pulse: <path d="M2.4 10.6h3.4L8 5.2l3.4 9.6 2-4.2h4.2" />,
-} satisfies Record<string, ReactNode>
-
-type GlobalIconName = keyof typeof ICON_PATHS
+import { GlobalIcon, type GlobalIconName } from './GlobalIcon.js'
+import { hasGlobalActivity, publishedWidgetCount, type GlobalStudioDataset, type LiveGlobalLoadState, type StudioTab } from './studioDataset.js'
 
 const TOPIC_ICONS: Record<ObservationTopic, GlobalIconName> = {
   'widget-activity': 'eye',
@@ -86,9 +42,9 @@ const STAYS_IN_PERSONALIZED: readonly { readonly icon: GlobalIconName; readonly 
 export const GLOBAL_TAB_SUBTITLES: Record<StudioTab, string> = {
   demo: 'Overall event and widget totals from public sample data.',
   overview: 'Overall event and widget totals from public sample data.',
-  suggestions: 'Observations drawn only from public overall totals. Nothing is estimated.',
-  widgets: 'Overall events per widget from public totals. Bundle sizes stay in Personalized.',
-  events: 'Overall totals per event kind from public data. Raw event rows stay in Personalized.',
+  suggestions: 'Ranked actions derived from the widget audit and Global usage.',
+  widgets: 'Byte allocation from the real esbuild metafile, joined to Global usage.',
+  events: 'Public event totals from all visitors, reconciled to the route total.',
 }
 
 const UPDATED_AT_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -100,25 +56,6 @@ const UPDATED_AT_FORMAT = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
   timeZoneName: 'short',
 })
-
-function GlobalIcon({ name, size = 14 }: { readonly name: GlobalIconName; readonly size?: number }) {
-  return (
-    <svg
-      className="studio-icon"
-      width={size}
-      height={size}
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {ICON_PATHS[name]}
-    </svg>
-  )
-}
 
 function Identifier({ children }: { readonly children: string }) {
   return <code className="studio-overall-identifier">{children}</code>
@@ -153,18 +90,37 @@ function ExplanatoryNote({ label, children }: { readonly label: string; readonly
   )
 }
 
-function ScopeSummary({ totals, onRefresh }: { readonly totals: GlobalOverallTotals; readonly onRefresh: () => void }) {
+function VisibleEventsShare({ events }: { readonly events: GlobalEventTotals }) {
+  if (events.status !== 'reconciled') return null
   return (
-    <section className="studio-scope-summary" aria-label="Global scope summary">
+    <>
+      {' · '}
+      <strong>{formatShare(shareOf(events.visibleEventCount, events.routeEventCount))}</strong> events visible
+    </>
+  )
+}
+
+function CoverageStrip({ load, onRefresh }: { readonly load: LiveGlobalLoadState; readonly onRefresh: () => void }) {
+  const { totals, audit } = load
+  return (
+    <section className="studio-scope-summary studio-coverage-strip" aria-label="Global coverage and confidence">
       <div className="studio-scope-summary-badges">
         <span className="studio-scope-summary-badge studio-scope-summary-badge-accent">
-          <GlobalIcon name="layers" /> Global · All visitors · Overall totals
+          <GlobalIcon name="layers" /> Global · All visitors · All builds
         </span>
         <span className="studio-scope-summary-badge">
           <GlobalIcon name="calendar" /> Window <strong>{totals.startDate}</strong> to <strong>{totals.endDate}</strong>
         </span>
         <span className="studio-scope-summary-badge">
-          <GlobalIcon name="bars" /> Route <Identifier>{totals.events.route}</Identifier>
+          <GlobalIcon name="bars" />{' '}
+          <strong>
+            {publishedWidgetCount(load)} of {audit.auditReport.widgets.length}
+          </strong>{' '}
+          widgets published
+          <VisibleEventsShare events={totals.events} />
+        </span>
+        <span className="studio-scope-summary-badge">
+          <GlobalIcon name="shield" /> Privacy floor <strong>≥ {MINIMUM_VISITORS_PER_ROW}</strong> visitors
         </span>
       </div>
       <button type="button" className="studio-btn studio-scope-summary-refresh" onClick={onRefresh}>
@@ -279,7 +235,7 @@ function WidgetTotalsPanel({ widgets }: { readonly widgets: GlobalWidgetTotals }
         <GlobalIcon name="shield" />
         <div>
           Totals add up each widget’s published days, meaning days with at least {MINIMUM_VISITORS_PER_ROW} visitors.
-          Share is of {widgets.visibleEventCount} visible widget events. Per-widget CTR stays in Personalized.
+          Share is of {widgets.visibleEventCount} visible widget events.
         </div>
       </div>
     </TotalsPanel>
@@ -352,26 +308,6 @@ function EventTotalsPanel({ events }: { readonly events: GlobalEventTotals }) {
   )
 }
 
-function EventReadingNote({ events }: { readonly events: GlobalEventTotals }) {
-  const closing =
-    'Visitor counts are not added across days, because the same visitor can return. Raw timestamps stay in Personalized.'
-  if (events.status !== 'reconciled') {
-    return (
-      <ExplanatoryNote label="How to read this table">
-        <strong>How to read this.</strong> Share is of the {events.visibleEventCount} visible events. A complete route
-        total is not available for this window, so privacy-suppressed events can’t be counted. {closing}
-      </ExplanatoryNote>
-    )
-  }
-  return (
-    <ExplanatoryNote label="How to read this table">
-      <strong>How to read this.</strong> Share is of the {events.routeEventCount} route events. Foggle Cloud drops any
-      row seen by fewer than {MINIMUM_VISITORS_PER_ROW} visitors on a day and never names the dropped rows, so
-      Privacy-suppressed is the route total minus the visible event kinds. {closing}
-    </ExplanatoryNote>
-  )
-}
-
 function ObservationCopy({ segments }: { readonly segments: readonly ObservationSegment[] }) {
   return (
     <>
@@ -413,21 +349,6 @@ interface TabContentProps {
   readonly observations: readonly GlobalObservation[]
 }
 
-function GlobalWidgets({ totals }: TabContentProps) {
-  if (totals.widgets.widgets.length === 0) return <EmptyActivity />
-  return <WidgetTotalsPanel widgets={totals.widgets} />
-}
-
-function GlobalEvents({ totals }: TabContentProps) {
-  if (!hasEventActivity(totals.events)) return <EmptyActivity />
-  return (
-    <>
-      <EventTotalsPanel events={totals.events} />
-      <EventReadingNote events={totals.events} />
-    </>
-  )
-}
-
 function GlobalSuggestions({ totals, observations }: TabContentProps) {
   if (observations.length === 0) return <EmptyActivity />
   return (
@@ -436,7 +357,7 @@ function GlobalSuggestions({ totals, observations }: TabContentProps) {
         <h2 className="studio-panel-title">Observations from overall totals</h2>
         <p className="studio-panel-sub">
           Each card uses totals across {totals.startDate} to {totals.endDate}. Cards describe what the totals show. They
-          do not rank fixes, because Global has no CTR or bundle data.
+          do not rank fixes, because per-widget impressions and interactions are not published yet.
         </p>
       </section>
       <div className="studio-observation-grid">
@@ -490,12 +411,16 @@ function GlobalLiveDemo(props: TabContentProps) {
   )
 }
 
-const GLOBAL_TAB_CONTENT: Record<StudioTab, (props: TabContentProps) => ReactNode> = {
-  demo: GlobalLiveDemo,
-  overview: GlobalOverview,
-  suggestions: GlobalSuggestions,
-  widgets: GlobalWidgets,
-  events: GlobalEvents,
+export type GlobalAnalyzeTab = 'suggestions' | 'widgets' | 'events'
+
+export type RenderGlobalAnalyzeView = (tab: GlobalAnalyzeTab, load: LiveGlobalLoadState) => ReactNode
+
+function liveTabContent(tab: StudioTab, load: LiveGlobalLoadState, renderAnalyzeView: RenderGlobalAnalyzeView): ReactNode {
+  if (!hasGlobalActivity(load)) return <EmptyActivity />
+  if (tab === 'demo') return <GlobalLiveDemo {...load} />
+  if (tab === 'overview') return <GlobalOverview {...load} />
+  if (tab === 'suggestions' && load.audit.status === 'not-collected') return <GlobalSuggestions {...load} />
+  return renderAnalyzeView(tab, load)
 }
 
 export function GlobalFreshnessNote({ dataset }: { readonly dataset: GlobalStudioDataset }) {
@@ -510,11 +435,13 @@ export function GlobalStudioView({
   tab,
   onRefresh,
   onUsePersonalized,
+  renderAnalyzeView,
 }: {
   readonly dataset: GlobalStudioDataset
   readonly tab: StudioTab
   readonly onRefresh: () => void
   readonly onUsePersonalized: () => void
+  readonly renderAnalyzeView: RenderGlobalAnalyzeView
 }) {
   const { load } = dataset
   if (load.status === 'offline') {
@@ -549,11 +476,10 @@ export function GlobalStudioView({
       </StatusPanel>
     )
   }
-  const TabContent = GLOBAL_TAB_CONTENT[tab]
   return (
     <div className="studio-stack studio-overall-stack">
-      <ScopeSummary totals={load.totals} onRefresh={onRefresh} />
-      {hasPublicActivity(load.totals) ? <TabContent totals={load.totals} observations={load.observations} /> : <EmptyActivity />}
+      <CoverageStrip load={load} onRefresh={onRefresh} />
+      {liveTabContent(tab, load, renderAnalyzeView)}
     </div>
   )
 }

@@ -12,6 +12,6 @@ export function matchModule(path: string, pattern: string): boolean {
   return path === pattern || path.startsWith(`${pattern}/`)
 }
 
-export function matchAny(path: string, patterns: string[]): boolean {
+export function matchAny(path: string, patterns: readonly string[]): boolean {
   return patterns.some((pattern) => matchModule(path, pattern))
 }

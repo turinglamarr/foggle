@@ -321,8 +321,8 @@ describe('studio strict self CSP and public Global rollups', () => {
         const badges = page.locator('.studio-nav-badge')
         const activeTab = navigation.locator('[aria-current="page"] .studio-nav-text')
         const tabs = [
-          { label: 'Widgets', globalHeading: 'Widget totals' },
-          { label: 'Events', globalHeading: 'Event-kind totals' },
+          { label: 'Widgets', globalHeading: 'Widget allocation & usage' },
+          { label: 'Events', globalHeading: 'Aggregate breakdown' },
           { label: 'Suggestions', globalHeading: 'What stays in Personalized' },
         ]
 
@@ -332,7 +332,7 @@ describe('studio strict self CSP and public Global rollups', () => {
           await scopeToggle.getByRole('button', { name: 'Global' }).click()
           await page.getByRole('heading', { name: globalHeading }).waitFor()
           expect(await activeTab.innerText()).toBe(label)
-          expect(await badges.count()).toBe(0)
+          expect(await badges.allInnerTexts()).toEqual(['4', '7', '494'])
           expect((await renderedAudit(page)).inlineStyles).toBe(0)
           expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
           await scopeToggle.getByRole('button', { name: 'Personalized' }).click()
@@ -345,19 +345,93 @@ describe('studio strict self CSP and public Global rollups', () => {
         const reconciliation = await page.getByRole('group', { name: 'Reconciliation to the route total' }).innerText()
         expect(reconciliation.replace(/\s+/g, ' ')).toContain('Route total /studio/ 494 100.0%')
 
-        for (const viewport of [
-          { width: 1440, height: 900 },
-          { width: 390, height: 844 },
-          { width: 360, height: 800 },
+        for (const { toggleHeight, ...viewport } of [
+          { width: 1440, height: 900, toggleHeight: 28 },
+          { width: 390, height: 844, toggleHeight: 44 },
+          { width: 360, height: 800, toggleHeight: 44 },
         ]) {
           await page.setViewportSize(viewport)
           const toggleBox = await scopeToggle.getByRole('button', { name: 'Global' }).boundingBox()
-          expect(toggleBox?.height).toBeGreaterThanOrEqual(44)
+          expect(toggleBox?.height).toBe(toggleHeight)
           const overflow = await page.evaluate(
             () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
           )
           expect(overflow).toBe(0)
         }
+      } finally {
+        await browser.close()
+      }
+    })
+  }, 45_000)
+
+  it.each([
+    { width: 1440, height: 900, toggleHeight: 28, kindColumns: 6, breakdownColumns: 2 },
+    { width: 390, height: 844, toggleHeight: 44, kindColumns: 2, breakdownColumns: 1 },
+  ])('renders the shared Analyze views in Global at $width px', async ({ width, height, toggleHeight, kindColumns, breakdownColumns }) => {
+    const body = readFileSync(join(repoRoot, 'fixtures/studio-public-engagement.json'), 'utf8')
+    await withPublishServer(async (origin) => {
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage({ viewport: { width, height } })
+        await page.addInitScript(() => {
+          document.addEventListener('securitypolicyviolation', (event) => console.error(`CSP ${event.violatedDirective}`))
+        })
+        const consoleErrors = page.waitForEvent('console', { predicate: (message) => message.type() === 'error', timeout: 60_000 }).then((message) => message.text(), () => 'none')
+        await page.route('**/studio/cloud-config.json', (route) => route.fulfill({ json: API_ONLY_CONFIG }))
+        await page.route('https://api.example.test/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body }))
+        await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
+        const navigation = page.getByRole('navigation', { name: 'Studio sections' })
+        const scopeToggle = page.getByRole('group', { name: 'Data scope' })
+        const expectClean = async () => {
+          expect((await renderedAudit(page)).inlineStyles).toBe(0)
+          expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+        }
+        const columnCount = (selector: string) =>
+          page.locator(selector).evaluateAll((elements) => new Set(elements.map((element) => Math.round(element.getBoundingClientRect().left))).size)
+
+        await navigation.getByRole('button', { name: 'Suggestions' }).click()
+        const personalizedThresholds = await page.locator('.studio-thresholds').innerText()
+        await scopeToggle.getByRole('button', { name: 'Global' }).click()
+        const strip = page.getByRole('region', { name: 'Global coverage and confidence' })
+        expect(await strip.innerText()).toContain('All builds')
+        expect(await strip.innerText()).toContain('6 of 7')
+        expect((await scopeToggle.getByRole('button', { name: 'Global' }).boundingBox())?.height).toBe(toggleHeight)
+        expect(await page.locator('.studio-thresholds').innerText()).toBe(personalizedThresholds)
+        expect(await page.getByRole('button', { name: 'Copy brief' }).count()).toBe(1)
+        expect(await page.getByRole('region', { name: 'Withheld widget coverage' }).innerText()).toContain('promo.carousel')
+        const cardCount = await page.locator('article.studio-sug').count()
+        expect(cardCount).toBeGreaterThan(0)
+        expect(await page.locator('.studio-nav-badge').allTextContents()).toEqual([String(cardCount), '7', '494'])
+        await expectClean()
+
+        await page.getByRole('button', { name: /Show in Widgets/ }).first().click()
+        await page.locator('tr[data-focused="true"]').waitFor()
+        const withheldRow = page.locator('tr[data-withheld="below-privacy-floor"]')
+        expect(await withheldRow.count()).toBe(1)
+        expect(await withheldRow.locator('.studio-col-verdict').innerText()).toContain('Below privacy floor')
+        expect(await withheldRow.locator('.studio-col-allocated').innerText()).toMatch(/\d\.\d kB/)
+        expect(await withheldRow.locator('.studio-col-impressions').innerText()).toBe('Withheld')
+        expect(await page.getByRole('region', { name: 'Build totals' }).count()).toBe(1)
+        expect(await page.getByRole('heading', { name: 'Output chunks' }).count()).toBe(1)
+        expect(await page.getByRole('heading', { name: 'Shared modules' }).count()).toBe(1)
+        await expectClean()
+
+        await navigation.getByRole('button', { name: 'Events' }).click()
+        expect(await page.locator('.studio-event-kind-card').count()).toBe(6)
+        expect(await page.locator('.studio-ev-kind-error').innerText()).toContain('Held back')
+        expect(await columnCount('.studio-event-kind-card')).toBe(kindColumns)
+        expect(await columnCount('.studio-breakdown-panel')).toBe(breakdownColumns)
+        expect(await page.locator('.studio-event-kind-label').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth).length)).toBe(0)
+        await expectClean()
+
+        const refreshed = page.waitForRequest('https://api.example.test/**')
+        await page.getByRole('button', { name: 'Refresh' }).click()
+        await refreshed
+        await page.getByRole('button', { name: 'Switch to Personalized' }).click()
+        await page.getByRole('heading', { name: 'Raw event stream' }).waitFor()
+        expect(await columnCount('.studio-event-kind-card')).toBe(kindColumns)
+        expect(await Promise.race([consoleErrors, Promise.resolve('none')])).toBe('none')
       } finally {
         await browser.close()
       }
