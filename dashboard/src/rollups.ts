@@ -30,18 +30,19 @@ function readNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-const POSITION_KEY = /^-?\d+$/
+const CANONICAL_POSITION_KEY = /^(-1|0|[1-9]|1[0-9]|20)$/
 
-function isPositionBucket([position, count]: readonly [string, unknown]): boolean {
-  const bucketCount = readNumber(count)
-  return POSITION_KEY.test(position) && bucketCount !== undefined && bucketCount >= 0
+function isPositionBucket(bucket: readonly [string, unknown]): bucket is [string, number] {
+  const [position, count] = bucket
+  return CANONICAL_POSITION_KEY.test(position) && typeof count === 'number' && Number.isInteger(count) && count >= 0
 }
 
 function readPositionHistogram(value: unknown): Readonly<Record<string, number>> | undefined {
   if (!isRecord(value)) return undefined
   const buckets = Object.entries(value)
-  if (!buckets.every(isPositionBucket)) return undefined
-  return Object.fromEntries(buckets.map(([position, count]) => [String(Number(position)), Number(count)]))
+  const validBuckets = buckets.filter(isPositionBucket)
+  if (validBuckets.length !== buckets.length) return undefined
+  return Object.fromEntries(validBuckets)
 }
 
 function parseRollupRow(value: unknown): RollupRow | null {

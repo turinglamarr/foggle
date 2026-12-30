@@ -72,7 +72,30 @@ describe('position histogram parsing', () => {
     expect(parse({ '-1': 2, '0': 3 })?.positionHistogram).toEqual({ '-1': 2, '0': 3 })
   })
 
-  it.each([[{ top: 5 }], [{ '0': -1 }], [{ '0': '5' }], [[5]]])('drops a malformed histogram %j', (histogram) => {
+  it('keeps every canonical position from -1 to 20 and zero counts', () => {
+    const histogram = Object.fromEntries(Array.from({ length: 22 }, (_, index) => [String(index - 1), index]))
+    expect(parse(histogram)?.positionHistogram).toEqual(histogram)
+  })
+
+  it.each([[{ top: 5 }], [{ '0': '5' }], [[5]]])('drops a malformed histogram %j', (histogram) => {
+    expect(parse(histogram)).not.toHaveProperty('positionHistogram')
+  })
+
+  it.each(['999999', '-2', '21', '01', '-0', '1.5', ' 1'])('drops a histogram with the invalid position key "%s"', (position) => {
+    expect(parse({ '0': 3, [position]: 2 })).not.toHaveProperty('positionHistogram')
+  })
+
+  it.each([1.5, -1, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN])('drops a histogram with the invalid count %s', (count) => {
+    expect(parse({ '0': 3, '1': count })).not.toHaveProperty('positionHistogram')
+  })
+
+  it.each([
+    ['__proto__', '{"__proto__":5,"constructor":2,"0":3}'],
+    ['__proto__', '{"__proto__":2,"0":3}'],
+    ['constructor', '{"constructor":2,"0":3}'],
+  ])('drops a histogram with the own key %s in %s', (key, json) => {
+    const histogram: object = JSON.parse(json)
+    expect(Object.hasOwn(histogram, key)).toBe(true)
     expect(parse(histogram)).not.toHaveProperty('positionHistogram')
   })
 })
