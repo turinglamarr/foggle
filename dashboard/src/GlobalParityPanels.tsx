@@ -255,7 +255,38 @@ function PrivacyReconciliation({ events }: { readonly events: GlobalEventTotals 
   )
 }
 
-function WidgetActivityList({ widgets, labelFor }: { readonly widgets: GlobalWidgetTotals; readonly labelFor: (widgetId: string) => string }) {
+function WidgetEventsLink({
+  widgetId,
+  label,
+  onOpenLocalEvents,
+}: {
+  readonly widgetId: string
+  readonly label: string
+  readonly onOpenLocalEvents: ((widgetOrSlot: string | null) => void) | undefined
+}) {
+  if (onOpenLocalEvents === undefined) return null
+  return (
+    <button
+      type="button"
+      className="studio-activity-events-link"
+      onClick={() => onOpenLocalEvents(widgetId)}
+      aria-label={`See this browser’s events for ${label}`}
+    >
+      See events
+      <GlobalIcon name="chevron" size={13} />
+    </button>
+  )
+}
+
+function WidgetActivityList({
+  widgets,
+  labelFor,
+  onOpenLocalEvents,
+}: {
+  readonly widgets: GlobalWidgetTotals
+  readonly labelFor: (widgetId: string) => string
+  readonly onOpenLocalEvents: ((widgetOrSlot: string | null) => void) | undefined
+}) {
   if (widgets.widgets.length === 0) return <p className="studio-privacy-note">No widget has published activity in this window.</p>
   return (
     <ol className="studio-activity-list">
@@ -270,9 +301,42 @@ function WidgetActivityList({ widgets, labelFor }: { readonly widgets: GlobalWid
           </svg>
           <span className="studio-activity-count">{widget.eventCount}</span>
           <span className="studio-activity-share">{formatShare(widget.shareOfTotal)}</span>
+          <WidgetEventsLink widgetId={widget.name} label={labelFor(widget.name)} onOpenLocalEvents={onOpenLocalEvents} />
         </li>
       ))}
     </ol>
+  )
+}
+
+function localEventsCopy(localEventCount: number): string {
+  if (localEventCount === 0) {
+    return 'This browser has no captured events yet. Use the live demo in Personalized to record some.'
+  }
+  return `${countWithNoun(localEventCount, 'event')} captured in this browser, each with its full payload.`
+}
+
+function LocalEventsDrilldown({
+  localEventCount,
+  onOpenLocalEvents,
+}: {
+  readonly localEventCount: number
+  readonly onOpenLocalEvents: (widgetOrSlot: string | null) => void
+}) {
+  return (
+    <div className="studio-full-events-drilldown">
+      <div className="studio-full-events-copy">
+        <h3 className="studio-breakdown-title">Full event payloads</h3>
+        <p className="studio-privacy-note">{localEventsCopy(localEventCount)}</p>
+        <p className="studio-privacy-note">
+          Global only receives daily totals from Foggle Cloud, so individual events stored by Foggle Cloud can’t be
+          opened here yet.
+        </p>
+      </div>
+      <button type="button" className="studio-switch-to-personalized-button" onClick={() => onOpenLocalEvents(null)}>
+        Open all events in this browser
+        <GlobalIcon name="chevron" size={13} />
+      </button>
+    </div>
   )
 }
 
@@ -280,10 +344,14 @@ export function GlobalEventsBreakdown({
   totals,
   labelFor,
   onUsePersonalized,
+  localEventCount,
+  onOpenLocalEvents,
 }: {
   readonly totals: GlobalOverallTotals
   readonly labelFor: (widgetId: string) => string
   readonly onUsePersonalized: () => void
+  readonly localEventCount: number
+  readonly onOpenLocalEvents: (widgetOrSlot: string | null) => void
 }) {
   const { events, widgets } = totals
   const routeCount = events.route.split(', ').length
@@ -309,7 +377,12 @@ export function GlobalEventsBreakdown({
               <code>{events.route}</code>
             </span>
           </div>
-          <WidgetActivityList widgets={widgets} labelFor={labelFor} />
+          <WidgetActivityList
+            widgets={widgets}
+            labelFor={labelFor}
+            onOpenLocalEvents={localEventCount > 0 ? onOpenLocalEvents : undefined}
+          />
+          <LocalEventsDrilldown localEventCount={localEventCount} onOpenLocalEvents={onOpenLocalEvents} />
           <div className="studio-switch-to-personalized">
             <span>Need individual timestamps or session traces?</span>
             <button type="button" className="studio-switch-to-personalized-button" onClick={onUsePersonalized}>
