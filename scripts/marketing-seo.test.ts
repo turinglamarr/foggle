@@ -22,8 +22,8 @@ const decodeEntities = (text: string): string =>
 const visibleText = (source: string): string =>
   decodeEntities(
     source
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<[^>]+>/g, ' '),
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<[^>]+>/g, ''),
   )
     .replace(/\s+/g, ' ')
     .trim()
@@ -46,7 +46,7 @@ const sitemapLocs = (sitemapXml: string): readonly string[] =>
 
 const tagAttribute = (html: string, tagPattern: RegExp): string | undefined => html.match(tagPattern)?.[1]
 
-const homepageFaqEntries = (html: string): readonly { readonly question: string; readonly answer: string }[] => {
+const pageFaqEntries = (html: string): readonly { readonly question: string; readonly answer: string }[] => {
   const faqSection = /<section\b[^>]*\sid=["']faq["'][\s\S]*?<\/section>/i.exec(html)?.[0] ?? ''
   if (faqSection === '') return []
   return [...faqSection.matchAll(/<details\b[\s\S]*?<\/details>/gi)].map((detailMatch) => {
@@ -59,6 +59,8 @@ const homepageFaqEntries = (html: string): readonly { readonly question: string;
     return { question: visibleText(questionHtml), answer: visibleText(answerHtml) }
   })
 }
+
+const executableInlineScriptPattern = /<script\b(?![^>]*\ssrc=)(?![^>]*\stype=["']application\/ld\+json["'])[^>]*>/i
 
 const jsonLdGraphNodes = (html: string): readonly Record<string, unknown>[] => {
   const jsonText = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/i.exec(html)?.[1] ?? ''
@@ -144,7 +146,7 @@ describe('published per-page SEO tags', () => {
 })
 
 describe('homepage JSON-LD', () => {
-  it('publishes SoftwareApplication, Organization, and FAQPage matching the homepage FAQ', () => {
+  it('publishes Organization and SoftwareApplication and no empty FAQPage', () => {
     const homepageHtml = readFileSync(join(publishRoot, 'index.html'), 'utf8')
     const graph = jsonLdGraphNodes(homepageHtml)
     const organization = graph.find((node) => node['@type'] === 'Organization')
@@ -158,9 +160,23 @@ describe('homepage JSON-LD', () => {
     expect(software?.['@type']).toBe('SoftwareApplication')
     expect(software?.name).toBe('Foggle')
     expect(software?.url).toBe('https://foggle.turinglamarr.xyz/')
-    expect(faqPage?.['@type']).toBe('FAQPage')
-    expect(faqPageEntries(homepageHtml)).toEqual(homepageFaqEntries(homepageHtml))
+    expect(faqPage).toBeUndefined()
+    expect(homepageHtml).not.toContain('"mainEntity": []')
     expect(homepageHtml).toContain('<script type="application/ld+json">')
-    expect(homepageHtml).not.toMatch(/<script\b(?![^>]*\ssrc=)(?![^>]*\stype=["']application\/ld\+json["'])[^>]*>/i)
+    expect(homepageHtml).not.toMatch(executableInlineScriptPattern)
+  })
+})
+
+describe('engineers JSON-LD', () => {
+  it('publishes a non-empty FAQPage matching the engineers FAQ and no executable inline scripts', () => {
+    const engineersHtml = readFileSync(join(publishRoot, 'engineers/index.html'), 'utf8')
+    const faqPage = jsonLdGraphNodes(engineersHtml).find((node) => node['@type'] === 'FAQPage')
+    const faqEntries = pageFaqEntries(engineersHtml)
+    expect(faqPage?.['@type']).toBe('FAQPage')
+    expect(faqEntries.length).toBeGreaterThan(0)
+    expect(faqPageEntries(engineersHtml).length).toBeGreaterThan(0)
+    expect(faqPageEntries(engineersHtml)).toEqual(faqEntries)
+    expect(engineersHtml).toContain('<script type="application/ld+json">')
+    expect(engineersHtml).not.toMatch(executableInlineScriptPattern)
   })
 })
