@@ -24,6 +24,7 @@ const EXPECTED_PLUGIN_FILES = [
   'mcp.json',
   'plugin.json',
   'server.json',
+  'skills/integrate-foggle-sdk/SKILL.md',
   'skills/use-foggle-analytics/SKILL.md',
 ]
 
@@ -156,7 +157,7 @@ describe('plugin manifests', () => {
     writeFileSync(join(root, 'plugins', 'foggle', 'skills', 'another-skill', 'SKILL.md'), '---\nname: another-skill\n---\n')
     const problems = checkPluginManifests(root).join('\n')
     expect(problems).toContain('held /privacy/')
-    expect(problems).toContain('exactly one skill')
+    expect(problems).toContain('expected skills')
   })
 
   it('reports invalid JSON and a missing manifest', () => {

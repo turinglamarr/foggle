@@ -146,10 +146,21 @@ function isStatementList(node) {
   return ts.isSourceFile(node) || ts.isBlock(node) || ts.isSyntaxList(node) || ts.isModuleBlock(node) || ts.isCaseOrDefaultClause(node)
 }
 
+function readScannedToken(scanner) {
+  const kind = scanner.scan()
+  return { kind, text: scanner.getTokenText(), pos: scanner.getTokenPos() }
+}
+
+function* tokensFromScanner(scanner) {
+  while (true) {
+    const token = readScannedToken(scanner)
+    if (token.kind === ts.SyntaxKind.EndOfFileToken) return
+    yield token
+  }
+}
+
 function scanTokens(scanner) {
-  const token = scanner.scan()
-  if (token === ts.SyntaxKind.EndOfFileToken) return []
-  return [{ kind: token, text: scanner.getTokenText(), pos: scanner.getTokenPos() }, ...scanTokens(scanner)]
+  return [...tokensFromScanner(scanner)]
 }
 
 function directiveInCommentLine(line) {

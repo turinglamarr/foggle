@@ -52,6 +52,8 @@ const NPM_PACKAGE = {
     '.': { types: './dist/react/index.d.ts', import: './dist/react/index.js' },
     './react': { types: './dist/react/index.d.ts', import: './dist/react/index.js' },
     './core': { types: './dist/core/index.d.ts', import: './dist/core/index.js' },
+    './core/server': { browser: null, types: './dist/core/server.d.ts', node: './dist/core/server.js', default: './dist/core/server.js' },
+    './server': { browser: null, types: './dist/core/server.d.ts', node: './dist/core/server.js', default: './dist/core/server.js' },
     './web': { types: './dist/web/index.d.ts', import: './dist/web/index.js' },
     './audit': { types: './dist/audit/index.d.ts', import: './dist/audit/index.js' },
     './package.json': './package.json',

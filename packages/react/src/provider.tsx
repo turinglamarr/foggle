@@ -14,11 +14,13 @@ import {
   localStorageSafe,
   memoryStorage,
   resolveAnonymousId,
+  resolveOwner,
   sessionStorageSafe,
   sinkConsentState,
   utf8Bytes,
 } from '@foggle/core'
 import type {
+  EventOwner,
   FogglePrimitive,
   FoggleSink,
   FoggleStorage,
@@ -36,7 +38,11 @@ import {
   createSource,
   historySource,
   resolveCadence,
+  suppressActiveInteraction,
   resolveProfile,
+  createWebAutoTracker,
+  describeWidget,
+  normalizePagePathForTelemetry,
   redactWebEvent,
 } from '@foggle/web'
 import type {
@@ -48,9 +54,9 @@ import type {
   VitalSnapshot,
   WidgetScorer,
 } from '@foggle/web'
-import { FoggleContext } from './context.js'
-import { networkAutoTrackKey, resolveAutoTrack, startNetworkAutoTrack } from './autoTrack.js'
-import type { AutoTrackOptions } from './autoTrack.js'
+import { FoggleContext, FoggleOwnerContext, useFoggleOwner } from './context.js'
+import { resolveAutoTrack } from './autoTrack.js'
+import type { AutoTrackOptions, WebAutoTracker } from './autoTrack.js'
 import type { FoggleRuntime, LoadResultInfo } from './context.js'
 import { observeVitals } from './vitals.js'
 
@@ -101,6 +107,8 @@ export interface FoggleProviderProps {
    * clickstream descriptor. Pass false to disable it; manual
    * `recordInteraction` calls keep working.
    */
+  /** Optional organization-defined owner slug attached to every event from this provider. */
+  owner?: EventOwner
   autoTrack?: boolean | AutoTrackOptions
   /** How often buffered events are flushed, in ms. Defaults to 5000. */
   flushIntervalMs?: number
@@ -142,13 +150,22 @@ const ALLOWED_INTERACTION_META_KEYS: ReadonlySet<string> = new Set([
   'element',
   'role',
   'action',
+  'input_type',
+  'accessible_label',
   'widgetName',
   'component',
-  'description',
-  'userAgent',
-  'platform',
-  'language',
-  'viewport',
+  'device_class',
+  'operating_system_family',
+  'browser_family',
+  'viewport_bucket',
+  'viewport_width',
+  'viewport_height',
+  'locale',
+  'timezone',
+  'page_url',
+  'dwell_duration_bucket',
+  'scroll_depth_percent_bucket',
+  'referrer_origin',
   'url',
   'key',
 ])
@@ -319,24 +336,55 @@ function boundInteractionProperties(
   return boundInteractionProperties(withoutProperty(properties, dropKey))
 }
 
+function withNormalizedRoute(
+  properties: Record<string, FogglePrimitive> | undefined,
+): Record<string, FogglePrimitive> | undefined {
+  if (!properties || typeof properties.route !== 'string') return properties
+  return { ...properties, route: normalizePagePathForTelemetry(properties.route) }
+}
+
 function emitWebEvent(
-  emitter: { emit: (input: { event: string; user?: string; session?: string; properties?: Record<string, FogglePrimitive>; sampleRate?: number; redacted?: readonly string[] }) => boolean },
+  emitter: {
+    emit: (input: {
+      event: string
+      user?: string
+      session?: string
+      owner?: EventOwner
+      properties?: Record<string, FogglePrimitive>
+      sampleRate?: number
+      redacted?: readonly string[]
+    }) => boolean
+  },
   redactFields: readonly string[],
-  input: { event: string; user?: string; session?: string; properties?: Record<string, FogglePrimitive>; sampleRate?: number },
+  input: {
+    event: string
+    user?: string
+    session?: string
+    owner?: EventOwner
+    properties?: Record<string, FogglePrimitive>
+    sampleRate?: number
+    redacted?: readonly string[]
+  },
 ): void {
-  const draft = redactWebEvent({
-    id: 'e_pending',
-    ts: 0,
-    v: 2,
-    event: input.event,
-    ...(input.user === undefined ? {} : { user: input.user }),
-    ...(input.session === undefined ? {} : { session: input.session }),
-    ...(input.properties ? { properties: input.properties } : {}),
-  }, redactFields)
+  const normalizedProperties = withNormalizedRoute(input.properties)
+  const draft = redactWebEvent(
+    {
+      id: 'e_pending',
+      ts: 0,
+      v: 2,
+      event: input.event,
+      ...(input.user === undefined ? {} : { user: input.user }),
+      ...(input.session === undefined ? {} : { session: input.session }),
+      ...(normalizedProperties ? { properties: normalizedProperties } : {}),
+      ...(input.redacted && input.redacted.length > 0 ? { redacted: [...input.redacted] } : {}),
+    },
+    redactFields,
+  )
   emitter.emit({
     event: input.event,
     ...(draft.user === undefined ? {} : { user: draft.user }),
     ...(draft.session === undefined ? {} : { session: draft.session }),
+    ...(input.owner === undefined ? {} : { owner: input.owner }),
     ...(draft.properties ? { properties: draft.properties } : {}),
     ...(draft.redacted ? { redacted: draft.redacted } : {}),
     ...(input.sampleRate === undefined ? {} : { sampleRate: input.sampleRate }),
@@ -413,6 +461,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     vitals,
     initialLocation,
     loadWidget,
+    owner: ownerProp,
     autoTrack: autoTrackProp,
     flushIntervalMs,
     now,
@@ -422,6 +471,13 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
 
   // Normalise the public option once at the boundary; the runtime carries the
   // resolved shape so the slot does no option parsing.
+  const inheritedOwner = useFoggleOwner()
+  const resolvedOwner = useMemo(
+    () => resolveOwner(inheritedOwner, ownerProp),
+    [inheritedOwner, ownerProp],
+  )
+  const ownerRef = useRef<EventOwner | undefined>(resolvedOwner)
+  ownerRef.current = resolvedOwner
   const autoTrack = useMemo(() => resolveAutoTrack(autoTrackProp), [autoTrackProp])
   const cadence = useMemo(() => resolveCadence(config), [config])
 
@@ -582,6 +638,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     : optedInEventUser(sendUserIdAsIdentity, userId)
   const resetting = useRef(false)
   const identityGeneration = useRef(0)
+  const [consentGeneration, setConsentGeneration] = useState(0)
+  const webAutoTrackerRef = useRef<WebAutoTracker | null>(null)
 
   // Consent is read live from refs so the emitter survives prop changes.
   const consentRef = useRef<boolean | (() => boolean) | undefined>(consent)
@@ -656,6 +714,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         now: nowFn,
         redact: config.privacy?.redact ?? ['url.query'],
         buildId,
+        owner: () => ownerRef.current,
         consent: () => {
           const allowed = resolveEventConsent()
           if (!allowed) clearAnonymousIdUnlessGranted()
@@ -714,6 +773,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     if (resetting.current) return
     resetting.current = true
     identityGeneration.current += 1
+    setConsentGeneration((previousGeneration) => previousGeneration + 1)
+    webAutoTrackerRef.current?.revokeConsent()
     suppressSignedIn.current = true
     suppressOptInUser.current = true
     eventUserRef.current = undefined
@@ -803,34 +864,33 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     })
   }, [emitter, route, session])
 
-  const networkWiring = useRef({ emitter, network: autoTrack.network, redactedFields: config.privacy?.redact ?? ['url.query'] })
-  networkWiring.current = { emitter, network: autoTrack.network, redactedFields: config.privacy?.redact ?? ['url.query'] }
-  const networkKey = useMemo(() => networkAutoTrackKey(autoTrack.network), [autoTrack])
-  useEffect(() => {
-    const network = networkWiring.current.network
-    if (networkKey === undefined || network === undefined) return
-    const pathNormalizer = network.pathNormalizer &&
-      ((dependencyHost: string, pathname: string) => networkWiring.current.network?.pathNormalizer?.(dependencyHost, pathname) ?? pathname)
-    return startNetworkAutoTrack({ ...network, ...(pathNormalizer ? { pathNormalizer } : {}) }, {
-      emit: (event, properties, envelope) =>
-        emitWebEvent(networkWiring.current.emitter, networkWiring.current.redactedFields, {
-          ...envelope,
-          event,
-          user: eventUserRef.current,
-          properties,
-        }),
-      readEventConsent: () => readEventConsent(networkWiring.current.emitter),
-      readSessionIdentifier: () => sessionRef.current,
-      readRedactedFields: () => networkWiring.current.redactedFields,
-      readIdentityGeneration: () => identityGeneration.current,
-      readRoute: () => source.getLocation().pathname,
-    }, source)
-  }, [networkKey, source])
+  const autoTrackWiring = useRef({
+    emitter,
+    config,
+    redactedFields: config.privacy?.redact ?? ['url.query'],
+    emitInteraction: undefined as
+      | ((
+          id: string,
+          type: string,
+          position: number | undefined,
+          meta: Record<string, unknown> | undefined,
+          engage: boolean,
+          ownerOverride?: EventOwner,
+          redacted?: readonly string[],
+        ) => void)
+      | undefined,
+  })
+  autoTrackWiring.current = {
+    ...autoTrackWiring.current,
+    emitter,
+    config,
+    redactedFields: config.privacy?.redact ?? ['url.query'],
+  }
 
   const seen = useRef(new Set<string>())
 
   const recordImpression = useCallback(
-    (id: string, position: number) => {
+    (id: string, position: number, ownerOverride?: EventOwner) => {
       if (seen.current.has(id)) return
       seen.current.add(id)
       const widget = config.widgets.find((w) => w.id === id)
@@ -839,6 +899,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$impression',
         user: eventUserRef.current,
         session: sessionRef.current,
+        ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
           slot: widget?.slot,
@@ -864,6 +925,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       position: number | undefined,
       meta: Record<string, unknown> | undefined,
       engage: boolean,
+      ownerOverride?: EventOwner,
+      redacted?: readonly string[],
     ) => {
       const widget = config.widgets.find((w) => w.id === id)
       const ranks = ranksEngagement(engage, type, meta?.key)
@@ -877,6 +940,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$interaction',
         user: eventUserRef.current,
         session: sessionRef.current,
+        ...(ownerOverride ? { owner: ownerOverride } : {}),
+        ...(redacted && redacted.length > 0 ? { redacted } : {}),
         properties: boundInteractionProperties(
           compactWebProperties({
             ...flatInteractionMeta(meta),
@@ -896,26 +961,48 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   )
 
   const recordInteraction = useCallback(
-    (id: string, type = 'click', position?: number, meta?: Record<string, unknown>) =>
-      emitInteraction(id, type, position, meta, true),
+    (
+      id: string,
+      type = 'click',
+      position?: number,
+      meta?: Record<string, unknown>,
+      ownerOverride?: EventOwner,
+    ) => {
+      suppressActiveInteraction()
+      emitInteraction(id, type, position, meta, true, ownerOverride)
+    },
     [emitInteraction],
   )
 
   const recordActivity = useCallback(
-    (id: string, type: string, position?: number, meta?: Record<string, unknown>) =>
-      emitInteraction(id, type, position, meta, false),
+    (
+      id: string,
+      type: string,
+      position?: number,
+      meta?: Record<string, unknown>,
+      ownerOverride?: EventOwner,
+    ) => emitInteraction(id, type, position, meta, false, ownerOverride),
     [emitInteraction],
   )
 
   const recordSignal = useCallback(
-    (id: string, signal: string, value?: number, meta?: Record<string, unknown>) => {
+    (
+      id: string,
+      signal: string,
+      value?: number,
+      meta?: Record<string, unknown>,
+      ownerOverride?: EventOwner,
+    ) => {
+      suppressActiveInteraction()
       const widget = config.widgets.find((w) => w.id === id)
       setStats((current) => applySignal(current, id, signal, { value, now: nowFn() }))
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$interaction',
         user: eventUserRef.current,
         session: sessionRef.current,
+        ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
+          ...flatInteractionMeta(meta),
           widget: id,
           slot: widget?.slot,
           interaction_type: signal,
@@ -931,12 +1018,13 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   )
 
   const recordLoad = useCallback(
-    (id: string, info: LoadResultInfo) => {
+    (id: string, info: LoadResultInfo, ownerOverride?: EventOwner) => {
       const widget = config.widgets.find((w) => w.id === id)
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$load',
         user: eventUserRef.current,
         session: sessionRef.current,
+        ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
           slot: widget?.slot,
@@ -956,12 +1044,13 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   )
 
   const recordError = useCallback(
-    (id: string, error: unknown) => {
+    (id: string, error: unknown, ownerOverride?: EventOwner) => {
       const widget = config.widgets.find((w) => w.id === id)
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$error',
         user: eventUserRef.current,
         session: sessionRef.current,
+        ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
           slot: widget?.slot,
@@ -1010,12 +1099,90 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     })
   }, [vitals, emitter])
 
+  autoTrackWiring.current.emitInteraction = emitInteraction
+
+  useEffect(() => {
+    const tracker = createWebAutoTracker(
+      {
+        emitInteraction: (payload) => {
+          if (payload.widgetId && autoTrackWiring.current.emitInteraction) {
+            autoTrackWiring.current.emitInteraction(
+              payload.widgetId,
+              payload.eventType,
+              payload.position,
+              payload.properties,
+              payload.isEngagement,
+              payload.owner,
+              payload.redacted,
+            )
+            return
+          }
+          emitWebEvent(autoTrackWiring.current.emitter, autoTrackWiring.current.redactedFields, {
+            event: '$interaction',
+            user: eventUserRef.current,
+            session: sessionRef.current,
+            ...(payload.owner ? { owner: payload.owner } : {}),
+            ...(payload.redacted.length > 0 ? { redacted: payload.redacted } : {}),
+            properties: boundInteractionProperties(
+              compactWebProperties({
+                ...payload.properties,
+                interaction_type: payload.eventType,
+                interacted: true,
+                route: source.getLocation().pathname,
+                profile: navigationProfile.current.profile,
+                bucket: navigationProfile.current.bucket,
+              }),
+            ),
+          })
+        },
+        emitEvent: (event, properties, envelope) =>
+          emitWebEvent(autoTrackWiring.current.emitter, autoTrackWiring.current.redactedFields, {
+            ...envelope,
+            event,
+            user: eventUserRef.current,
+            session: envelope?.session ?? sessionRef.current,
+            properties,
+          }),
+        readEventConsent: () => readEventConsent(autoTrackWiring.current.emitter),
+        readSessionIdentifier: () => sessionRef.current,
+        readRedactedFields: () => autoTrackWiring.current.redactedFields,
+        readIdentityGeneration: () => identityGeneration.current,
+        readRoute: () => source.getLocation().pathname,
+        locationSource: source,
+        resolveWidgetMeta: (widgetId) => {
+          const widget = autoTrackWiring.current.config.widgets.find((item) => item.id === widgetId)
+          return widget ? describeWidget(widget) : undefined
+        },
+      },
+      {
+        autoTrack: autoTrackProp,
+        owner: ownerRef.current,
+        consent: () => readEventConsent(autoTrackWiring.current.emitter),
+      },
+    )
+    webAutoTrackerRef.current = tracker
+    return () => {
+      tracker.destroy()
+      if (webAutoTrackerRef.current === tracker) webAutoTrackerRef.current = null
+    }
+  }, [source])
+
+  useEffect(() => {
+    webAutoTrackerRef.current?.update({
+      autoTrack: autoTrackProp,
+      owner: resolvedOwner,
+      consent: () => readEventConsent(autoTrackWiring.current.emitter),
+    })
+  }, [autoTrackProp, resolvedOwner, consent, consentGeneration])
+
   const runtime = useMemo<FoggleRuntime>(
     () => ({
       config,
       profile: resolved,
       route,
       session,
+      owner: resolvedOwner,
+      consentGeneration,
       recordImpression,
       recordInteraction,
       recordActivity,
@@ -1033,6 +1200,8 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       resolved,
       route,
       session,
+      resolvedOwner,
+      consentGeneration,
       recordImpression,
       recordInteraction,
       recordActivity,
@@ -1047,5 +1216,9 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     ],
   )
 
-  return <FoggleContext.Provider value={runtime}>{children}</FoggleContext.Provider>
+  return (
+    <FoggleOwnerContext.Provider value={resolvedOwner}>
+      <FoggleContext.Provider value={runtime}>{children}</FoggleContext.Provider>
+    </FoggleOwnerContext.Provider>
+  )
 }

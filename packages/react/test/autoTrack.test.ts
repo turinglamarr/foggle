@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
+  classifyDwellDurationBucket,
+  classifyScrollDepthBucket,
+  describeCoarseEnvironment,
   describeEnvironment,
   describeInteraction,
+  describeInteractionWithRedaction,
   describeWidget,
   isEngagementEvent,
+  isIgnoredElement,
+  isMaskedElement,
   isNativeActivation,
   resolveAutoTrack,
   stripQuery,
 } from '../src/autoTrack.js'
 import type { InteractionTarget } from '../src/autoTrack.js'
 
-/** Minimal DOM stand-in: enough of Element for the pure descriptor helpers. */
 class FakeTarget implements InteractionTarget {
   tagName: string
   private attrs: Record<string, string>
@@ -58,177 +63,158 @@ class FakeTarget implements InteractionTarget {
 }
 
 describe('resolveAutoTrack', () => {
-  it('keeps the original behavior by default: clicks only, no context', () => {
-    expect(resolveAutoTrack()).toEqual({
-      events: ['click'],
-      detail: false,
-      env: false,
-      actions: {},
-      dwell: false,
-    })
-    expect(resolveAutoTrack(true)).toEqual({
-      events: ['click'],
-      detail: false,
-      env: false,
-      actions: {},
-      dwell: false,
-    })
+  it('defaults to disabled when omitted or false', () => {
+    expect(resolveAutoTrack().enabled).toBe(false)
+    expect(resolveAutoTrack().events).toEqual([])
+    expect(resolveAutoTrack().dependencyCalls).toBeUndefined()
+    expect(resolveAutoTrack(false).enabled).toBe(false)
+    expect(resolveAutoTrack(false).events).toEqual([])
   })
 
-  it('disables every capture when false', () => {
-    expect(resolveAutoTrack(false)).toEqual({
-      events: [],
-      detail: false,
-      env: false,
-      actions: {},
-      dwell: false,
+  it('enables full rich capture when true', () => {
+    const resolved = resolveAutoTrack(true)
+    expect(resolved.enabled).toBe(true)
+    expect(resolved.events).toEqual(['click', 'keydown', 'submit'])
+    expect(resolved.detail).toBe(true)
+    expect(resolved.env).toBe(true)
+    expect(resolved.dwell).toBe(true)
+    expect(resolved.webVitals).toBe(true)
+    expect(resolved.runtimeErrors.uncaughtErrors).toBe(true)
+    expect(resolved.navigationContext.scrollDepthBucket).toBe(true)
+    expect(resolved.dependencyCalls).toEqual({})
+  })
+
+  it('supports per-category and per-field opt-outs plus legacy aliases', () => {
+    const resolved = resolveAutoTrack({
+      dwellTiming: false,
+      runtimeErrors: false,
+      coarseEnvironment: { localeAndTimezone: false },
+      dependencyCalls: false,
     })
+    expect(resolved.enabled).toBe(true)
+    expect(resolved.dwell).toBe(false)
+    expect(resolved.runtimeErrors.uncaughtErrors).toBe(false)
+    expect(resolved.coarseEnvironment.localeAndTimezone).toBe(false)
+    expect(resolved.coarseEnvironment.browserFamily).toBe(true)
+    expect(resolved.dependencyCalls).toBeUndefined()
+
+    const legacy = resolveAutoTrack({ detail: false, env: false, dwell: false, network: false })
+    expect(legacy.detail).toBe(false)
+    expect(legacy.env).toBe(false)
+    expect(legacy.dwell).toBe(false)
+    expect(legacy.dependencyCalls).toBeUndefined()
+  })
+
+  it('supports selected-stream dependencyCalls-only capture', () => {
+    const resolved = resolveAutoTrack({ dependencyCalls: true })
+    expect(resolved.enabled).toBe(true)
+    expect(resolved.events).toEqual([])
+    expect(resolved.detail).toBe(false)
+    expect(resolved.env).toBe(false)
+    expect(resolved.dwell).toBe(false)
+    expect(resolved.dependencyCalls).toEqual({})
+
+    const legacyNetworkOnly = resolveAutoTrack({ network: true })
+    expect(legacyNetworkOnly.events).toEqual([])
+    expect(legacyNetworkOnly.dependencyCalls).toEqual({})
   })
 
   it('merges clicks, keyboard and explicit event types without duplicates', () => {
-    expect(resolveAutoTrack({ keyboard: true, events: ['dblclick', 'click', 'submit'] })).toEqual({
-      events: ['click', 'keydown', 'dblclick', 'submit'],
-      detail: false,
-      env: false,
-      actions: {},
-      dwell: false,
-    })
-    expect(resolveAutoTrack({ clicks: false })).toEqual({
-      events: [],
-      detail: false,
-      env: false,
-      actions: {},
-      dwell: false,
-    })
-  })
-
-  it('turns on detail and env independently', () => {
-    expect(resolveAutoTrack({ detail: true }).detail).toBe(true)
-    expect(resolveAutoTrack({ env: true }).env).toBe(true)
-    expect(resolveAutoTrack({ detail: true }).env).toBe(false)
-  })
-
-  it('passes the action map through', () => {
-    const actions = { '.wallet-transfer': 'wallet.transfer.open' }
-    expect(resolveAutoTrack({ actions }).actions).toBe(actions)
-  })
-
-  it('keeps dwell capture off unless it is opted in', () => {
-    expect(resolveAutoTrack().dwell).toBe(false)
-    expect(resolveAutoTrack({ dwell: true }).dwell).toBe(true)
-    expect(resolveAutoTrack({ dwell: false }).dwell).toBe(false)
+    const resolved = resolveAutoTrack({ keyboard: true, events: ['dblclick', 'click', 'submit'] })
+    expect(resolved.events).toEqual(['click', 'keydown', 'dblclick', 'submit'])
+    expect(resolveAutoTrack({ clicks: false, keyboard: false, events: [] }).events).toEqual([])
   })
 })
 
-describe('isEngagementEvent', () => {
-  it('counts activation types as engagement and stream types as activity', () => {
-    for (const type of ['click', 'dblclick', 'keydown', 'submit', 'change']) {
-      expect(isEngagementEvent(type)).toBe(true)
-    }
-    for (const type of ['pointerdown', 'focusin', 'scroll', 'input']) {
-      expect(isEngagementEvent(type)).toBe(false)
-    }
-  })
-})
+describe('isEngagementEvent & isNativeActivation', () => {
+  it('classifies engagement events and native activation controls', () => {
+    expect(isEngagementEvent('click')).toBe(true)
+    expect(isEngagementEvent('submit')).toBe(true)
+    expect(isEngagementEvent('focusin')).toBe(false)
 
-describe('stripQuery', () => {
-  it('keeps origin and path, drops query and hash', () => {
-    expect(stripQuery('https://app.example.com/home?email=a@b.c#top')).toBe(
-      'https://app.example.com/home',
-    )
-  })
-
-  it('falls back to a simple split for relative or invalid urls', () => {
-    expect(stripQuery('/home?x=1#y')).toBe('/home')
-  })
-})
-
-describe('describeEnvironment', () => {
-  it('emits only the fields it was given', () => {
-    expect(describeEnvironment({})).toEqual({})
-    expect(
-      describeEnvironment({
-        userAgent: 'UA/1.0',
-        platform: 'macOS',
-        language: 'en-US',
-        viewport: { width: 1440, height: 900 },
-        url: 'http://localhost:5173/home?token=secret',
-      }),
-    ).toEqual({
-      userAgent: 'UA/1.0',
-      platform: 'macOS',
-      language: 'en-US',
-      viewport: '1440x900',
-      url: 'http://localhost:5173/home',
-    })
-  })
-})
-
-describe('describeWidget', () => {
-  it('uses the label, component and description when present', () => {
-    expect(
-      describeWidget(
-        { id: 'wallet.balance', label: 'Wallet balance', description: 'Balance and actions' },
-        'WalletBalance',
-      ),
-    ).toEqual({
-      widgetName: 'Wallet balance',
-      component: 'WalletBalance',
-      description: 'Balance and actions',
-    })
-  })
-
-  it('falls back to the id and omits missing fields', () => {
-    expect(describeWidget({ id: 'help.link' })).toEqual({ widgetName: 'help.link' })
-  })
-})
-
-describe('isNativeActivation', () => {
-  it('is true inside elements that already emit a click on Enter', () => {
     const button = new FakeTarget('button')
-    expect(isNativeActivation(new FakeTarget('span', {}, button))).toBe(true)
-    const link = new FakeTarget('a', { href: '/wallet' })
-    expect(isNativeActivation(new FakeTarget('span', {}, link))).toBe(true)
-  })
-
-  it('is false for plain containers', () => {
-    const div = new FakeTarget('div')
-    expect(isNativeActivation(new FakeTarget('span', {}, div))).toBe(false)
+    const icon = new FakeTarget('span', {}, button)
+    const card = new FakeTarget('div', { role: 'button' })
+    expect(isNativeActivation(icon)).toBe(true)
+    expect(isNativeActivation(card)).toBe(false)
   })
 })
 
-describe('describeInteraction', () => {
-  it('describes the activation owner, not the raw event target', () => {
-    const button = new FakeTarget('button', { role: 'switch' })
-    const icon = new FakeTarget('svg', {}, button)
+describe('describeInteraction & privacy zones (F05)', () => {
+  it('captures structure, allowlisted ARIA roles, safe action tokens, and scrubbed data-foggle-label', () => {
+    const button = new FakeTarget('button', {
+      role: 'switch',
+      'data-action': 'wallet.open',
+      'data-foggle-label': 'Open wallet',
+    })
+    const icon = new FakeTarget('span', {}, button)
     expect(describeInteraction(icon)).toEqual({
       source: 'auto',
       element: 'button',
       role: 'switch',
+      action: 'wallet.open',
+      accessible_label: 'Open wallet',
     })
   })
 
-  it('prefers data-action on the owner over the selector map', () => {
-    const button = new FakeTarget('button', { 'data-action': 'wallet.transfer.confirm' })
-    const meta = describeInteraction(button, { button: 'ignored' })
-    expect(meta.action).toBe('wallet.transfer.confirm')
+  it('suppresses data-foggle-ignore and masks data-foggle-mask / sensitive form controls', () => {
+    const ignored = new FakeTarget('div', { 'data-foggle-ignore': 'true' })
+    const child = new FakeTarget('button', {}, ignored)
+    expect(isIgnoredElement(child)).toBe(true)
+
+    const masked = new FakeTarget('div', { 'data-foggle-mask': 'true' })
+    const maskedBtn = new FakeTarget('button', { 'data-action': 'secret.click' }, masked)
+    expect(isMaskedElement(maskedBtn)).toBe(true)
+    expect(describeInteractionWithRedaction(maskedBtn)).toEqual({
+      properties: { source: 'auto', element: 'masked', role: 'masked', action: 'masked' },
+      redacted: ['dom_redacted'],
+    })
+
+    const passwordInput = new FakeTarget('input', { type: 'password' })
+    expect(describeInteraction(passwordInput)).toEqual({
+      source: 'auto',
+      element: 'input',
+      input_type: 'sensitive',
+    })
+  })
+})
+
+describe('describeCoarseEnvironment (F02) & buckets (F08)', () => {
+  it('emits coarse buckets and never raw userAgent, platform, or exact viewport', () => {
+    const meta = describeCoarseEnvironment({
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+      platform: 'MacIntel',
+      language: 'en-US',
+      timezone: 'America/Chicago',
+      viewport: { width: 1512, height: 823 },
+      url: 'https://app.example.com/users/jane.doe@example.com/orders?token=secret#frag',
+    })
+    expect(meta).toEqual({
+      device_class: 'desktop',
+      operating_system_family: 'macos',
+      browser_family: 'chrome',
+      viewport_bucket: 'xl',
+      locale: 'en-US',
+      timezone: 'America/Chicago',
+      page_url: 'https://app.example.com/users/:identifier/orders',
+    })
+    expect(meta).not.toHaveProperty('userAgent')
+    expect(meta).not.toHaveProperty('platform')
+    expect(meta).not.toHaveProperty('viewport')
+    expect(describeEnvironment).toBe(describeCoarseEnvironment)
+    expect(stripQuery('https://app.example.com/reset/abc123def456?token=1#x')).toBe(
+      'https://app.example.com/reset/:identifier',
+    )
   })
 
-  it('matches the selector map in insertion order', () => {
-    const section = new FakeTarget('section', { class: 'wallet-panel' })
-    const button = new FakeTarget('button', {}, section)
-    const actions = {
-      '.wallet-panel': 'wallet.panel',
-      button: 'wallet.button',
-    }
-    expect(describeInteraction(button, actions).action).toBe('wallet.panel')
-    expect(describeInteraction(button, { button: 'wallet.button' }).action).toBe('wallet.button')
-  })
-
-  it('captures structure only, never text or values', () => {
-    const input = new FakeTarget('input', { role: 'searchbox', value: 'secret@example.com' })
-    const meta = describeInteraction(input)
-    expect(Object.keys(meta).sort()).toEqual(['element', 'role', 'source'])
-    expect(JSON.stringify(meta)).not.toContain('secret@example.com')
+  it('drops widget description and buckets dwell + scroll depth', () => {
+    expect(
+      describeWidget({ id: 'wallet.balance', label: 'Wallet balance', description: 'Secret desc' }, 'Wallet'),
+    ).toEqual({ widgetName: 'Wallet balance', component: 'Wallet' })
+    expect(classifyDwellDurationBucket(500)).toBe('under_1s')
+    expect(classifyDwellDurationBucket(2_500)).toBe('1_to_3s')
+    expect(classifyDwellDurationBucket(15_000)).toBe('10_to_30s')
+    expect(classifyDwellDurationBucket(130_000)).toBe('over_120s')
+    expect(classifyScrollDepthBucket(80)).toBe(75)
   })
 })

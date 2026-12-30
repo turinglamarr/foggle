@@ -9,6 +9,7 @@ After you connect and sign in with OAuth 2.1, your AI can read your Foggle event
 - `mcp.json` declares the remote server for Cursor, Grok Build, Grok Bot, and OpenAI.
 - `.mcp.json` declares the same remote server for Claude.
 - `skills/use-foggle-analytics/SKILL.md` teaches the assistant which Foggle tool answers which question.
+- `skills/integrate-foggle-sdk/SKILL.md` guides one-step Foggle SDK setup across vanilla web, React, and server codebases.
 - `server.json` is the Official MCP Registry entry `xyz.turinglamarr/foggle`.
 
 ## Support
