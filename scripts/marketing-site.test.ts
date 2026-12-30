@@ -151,7 +151,7 @@ describe('marketing homepage links', () => {
     const missing = hrefs(html)
       .filter((href) => href.startsWith('./'))
       .filter((href) => !href.startsWith('./studio/'))
-      .filter((href) => !existsSync(join(repoRoot, 'site', href.slice(2))))
+      .filter((href) => !existsSync(join(repoRoot, 'site', (href.slice(2).split('?')[0] ?? href.slice(2)))))
     expect(missing).toEqual([])
   })
 
@@ -213,7 +213,7 @@ describe('marketing homepage look', () => {
     expect(pills.map((pill) => /aria-pressed="(true|false)"/.exec(pill[0])?.[1])).toEqual(['true', 'false', 'false', 'false'])
     expect(html).toContain('role="group" aria-labelledby="try-asking-label"')
     expect(html).toContain('<div class="chat-answers" aria-live="polite">')
-    expect(html).toContain('<script src="./chat-showcase.js"></script>')
+    expect(html).toMatch(/<script src="\.\/chat-showcase\.js(?:\?v=[0-9a-f]+)?"><\/script>/)
     expect(existsSync(join(repoRoot, 'site/chat-showcase.js'))).toBe(true)
   })
 
@@ -236,7 +236,7 @@ describe('marketing homepage look', () => {
       'foggle-dependency-impact-card',
     ])
     expect(html).toContain(`ai-prompt="Find what changed in the payment step in yesterday's deploy and fix it."`)
-    expect(html).toContain('<script src="./cards.js" defer></script>')
+    expect(html).toMatch(/<script src="\.\/cards\.js(?:\?v=[0-9a-f]+)?" defer><\/script>/)
     expect(html).not.toContain('id="cards"')
     expect(html).not.toContain('simple cards')
     expect(html).not.toContain('privacy-line')
