@@ -318,6 +318,7 @@ a {
 
 /* Hero showcase: mascot perched on the chat frame. */
 .hero-showcase {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1382,13 +1383,44 @@ html, body { overflow-anchor: none; }
 /* Foggy 16-node soft-body canvas stage: strict 'self' CSP, zero inline styles */
 .foggy-stage-canvas {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 4;
   contain: strict;
+}
+
+/* Narrow viewports (< 1024px): keep Foggy in document flow inside .hero-showcase so native touch scroll,
+   iOS rubber-band overscroll, and dynamic address-bar resizes never detach him from .chat-frame's rim. */
+.foggy-mobile-canvas {
+  display: none;
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 280px);
+  height: 180px;
+  pointer-events: none;
+  z-index: 2;
+  contain: strict;
+}
+
+@media (max-width: 1023px) {
+  .foggy-stage-canvas {
+    display: none;
+  }
+
+  .foggy-mobile-canvas {
+    display: block;
+  }
+}
+
+@media (min-width: 840px) and (max-width: 1023px) {
+  .foggy-mobile-canvas {
+    width: min(100%, 340px);
+    height: 224px;
+  }
 }
 
 .foggy-softbody-active .hero-mascot {
@@ -1397,7 +1429,8 @@ html, body { overflow-anchor: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .foggy-stage-canvas {
+  .foggy-stage-canvas,
+  .foggy-mobile-canvas {
     display: none;
   }
 

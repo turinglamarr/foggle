@@ -53,6 +53,7 @@ type FoggyControl = {
   readonly setManual: (enabled: boolean) => void
   readonly step: (deltaSeconds?: number) => FoggyMetrics
   readonly resetPeakWobble: () => void
+  readonly remeasure: () => void
 }
 
 type TestWindow = Window & {
@@ -355,6 +356,116 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
       }
     })
   }, 30_000)
+
+  it('keeps Foggy strictly rim-anchored across phone and iPhone Duo viewports (390x844, 430x932, 871x553, 768x1024)', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const mobileViewports = [
+        { width: 390, height: 844 },
+        { width: 430, height: 932 },
+        { width: 871, height: 553 },
+        { width: 768, height: 1024 },
+      ] as const
+
+      for (const viewport of mobileViewports) {
+        const context = await browser.newContext({ viewport })
+        try {
+          const page = await context.newPage()
+          await page.goto(origin + '/', { waitUntil: 'networkidle' })
+          await page.waitForTimeout(150)
+
+          const mobileStageAudit = await page.evaluate(() => {
+            const mobileCanvas = document.getElementById('foggy-mobile-canvas')
+            const desktopCanvas = document.getElementById('foggy-stage-canvas')
+            return {
+              hasMobileCanvas: mobileCanvas !== null,
+              mobilePosition: mobileCanvas ? getComputedStyle(mobileCanvas).position : '',
+              mobileDisplay: mobileCanvas ? getComputedStyle(mobileCanvas).display : '',
+              mobilePointerEvents: mobileCanvas ? getComputedStyle(mobileCanvas).pointerEvents : '',
+              mobileAriaHidden: mobileCanvas?.getAttribute('aria-hidden') ?? '',
+              desktopDisplay: desktopCanvas ? getComputedStyle(desktopCanvas).display : '',
+              inlineStyleCount: document.querySelectorAll('[style]').length,
+            }
+          })
+          expect(mobileStageAudit).toEqual({
+            hasMobileCanvas: true,
+            mobilePosition: 'absolute',
+            mobileDisplay: 'block',
+            mobilePointerEvents: 'none',
+            mobileAriaHidden: 'true',
+            desktopDisplay: 'none',
+            inlineStyleCount: 0,
+          })
+
+          await page.evaluate(() => {
+            const testWindow = window as TestWindow
+            testWindow.__foggyControl?.setManual(true)
+          })
+
+          const measureRimDelta = () =>
+            page.evaluate(() => {
+              const anchor = document.querySelector('.hero-mascot')?.getBoundingClientRect()
+              const metrics = (window as TestWindow).__foggyMetrics
+              if (!anchor || !metrics) return 999
+              const expectedTopY = anchor.top + (84 / 512) * anchor.width
+              return Number((metrics.bodyTopY - expectedTopY).toFixed(2))
+            })
+
+          const contactScrollY = await getContactScrollY(page)
+          const restRimDelta = await measureRimDelta()
+
+          // Fast touch-scroll simulation before header contact must stay pixel-locked on the rim
+          const preContactTargetY = Math.round(contactScrollY * 0.6)
+          for (let stepIndex = 1; stepIndex <= 3; stepIndex += 1) {
+            const nextY = Math.round((preContactTargetY * stepIndex) / 3)
+            await page.evaluate((scrollY) => {
+              window.scrollTo({ top: scrollY, behavior: 'instant' })
+              const testWindow = window as TestWindow
+              testWindow.__foggyControl?.step(1 / 60)
+            }, nextY)
+            const currentRimDelta = await measureRimDelta()
+            expect(Math.abs(currentRimDelta - restRimDelta)).toBeLessThan(2.5)
+          }
+
+          // Header contact squishes and tucks cleanly (never desktop wrap/peek, even at 768x1024)
+          for (const targetY of [contactScrollY + 28, contactScrollY + 120]) {
+            await scrollAndSettle(page, targetY, 20)
+            const safety = await measureStageSafety(page)
+            expect(safety.goggleAspectRatio).toBe(1)
+            expect(safety.overflowPx).toBe(0)
+            expect(safety.headerClipPx).toBe(0)
+            expect(safety.promptNodeOverlapCount).toBe(0)
+            expect(safety.phase).not.toBe('wrap')
+            expect(safety.phase).not.toBe('peek')
+          }
+
+          const tuckedSafety = await measureStageSafety(page)
+          expect(tuckedSafety.phase).toBe('tuck')
+          expect(tuckedSafety.tuckAlpha).toBe(0)
+
+          // Scroll back up cleanly restores rest pose on the rim
+          await scrollAndSettle(page, 0, 20)
+          const restoredSafety = await measureStageSafety(page)
+          expect(restoredSafety.phase).toBe('rest')
+          expect(restoredSafety.tuckAlpha).toBe(1)
+
+          // Viewport-height resize (iOS address bar collapse/expand) keeps Foggy anchored
+          await page.setViewportSize({ width: viewport.width, height: viewport.height - 96 })
+          await page.waitForTimeout(50)
+          await page.evaluate(() => {
+            const testWindow = window as TestWindow
+            testWindow.__foggyControl?.remeasure()
+            testWindow.__foggyControl?.step(1 / 60)
+          })
+          const postResizeSafety = await measureStageSafety(page)
+          expect(postResizeSafety.overflowPx).toBe(0)
+          expect(postResizeSafety.phase).toBe('rest')
+        } finally {
+          await context.close()
+        }
+      }
+    })
+  }, 45_000)
 
   it('hides the canvas stage and shows the static mascot image under prefers-reduced-motion: reduce', async () => {
     await withSiteServer(async (origin) => {
