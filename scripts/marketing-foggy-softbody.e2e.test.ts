@@ -33,6 +33,12 @@ type FoggyMetrics = {
   readonly approach: string
   readonly phase: string
   readonly squeeze: number
+  readonly panicAmount: number
+  readonly cracked: boolean
+  readonly bridgeTiltDeg: number
+  readonly impactFlash: number
+  readonly repairFlash: number
+  readonly activeSweatDrops: number
   readonly goggleWidth: number
   readonly goggleHeight: number
   readonly goggleAspectRatio: number
@@ -46,6 +52,10 @@ type FoggyMetrics = {
   readonly peakWobble: number
   readonly lastFrameMs: number
   readonly tuckAlpha: number
+  readonly minGlobalAlpha: number
+  readonly isVisible: boolean
+  readonly clipTop: number
+  readonly clipBottom: number
   readonly perimeterPoints: readonly { readonly x: number; readonly y: number }[]
 }
 
@@ -122,7 +132,7 @@ async function getContactScrollY(page: Page): Promise<number> {
   })
 }
 
-async function scrollAndSettle(page: Page, targetScrollY: number, steps: number): Promise<void> {
+async function scrollAndSettle(page: Page, targetScrollY: number, steps: number, settleFrames = 20): Promise<void> {
   const startScrollY = await page.evaluate(() => window.scrollY)
   for (let stepIndex = 1; stepIndex <= steps; stepIndex += 1) {
     const nextY = Math.round(startScrollY + (targetScrollY - startScrollY) * (stepIndex / steps))
@@ -132,12 +142,12 @@ async function scrollAndSettle(page: Page, targetScrollY: number, steps: number)
       testWindow.__foggyControl?.step(1 / 60)
     }, nextY)
   }
-  await page.evaluate(() => {
+  await page.evaluate((frames) => {
     const testWindow = window as TestWindow
-    for (let settleIndex = 0; settleIndex < 15; settleIndex += 1) {
+    for (let settleIndex = 0; settleIndex < frames; settleIndex += 1) {
       testWindow.__foggyControl?.step(1 / 60)
     }
-  })
+  }, settleFrames)
 }
 
 async function measureStageSafety(page: Page) {
@@ -156,21 +166,33 @@ async function measureStageSafety(page: Page) {
         headerClipPx: 999,
         promptNodeOverlapCount: 999,
         tuckAlpha: 0,
+        minGlobalAlpha: 0,
+        isVisible: false,
+        cracked: false,
+        bridgeTiltDeg: 0,
+        panicAmount: 0,
+        activeSweatDrops: 0,
         bodyLeftX: 0,
         frameRight: 0,
       }
     }
-    const headerClipPx = metrics.tuckAlpha > 0.02 ? Math.max(0, headerRect.bottom - metrics.bodyTopY) : 0
+
+    const isPhysicalMobileTuck = metrics.phase === 'tuck'
+    const headerClipPx = isPhysicalMobileTuck
+      ? Math.max(0, headerRect.bottom - metrics.clipTop - 1)
+      : metrics.isVisible
+        ? Math.max(0, headerRect.bottom - metrics.bodyTopY)
+        : 0
+
     const protectedRects = [tryAskingRect, ...pillRects]
-    const promptNodeOverlapCount =
-      metrics.tuckAlpha <= 0.02
-        ? 0
-        : metrics.perimeterPoints.filter((point) =>
-            protectedRects.some(
-              (rect) =>
-                point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom,
-            ),
-          ).length
+    const visiblePerimeterPoints = metrics.isVisible
+      ? metrics.perimeterPoints.filter((point) => point.y >= metrics.clipTop && point.y <= metrics.clipBottom)
+      : []
+    const promptNodeOverlapCount = visiblePerimeterPoints.filter((point) =>
+      protectedRects.some(
+        (rect) => point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom,
+      ),
+    ).length
 
     return {
       phase: metrics.phase,
@@ -179,6 +201,12 @@ async function measureStageSafety(page: Page) {
       headerClipPx,
       promptNodeOverlapCount,
       tuckAlpha: metrics.tuckAlpha,
+      minGlobalAlpha: metrics.minGlobalAlpha,
+      isVisible: metrics.isVisible,
+      cracked: metrics.cracked,
+      bridgeTiltDeg: metrics.bridgeTiltDeg,
+      panicAmount: metrics.panicAmount,
+      activeSweatDrops: metrics.activeSweatDrops,
       bodyLeftX: metrics.bodyLeftX,
       frameRight: metrics.frameRight,
     }
@@ -296,6 +324,7 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
           const safety = await measureStageSafety(page)
           expect(safety.phase).toBe(beat.expectedPhase)
           expect(safety.goggleAspectRatio).toBe(1)
+          expect(safety.minGlobalAlpha).toBe(1)
           expect(safety.overflowPx).toBe(0)
           expect(safety.headerClipPx).toBe(0)
           expect(safety.promptNodeOverlapCount).toBe(0)
@@ -314,7 +343,68 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
     })
   }, 30_000)
 
-  it('squishes and tucks cleanly with 0px overflow and 0px occlusion on 1024x768 and 390x844', async () => {
+  it('triggers Option A panic anticipation, right-lens crack + ~8deg crooked bridge, stays cracked through peek, and self-repairs cleanly at y=0', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      try {
+        const page = await context.newPage()
+        await page.goto(origin + '/', { waitUntil: 'networkidle' })
+        await page.waitForTimeout(150)
+        await page.evaluate(() => {
+          const testWindow = window as TestWindow
+          testWindow.__foggyControl?.setManual(true)
+        })
+
+        const contactScrollY = await getContactScrollY(page)
+
+        // 1. Panic anticipation beat: wide eyes up, panicAmount active, pooled sweat drops spawning
+        await scrollAndSettle(page, Math.max(0, contactScrollY - 14), 18, 8)
+        const panicSafety = await measureStageSafety(page)
+        expect(panicSafety.phase).toBe('anticipate')
+        expect(panicSafety.panicAmount).toBeGreaterThan(0.4)
+        expect(panicSafety.activeSweatDrops).toBeGreaterThan(0)
+        expect(panicSafety.cracked).toBe(false)
+        expect(panicSafety.minGlobalAlpha).toBe(1)
+
+        // 2. Peak squish triggers Option A crack + crooked bridge tilt (~8deg) with strict AR=1.000
+        await scrollAndSettle(page, contactScrollY + 40, 20, 24)
+        const squishSafety = await measureStageSafety(page)
+        expect(squishSafety.phase).toBe('squish')
+        expect(squishSafety.cracked).toBe(true)
+        expect(squishSafety.bridgeTiltDeg).toBeGreaterThan(5)
+        expect(squishSafety.goggleAspectRatio).toBe(1)
+
+        // 3. Stays cracked through corner wrap and right-edge peek
+        await scrollAndSettle(page, contactScrollY + 95, 20, 20)
+        const wrapSafety = await measureStageSafety(page)
+        expect(wrapSafety.phase).toBe('wrap')
+        expect(wrapSafety.cracked).toBe(true)
+        expect(wrapSafety.goggleAspectRatio).toBe(1)
+
+        await scrollAndSettle(page, contactScrollY + 235, 24, 24)
+        const peekSafety = await measureStageSafety(page)
+        expect(peekSafety.phase).toBe('peek')
+        expect(peekSafety.cracked).toBe(true)
+        expect(peekSafety.bridgeTiltDeg).toBeGreaterThan(6)
+        expect(peekSafety.minGlobalAlpha).toBe(1)
+
+        // 4. Scroll back up to y = 0 snaps goggles cleanly back whole with zero leaked particles
+        await scrollAndSettle(page, 0, 30, 40)
+        const repairedSafety = await measureStageSafety(page)
+        expect(repairedSafety.phase).toBe('rest')
+        expect(repairedSafety.cracked).toBe(false)
+        expect(repairedSafety.bridgeTiltDeg).toBe(0)
+        expect(repairedSafety.activeSweatDrops).toBe(0)
+        expect(repairedSafety.goggleAspectRatio).toBe(1)
+        expect(repairedSafety.minGlobalAlpha).toBe(1)
+      } finally {
+        await context.close()
+      }
+    })
+  }, 30_000)
+
+  it('squishes and physically tucks at globalAlpha === 1.0 with 0px overflow and 0px occlusion on 1024x768 and 390x844', async () => {
     await withSiteServer(async (origin) => {
       const browser = await browserReady
       const narrowViewports = [
@@ -334,12 +424,14 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
           })
 
           const contactScrollY = await getContactScrollY(page)
-          const sampleScrollYs = [0, contactScrollY + 30, contactScrollY + 55, contactScrollY + 120]
+          const sampleScrollYs = [0, contactScrollY + 34, contactScrollY + 62, contactScrollY + 145]
 
           for (const targetY of sampleScrollYs) {
             await scrollAndSettle(page, targetY, targetY === 0 ? 5 : 25)
             const safety = await measureStageSafety(page)
             expect(safety.goggleAspectRatio).toBe(1)
+            expect(safety.tuckAlpha).toBe(1)
+            expect(safety.minGlobalAlpha).toBe(1)
             expect(safety.overflowPx).toBe(0)
             expect(safety.headerClipPx).toBe(0)
             expect(safety.promptNodeOverlapCount).toBe(0)
@@ -349,7 +441,10 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
 
           const finalSafety = await measureStageSafety(page)
           expect(finalSafety.phase).toBe('tuck')
-          expect(finalSafety.tuckAlpha).toBe(0)
+          expect(finalSafety.cracked).toBe(true)
+          expect(finalSafety.tuckAlpha).toBe(1)
+          expect(finalSafety.minGlobalAlpha).toBe(1)
+          expect(finalSafety.isVisible).toBe(false)
         } finally {
           await context.close()
         }
@@ -357,7 +452,7 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
     })
   }, 30_000)
 
-  it('keeps Foggy strictly rim-anchored across phone and iPhone Duo viewports (390x844, 430x932, 871x553, 768x1024)', async () => {
+  it('keeps Foggy strictly rim-anchored with zero-opacity tuck across phone and iPhone Duo viewports (390x844, 430x932, 871x553, 768x1024)', async () => {
     await withSiteServer(async (origin) => {
       const browser = await browserReady
       const mobileViewports = [
@@ -427,11 +522,13 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
             expect(Math.abs(currentRimDelta - restRimDelta)).toBeLessThan(2.5)
           }
 
-          // Header contact squishes and tucks cleanly (never desktop wrap/peek, even at 768x1024)
-          for (const targetY of [contactScrollY + 28, contactScrollY + 120]) {
+          // Header contact squishes, cracks right lens, and physically tucks at globalAlpha === 1.0
+          for (const targetY of [contactScrollY + 38, contactScrollY + 145]) {
             await scrollAndSettle(page, targetY, 20)
             const safety = await measureStageSafety(page)
             expect(safety.goggleAspectRatio).toBe(1)
+            expect(safety.tuckAlpha).toBe(1)
+            expect(safety.minGlobalAlpha).toBe(1)
             expect(safety.overflowPx).toBe(0)
             expect(safety.headerClipPx).toBe(0)
             expect(safety.promptNodeOverlapCount).toBe(0)
@@ -441,13 +538,20 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
 
           const tuckedSafety = await measureStageSafety(page)
           expect(tuckedSafety.phase).toBe('tuck')
-          expect(tuckedSafety.tuckAlpha).toBe(0)
+          expect(tuckedSafety.cracked).toBe(true)
+          expect(tuckedSafety.tuckAlpha).toBe(1)
+          expect(tuckedSafety.minGlobalAlpha).toBe(1)
+          expect(tuckedSafety.isVisible).toBe(false)
 
-          // Scroll back up cleanly restores rest pose on the rim
-          await scrollAndSettle(page, 0, 20)
+          // Scroll back up cleanly restores rest pose and self-repairs goggles
+          await scrollAndSettle(page, 0, 24, 40)
           const restoredSafety = await measureStageSafety(page)
           expect(restoredSafety.phase).toBe('rest')
+          expect(restoredSafety.cracked).toBe(false)
+          expect(restoredSafety.bridgeTiltDeg).toBe(0)
+          expect(restoredSafety.activeSweatDrops).toBe(0)
           expect(restoredSafety.tuckAlpha).toBe(1)
+          expect(restoredSafety.minGlobalAlpha).toBe(1)
 
           // Viewport-height resize (iOS address bar collapse/expand) keeps Foggy anchored
           await page.setViewportSize({ width: viewport.width, height: viewport.height - 96 })
