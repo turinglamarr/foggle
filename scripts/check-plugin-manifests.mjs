@@ -4,15 +4,15 @@ import { fileURLToPath } from 'node:url'
 
 export const PLUGIN_DIRECTORY = 'plugins/foggle'
 export const PRODUCTION_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
-export const DEVELOPMENT_MCP_HOST_MARKER = 'mcp.dev.'
-export const DEVELOPMENT_FOGGLE_HOST_MARKER = 'dev.foggle.turinglamarr.xyz'
+export const ALLOWED_PLUGIN_HOSTS = ['foggle.turinglamarr.xyz', 'mcp.foggle.turinglamarr.xyz']
 export const SHARED_SKILL_PATH = 'skills/use-foggle-analytics/SKILL.md'
 export const BUNDLED_OPENCODE_SKILL_PATH = 'opencode/skills/use-foggle-analytics/SKILL.md'
 export const OPENCODE_PLUGIN_LICENSE_PATH = 'opencode/LICENSE'
 export const HELD_LEGAL_PAGE_PATTERN = /foggle\.turinglamarr\.xyz\/(?:privacy|terms|support)\b/
 
-const DEVELOPMENT_HOST_MARKERS = [DEVELOPMENT_MCP_HOST_MARKER, DEVELOPMENT_FOGGLE_HOST_MARKER]
-const DEVELOPMENT_HOST_FILE_PATTERN = /\.(?:json|md|ts|js|toml)$/
+const PLUGIN_HOST_FILE_PATTERN = /\.(?:json|md|ts|js|toml)$/
+const TURINGLAMARR_HOST_PATTERN =
+  /(?<![A-Za-z0-9-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*turinglamarr\.xyz)(?![A-Za-z0-9-])/gi
 
 const MANIFEST_FILES = [
   '.cursor-plugin/plugin.json',
@@ -240,14 +240,26 @@ function oauthProblems(sharedMcp) {
   return [...typeProblem, ...clientProblem, ...urlProblems]
 }
 
-function developmentHostProblems(pluginRoot, pluginFiles) {
+function normalizedHostname(hostname) {
+  return hostname.toLowerCase().replace(/\.$/, '')
+}
+
+function pluginHostnamesInText(fileText) {
+  return [...fileText.matchAll(TURINGLAMARR_HOST_PATTERN)].map((match) => normalizedHostname(match[1]))
+}
+
+function uniqueHostnames(hostnames) {
+  return [...new Set(hostnames)]
+}
+
+function unexpectedPluginHostProblems(pluginRoot, pluginFiles) {
   return pluginFiles
-    .filter((relativePath) => DEVELOPMENT_HOST_FILE_PATTERN.test(relativePath))
+    .filter((relativePath) => PLUGIN_HOST_FILE_PATTERN.test(relativePath))
     .flatMap((relativePath) => {
-      const fileText = readPluginFile(pluginRoot, relativePath)
-      return DEVELOPMENT_HOST_MARKERS.filter((marker) => fileText.includes(marker)).map(
-        (marker) => `${relativePath}: contains the development host ${marker}`,
-      )
+      const hostnames = uniqueHostnames(pluginHostnamesInText(readPluginFile(pluginRoot, relativePath)))
+      return hostnames
+        .filter((hostname) => !ALLOWED_PLUGIN_HOSTS.includes(hostname))
+        .map((hostname) => `${relativePath}: hostname ${hostname} is not an allowed plugin host`)
     })
 }
 
@@ -333,7 +345,7 @@ export function checkPluginManifests(repoRoot) {
     ...declaredServerProblems('.mcp.json', manifests['.mcp.json'], 'http'),
     ...registryRemoteProblems(manifests['server.json']),
     ...oauthProblems(manifests['mcp.json']),
-    ...developmentHostProblems(pluginRoot, pluginFiles),
+    ...unexpectedPluginHostProblems(pluginRoot, pluginFiles),
     ...heldLegalPageProblems(pluginRoot, pluginFiles),
     ...skillProblems(pluginRoot, pluginFiles),
     ...licenseProblems(pluginRoot),
