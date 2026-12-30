@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { GLOBAL_TAB_SUBTITLES, GlobalFreshnessNote, GlobalStudioView } from '../dashboard/src/GlobalStudioViews.tsx'
 import { parseRollupReadData, type RollupReadData, type RollupRow } from '../dashboard/src/rollups.ts'
+import { studioAuditSettings } from '../dashboard/src/studioAuditSettings.ts'
 import { liveGlobalLoadState, type GlobalLoadState, type StudioTab } from '../dashboard/src/studioDataset.ts'
 
 const BANNED_GLOBAL_COPY =
@@ -15,6 +16,11 @@ const snapshot = parseRollupReadData(
   JSON.parse(readFileSync(new URL('../fixtures/studio-public-rollups.json', import.meta.url), 'utf8')),
 ) as RollupReadData
 
+const auditSettings = studioAuditSettings(
+  { inputs: {}, outputs: {} },
+  ['help.link', 'wallet.balance'].map((id) => ({ id, patterns: [`src/${id}.ts`] })),
+)
+
 function row(metric: string, dimension: string, counts: number): RollupRow {
   return { date: '2026-12-28', metric, dimension, counts, uniqueUsers: 6, minUsers: 6, updatedAt: 1_767_000_100_000 }
 }
@@ -25,7 +31,7 @@ function render(load: GlobalLoadState, tab: StudioTab = 'widgets'): string {
     createElement(
       Fragment,
       null,
-      createElement(GlobalStudioView, { dataset, tab, onRefresh: () => undefined, onUsePersonalized: () => undefined }),
+      createElement(GlobalStudioView, { dataset, tab, onRefresh: () => undefined, onUsePersonalized: () => undefined, renderAnalyzeView: (analyzeTab) => `shared ${analyzeTab} view` }),
       createElement(GlobalFreshnessNote, { dataset }),
     ),
   )
@@ -36,16 +42,17 @@ function textOf(markup: string): string {
 }
 
 function renderLive(tab: StudioTab, data: RollupReadData = snapshot): string {
-  return render(liveGlobalLoadState(data), tab)
+  return render(liveGlobalLoadState(data, auditSettings), tab)
 }
 
 describe('Global tab views', () => {
   it.each(TABS)('renders %s with the scope summary, plain copy, and no inline styles', (tab) => {
     const markup = renderLive(tab)
     const text = textOf(markup)
-    expect(text).toContain('Global · All visitors · Overall totals')
+    expect(text).toContain('Global · All visitors · All builds')
     expect(text).toContain('Window 2026-12-23 to 2026-12-29')
-    expect(text).toContain('Route /studio/')
+    expect(text).toContain('2 of 2 widgets published · 86.4% events visible')
+    expect(text).toContain('Privacy floor ≥ 5 visitors')
     expect(text).toContain('New activity can take a minute or two to show up.')
     expect(text).not.toMatch(BANNED_GLOBAL_COPY)
     expect(GLOBAL_TAB_SUBTITLES[tab]).not.toMatch(BANNED_GLOBAL_COPY)
@@ -54,22 +61,22 @@ describe('Global tab views', () => {
   })
 
   it('renders one ranked widget table with relative bars and the published-days note', () => {
-    const markup = renderLive('widgets')
+    const markup = renderLive('overview')
     const text = textOf(markup)
-    expect(markup.match(/<table/g)).toHaveLength(1)
+    expect(markup.match(/<table/g)).toHaveLength(2)
     expect(markup).toContain('<rect width="100.0%"')
     expect(markup).toContain('<rect width="55.4%"')
     expect(text).toContain('7 widgets · 285 widget events')
     expect(text).toContain('help.link 92 32.3%')
     expect(text).toContain('All visible widgets (7) 285 100.0%')
     expect(text).toContain(
-      'Totals add up each widget’s published days, meaning days with at least 5 visitors. Share is of 285 visible widget events. Per-widget CTR stays in Personalized.',
+      'Totals add up each widget’s published days, meaning days with at least 5 visitors. Share is of 285 visible widget events.',
     )
     expect(text).not.toContain('Visitors')
   })
 
   it('renders the event reconciliation through to the route total', () => {
-    const markup = renderLive('events')
+    const markup = renderLive('overview')
     const text = textOf(markup)
     expect(text).toContain('Impression 153 31.0%')
     expect(text).toContain('Visible event kinds (5) 427 86.4%')
@@ -79,15 +86,20 @@ describe('Global tab views', () => {
   })
 
   it('keeps the suppressed row visible at zero', () => {
-    const text = textOf(renderLive('events', { ...snapshot, rollups: [row('route', '/studio/', 40), row('kind', 'load', 40)] }))
+    const text = textOf(renderLive('overview', { ...snapshot, rollups: [row('route', '/studio/', 40), row('kind', 'load', 40)] }))
     expect(text).toContain('not in a visible event-kind row 0 0.0%')
     expect(text).toContain('Last updated Dec 29, 2025')
   })
 
-  it('explains a missing route total instead of showing 100.0% of nothing', () => {
-    const text = textOf(renderLive('events', { ...snapshot, rollups: [row('route', '/studio/', 0), row('kind', 'load', 20)] }))
-    expect(text).toContain('A complete route total is not available')
+  it('omits the visible share when the route total is missing', () => {
+    const text = textOf(renderLive('overview', { ...snapshot, rollups: [row('route', '/studio/', 0), row('kind', 'load', 20)] }))
+    expect(text).not.toContain('events visible')
     expect(text).not.toContain('Route total')
+  })
+
+  it('hands Widgets and Events to the shared views', () => {
+    expect(textOf(renderLive('widgets'))).toContain('shared widgets view')
+    expect(textOf(renderLive('events'))).toContain('shared events view')
   })
 
   it('renders four observation cards and what stays in Personalized', () => {
@@ -113,7 +125,7 @@ describe('Global tab views', () => {
   })
 
   it('shows the empty state when only the active tab has no data', () => {
-    expect(textOf(renderLive('widgets', { ...snapshot, rollups: [row('route', '/studio/', 40)] }))).toContain(
+    expect(textOf(renderLive('overview', { ...snapshot, rollups: [{ ...row('vital', 'LCP', 6), p75: 120 }] }))).toContain(
       'No public activity is showing yet',
     )
   })
@@ -121,7 +133,7 @@ describe('Global tab views', () => {
   it('keeps the loading, error, and offline states without the scope summary', () => {
     const loading = render({ status: 'loading' })
     expect(loading).toContain('Loading public sample data')
-    expect(loading).not.toContain('Global scope summary')
+    expect(loading).not.toContain('Global coverage and confidence')
     const failed = render({ status: 'error', message: 'Try Refresh in a moment.' })
     expect(failed).toContain('Couldn’t load public sample data')
     expect(failed).toContain('role="alert"')

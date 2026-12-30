@@ -321,8 +321,8 @@ describe('studio strict self CSP and public Global rollups', () => {
         const badges = page.locator('.studio-nav-badge')
         const activeTab = navigation.locator('[aria-current="page"] .studio-nav-text')
         const tabs = [
-          { label: 'Widgets', globalHeading: 'Widget totals' },
-          { label: 'Events', globalHeading: 'Event-kind totals' },
+          { label: 'Widgets', globalHeading: 'Widget allocation & usage' },
+          { label: 'Events', globalHeading: 'Aggregate breakdown' },
           { label: 'Suggestions', globalHeading: 'What stays in Personalized' },
         ]
 
@@ -332,7 +332,7 @@ describe('studio strict self CSP and public Global rollups', () => {
           await scopeToggle.getByRole('button', { name: 'Global' }).click()
           await page.getByRole('heading', { name: globalHeading }).waitFor()
           expect(await activeTab.innerText()).toBe(label)
-          expect(await badges.count()).toBe(0)
+          expect(await badges.allInnerTexts()).toEqual(['4', '7', '494'])
           expect((await renderedAudit(page)).inlineStyles).toBe(0)
           expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
           await scopeToggle.getByRole('button', { name: 'Personalized' }).click()
@@ -345,14 +345,14 @@ describe('studio strict self CSP and public Global rollups', () => {
         const reconciliation = await page.getByRole('group', { name: 'Reconciliation to the route total' }).innerText()
         expect(reconciliation.replace(/\s+/g, ' ')).toContain('Route total /studio/ 494 100.0%')
 
-        for (const viewport of [
-          { width: 1440, height: 900 },
-          { width: 390, height: 844 },
-          { width: 360, height: 800 },
+        for (const { toggleHeight, ...viewport } of [
+          { width: 1440, height: 900, toggleHeight: 28 },
+          { width: 390, height: 844, toggleHeight: 44 },
+          { width: 360, height: 800, toggleHeight: 44 },
         ]) {
           await page.setViewportSize(viewport)
           const toggleBox = await scopeToggle.getByRole('button', { name: 'Global' }).boundingBox()
-          expect(toggleBox?.height).toBeGreaterThanOrEqual(44)
+          expect(toggleBox?.height).toBe(toggleHeight)
           const overflow = await page.evaluate(
             () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
           )

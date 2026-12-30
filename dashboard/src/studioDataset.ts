@@ -1,9 +1,16 @@
 import type { AuditReport, Suggestion } from '@foggle/audit'
 import type { WebEventView } from '@foggle/web'
 import type { CloudConfig } from '../../demo/src/cloudConfig.js'
+import { buildGlobalAudit, type GlobalAudit } from './globalAudit.js'
 import { observationsFromOverallTotals, type GlobalObservation } from './globalObservations.js'
-import { aggregateOverallTotals, type GlobalOverallTotals } from './globalOverallTotals.js'
+import {
+  aggregateOverallTotals,
+  hasPublicActivity,
+  totalEventCount,
+  type GlobalOverallTotals,
+} from './globalOverallTotals.js'
 import type { RollupReadData, RollupReadResult } from './rollups.js'
+import type { StudioAuditSettings } from './studioAuditSettings.js'
 
 export type StudioTab = 'demo' | 'overview' | 'suggestions' | 'widgets' | 'events'
 export type StudioScope = 'personalized' | 'global'
@@ -16,15 +23,18 @@ export interface PersonalizedStudioDataset {
   readonly auditSuggestions: Suggestion[]
 }
 
+export interface LiveGlobalLoadState {
+  readonly status: 'live'
+  readonly totals: GlobalOverallTotals
+  readonly observations: readonly GlobalObservation[]
+  readonly audit: GlobalAudit
+}
+
 export type GlobalLoadState =
   | { readonly status: 'offline' }
   | { readonly status: 'loading' }
   | { readonly status: 'error'; readonly message: string }
-  | {
-      readonly status: 'live'
-      readonly totals: GlobalOverallTotals
-      readonly observations: readonly GlobalObservation[]
-    }
+  | LiveGlobalLoadState
 
 export interface GlobalStudioDataset {
   readonly scope: 'global'
@@ -52,14 +62,29 @@ export function studioNavigationReducer(navigation: StudioNavigation, action: St
   return { ...navigation, scope: action.scope }
 }
 
-export function globalLoadStateFromResult(result: RollupReadResult): GlobalLoadState {
+export function globalLoadStateFromResult(result: RollupReadResult, settings: StudioAuditSettings): GlobalLoadState {
   if (!result.ok) return { status: 'error', message: result.error }
-  return liveGlobalLoadState(result.data)
+  return liveGlobalLoadState(result.data, settings)
 }
 
-export function liveGlobalLoadState(data: RollupReadData): GlobalLoadState {
+export function liveGlobalLoadState(data: RollupReadData, settings: StudioAuditSettings): LiveGlobalLoadState {
   const totals = aggregateOverallTotals(data)
-  return { status: 'live', totals, observations: observationsFromOverallTotals(totals) }
+  return {
+    status: 'live',
+    totals,
+    observations: observationsFromOverallTotals(totals),
+    audit: buildGlobalAudit(data.rollups, settings, totals.latestUpdatedAtMilliseconds),
+  }
+}
+
+export function hasGlobalActivity(load: LiveGlobalLoadState): boolean {
+  return hasPublicActivity(load.totals) || load.audit.status === 'collected'
+}
+
+export function publishedWidgetCount({ audit, totals }: LiveGlobalLoadState): number {
+  if (audit.status === 'collected') return audit.publishedWidgetCount
+  const activeIds = new Set(totals.widgets.widgets.map((widget) => widget.name))
+  return audit.auditReport.widgets.filter((widget) => activeIds.has(widget.id)).length
 }
 
 export function globalLoadStateFor(config: CloudConfig, load: GlobalLoadState): GlobalLoadState {
@@ -75,8 +100,17 @@ export function selectStudioDataset(
   return scope === 'global' ? global : personalized
 }
 
+function globalNavigationBadges(load: GlobalLoadState): NavigationBadges {
+  if (load.status !== 'live' || !hasGlobalActivity(load)) return {}
+  return {
+    suggestions: load.audit.status === 'collected' ? load.audit.auditSuggestions.length : load.observations.length,
+    widgets: load.audit.auditReport.widgets.length,
+    events: totalEventCount(load.totals.events),
+  }
+}
+
 export function navigationBadgesFor(dataset: StudioDataset): NavigationBadges {
-  if (dataset.scope === 'global') return {}
+  if (dataset.scope === 'global') return globalNavigationBadges(dataset.load)
   return {
     suggestions: dataset.auditSuggestions.length,
     widgets: dataset.auditReport.widgets.length,

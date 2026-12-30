@@ -6,6 +6,7 @@ export interface RollupRow {
   readonly uniqueUsers: number
   readonly minUsers: number
   readonly p75?: number
+  readonly positionHistogram?: Readonly<Record<string, number>>
   readonly updatedAt: number
 }
 
@@ -29,6 +30,20 @@ function readNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+const POSITION_KEY = /^-?\d+$/
+
+function isPositionBucket([position, count]: readonly [string, unknown]): boolean {
+  const bucketCount = readNumber(count)
+  return POSITION_KEY.test(position) && bucketCount !== undefined && bucketCount >= 0
+}
+
+function readPositionHistogram(value: unknown): Readonly<Record<string, number>> | undefined {
+  if (!isRecord(value)) return undefined
+  const buckets = Object.entries(value)
+  if (!buckets.every(isPositionBucket)) return undefined
+  return Object.fromEntries(buckets.map(([position, count]) => [String(Number(position)), Number(count)]))
+}
+
 function parseRollupRow(value: unknown): RollupRow | null {
   if (!isRecord(value)) return null
   const date = typeof value.date === 'string' ? value.date : ''
@@ -49,6 +64,7 @@ function parseRollupRow(value: unknown): RollupRow | null {
     return null
   }
   const p75 = readNumber(value.p75)
+  const positionHistogram = readPositionHistogram(value.positionHistogram)
   return {
     date,
     metric,
@@ -58,6 +74,7 @@ function parseRollupRow(value: unknown): RollupRow | null {
     minUsers,
     updatedAt,
     ...(p75 === undefined ? {} : { p75 }),
+    ...(positionHistogram === undefined ? {} : { positionHistogram }),
   }
 }
 

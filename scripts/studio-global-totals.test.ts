@@ -14,6 +14,7 @@ import {
   sumEventCounts,
   type RankedEventTotal,
 } from '../dashboard/src/globalOverallTotals.ts'
+import { studioAuditSettings } from '../dashboard/src/studioAuditSettings.ts'
 import { parseRollupReadData, type RollupReadData, type RollupRow } from '../dashboard/src/rollups.ts'
 import {
   INITIAL_STUDIO_NAVIGATION,
@@ -34,6 +35,7 @@ const snapshot = parseRollupReadData(
 ) as RollupReadData
 
 const snapshotTotals = aggregateOverallTotals(snapshot)
+const auditSettings = studioAuditSettings({ inputs: {}, outputs: {} }, [{ id: 'help.link', patterns: ['src/help.ts'] }])
 
 function row(date: string, metric: string, dimension: string, counts: number, extra: Partial<RollupRow> = {}): RollupRow {
   return { date, metric, dimension, counts, uniqueUsers: 11, minUsers: 11, updatedAt: 1_000, ...extra }
@@ -251,7 +253,7 @@ describe('studio dataset and navigation', () => {
     auditReport: { widgets: [{}, {}] } as unknown as AuditReport,
     auditSuggestions: [{}] as unknown as readonly Suggestion[],
   }
-  const global: GlobalStudioDataset = { scope: 'global', buildId: 'build-1', load: liveGlobalLoadState(snapshot) }
+  const global: GlobalStudioDataset = { scope: 'global', buildId: 'build-1', load: liveGlobalLoadState(snapshot, auditSettings) }
   const config = { ingestUrl: '', writeKey: '', apiUrl: 'https://api.example.test', cognitoDomain: '', clientId: '', projectId: '' }
 
   it('selects the dataset for the active scope and keeps local data out of Global', () => {
@@ -261,9 +263,10 @@ describe('studio dataset and navigation', () => {
     expect(selectStudioDataset('personalized', personalized, global)).toBe(personalized)
   })
 
-  it('shows count badges in Personalized and hides them in Global', () => {
+  it('shows count badges for the active scope', () => {
     expect(navigationBadgesFor(personalized)).toEqual({ suggestions: 1, widgets: 2, events: 3 })
-    expect(navigationBadgesFor(global)).toEqual({})
+    expect(navigationBadgesFor(global)).toEqual({ suggestions: 4, widgets: 1, events: 494 })
+    expect(navigationBadgesFor({ ...global, load: { status: 'loading' } })).toEqual({})
   })
 
   it.each<StudioTab>(['demo', 'overview', 'suggestions', 'widgets', 'events'])('stays on %s across scope changes', (tab) => {
@@ -276,7 +279,7 @@ describe('studio dataset and navigation', () => {
   it('maps fetch results and missing config to load states', () => {
     expect(globalLoadStateFor({ ...config, apiUrl: '' }, { status: 'loading' })).toEqual({ status: 'offline' })
     expect(globalLoadStateFor(config, { status: 'loading' })).toEqual({ status: 'loading' })
-    expect(globalLoadStateFromResult({ ok: false, status: 503, error: 'down' })).toEqual({ status: 'error', message: 'down' })
-    expect(globalLoadStateFromResult({ ok: true, data: snapshot })).toMatchObject({ status: 'live', totals: snapshotTotals })
+    expect(globalLoadStateFromResult({ ok: false, status: 503, error: 'down' }, auditSettings)).toEqual({ status: 'error', message: 'down' })
+    expect(globalLoadStateFromResult({ ok: true, data: snapshot }, auditSettings)).toMatchObject({ status: 'live', totals: snapshotTotals })
   })
 })
