@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { analyze, createAgentPlan, renderAgentBrief, suggestWidgets } from '@foggle/audit'
@@ -26,6 +26,14 @@ import { cloudConfigFromDefines, loadCloudConfig } from '../../demo/src/cloudCon
 import type { CloudConfig } from '../../demo/src/cloudConfig'
 import { useLiveDemo } from '../../demo/src/useLiveDemo'
 import type { DemoController } from '../../demo/src/useLiveDemo'
+import { EventPayloadDisclosure, EventPayloadInspector } from '../../demo/src/EventPayloadInspector'
+import {
+  countPayloadFields,
+  eventSlotId,
+  formatPreviewValue,
+  matchesWidgetOrSlot,
+  metadataPreview,
+} from '../../demo/src/eventPayload'
 import { GLOBAL_TAB_SUBTITLES, GlobalFreshnessNote, GlobalStudioView } from './GlobalStudioViews'
 import type { GlobalAnalyzeTab } from './GlobalStudioViews'
 import {
@@ -535,18 +543,38 @@ function eventTokens(event: FoggleEvent): EventToken[] {
   return tokens
 }
 
-function EventDetail({ event }: { event: FoggleEvent }) {
-  const tokens = eventTokens(event)
-  if (tokens.length === 0) return <span className="studio-muted">n/a</span>
+function storedEventFor(storedById: ReadonlyMap<string, FoggleEventV2>, view: FoggleEvent): FoggleEventV2 {
+  return storedById.get(view.id) ?? { id: view.id, ts: view.ts, v: 2, event: view.event }
+}
+
+function slotToken(slot: string | undefined): EventToken[] {
+  if (slot === undefined) return []
+  return [{ label: 'slot', value: slot }]
+}
+
+function EventDetail({ event, stored }: { event: FoggleEvent; stored: FoggleEventV2 }) {
+  const tokens = [...eventTokens(event), ...slotToken(eventSlotId(stored))]
+  const preview = metadataPreview(stored)
   return (
-    <>
+    <div className="studio-ev-tokens">
+      {tokens.length === 0 && preview.shown.length === 0 && <span className="studio-muted">n/a</span>}
       {tokens.map((token, index) => (
         <span className="studio-ev-token" key={`${token.label}-${index}`}>
           <em>{token.label}</em>
           {token.value}
         </span>
       ))}
-    </>
+      {preview.shown.map((entry) => (
+        <span className="studio-ev-token studio-ev-token-metadata" key={`metadata-${entry.name}`} title={`${entry.name}: ${formatPreviewValue(entry.value)}`}>
+          <em>{entry.name}</em>
+          {formatPreviewValue(entry.value)}
+        </span>
+      ))}
+      {preview.hiddenCount > 0 && (
+        <span className="studio-ev-token studio-ev-token-more">+{preview.hiddenCount} more metadata</span>
+      )}
+      <span className="studio-ev-field-count">{countPayloadFields(stored)} fields</span>
+    </div>
   )
 }
 
@@ -969,6 +997,7 @@ function OverviewView({
   report,
   suggestions,
   events,
+  storedEvents,
   consent,
   onOpenDemo,
   onOpenSuggestions,
@@ -977,6 +1006,7 @@ function OverviewView({
   report: AuditReport
   suggestions: Suggestion[]
   events: FoggleEvent[]
+  storedEvents: readonly FoggleEventV2[]
   consent: boolean
   onOpenDemo: () => void
   onOpenSuggestions: (filter: SuggestionFilter) => void
@@ -1027,6 +1057,7 @@ function OverviewView({
 
   const topSuggestions = suggestions.slice(0, 3)
   const recent = useMemo(() => [...events].reverse().slice(0, 5), [events])
+  const storedById = useMemo(() => new Map(storedEvents.map((stored) => [stored.id, stored])), [storedEvents])
 
   const metrics: Array<{
     icon: IconName
@@ -1364,8 +1395,9 @@ function OverviewView({
                 </span>
                 <code className="studio-recent-widget">{event.widget ?? 'n/a'}</code>
                 <span className="studio-recent-detail">
-                  <EventDetail event={event} />
+                  <EventDetail event={event} stored={storedEventFor(storedById, event)} />
                 </span>
+                <EventPayloadDisclosure event={storedEventFor(storedById, event)} />
               </li>
             ))}
           </ul>
@@ -2240,9 +2272,25 @@ function WidgetsView({
 
 const MAX_VISIBLE_EVENTS = 120
 
+interface EventWidgetFilter {
+  readonly widgetOrSlot: string
+}
+
 type EventsSource =
-  | { readonly scope: 'personalized'; readonly events: FoggleEvent[] }
-  | { readonly scope: 'global'; readonly totals: GlobalOverallTotals; readonly onUsePersonalized: () => void }
+  | {
+      readonly scope: 'personalized'
+      readonly events: FoggleEvent[]
+      readonly storedEvents: readonly FoggleEventV2[]
+      readonly widgetFilter: EventWidgetFilter | null
+      readonly onClearWidgetFilter: () => void
+    }
+  | {
+      readonly scope: 'global'
+      readonly totals: GlobalOverallTotals
+      readonly localEventCount: number
+      readonly onUsePersonalized: () => void
+      readonly onOpenLocalEvents: (widgetOrSlot: string | null) => void
+    }
 
 const NO_EVENTS: FoggleEvent[] = []
 
@@ -2301,23 +2349,166 @@ function EventsView({ source }: { source: EventsSource }) {
       </section>
 
       {source.scope === 'global' ? (
-        <GlobalEventsBreakdown totals={source.totals} labelFor={widgetLabel} onUsePersonalized={source.onUsePersonalized} />
+        <GlobalEventsBreakdown
+          totals={source.totals}
+          labelFor={widgetLabel}
+          onUsePersonalized={source.onUsePersonalized}
+          localEventCount={source.localEventCount}
+          onOpenLocalEvents={source.onOpenLocalEvents}
+        />
       ) : (
-        <LocalEventLog events={events} counts={counts} />
+        <LocalEventLog
+          events={events}
+          storedEvents={source.storedEvents}
+          counts={counts}
+          widgetFilter={source.widgetFilter}
+          onClearWidgetFilter={source.onClearWidgetFilter}
+        />
       )}
     </div>
   )
 }
 
-function LocalEventLog({ events, counts }: { events: FoggleEvent[]; counts: Record<FoggleEventKind, number> }) {
+interface StoredEventRow {
+  readonly view: FoggleEvent
+  readonly stored: FoggleEventV2
+}
+
+function storedRowsNewestFirst(events: FoggleEvent[], storedEvents: readonly FoggleEventV2[]): StoredEventRow[] {
+  return events.map((view, index) => ({ view, stored: storedEvents[index] as FoggleEventV2 })).toReversed()
+}
+
+function matchesRowWidget(row: StoredEventRow, widgetFilter: EventWidgetFilter | null): boolean {
+  if (widgetFilter === null) return true
+  return matchesWidgetOrSlot(row.stored, widgetFilter.widgetOrSlot)
+}
+
+function matchesRowKind(row: StoredEventRow, filter: 'all' | FoggleEventKind): boolean {
+  if (filter === 'all') return true
+  return row.view.kind === filter
+}
+
+function toggledIds(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  if (!current.has(id)) return new Set([...current, id])
+  return new Set([...current].filter((existing) => existing !== id))
+}
+
+function WidgetFilterChip({
+  widgetFilter,
+  onClearWidgetFilter,
+}: {
+  widgetFilter: EventWidgetFilter | null
+  onClearWidgetFilter: () => void
+}) {
+  if (widgetFilter === null) return null
+  return (
+    <div className="studio-ev-widget-filter" role="status">
+      <span>
+        Showing events for widget or slot <code>{widgetFilter.widgetOrSlot}</code>
+      </span>
+      <button type="button" className="studio-ev-widget-filter-clear" onClick={onClearWidgetFilter}>
+        Show all events
+      </button>
+    </div>
+  )
+}
+
+function EventLogRow({
+  row,
+  expanded,
+  onToggle,
+}: {
+  row: StoredEventRow
+  expanded: boolean
+  onToggle: (id: string) => void
+}) {
+  const { view, stored } = row
+  const detailsId = `studio-event-details-${stored.id}`
+  return (
+    <Fragment>
+      <tr className={expanded ? 'studio-ev-row is-expanded' : 'studio-ev-row'}>
+        <td className="studio-ev-time" title={formatDateTime(view.ts)}>
+          <time dateTime={new Date(view.ts).toISOString()}>{formatTime(view.ts)}</time>
+        </td>
+        <td>
+          <span className={`studio-ev-kind studio-ev-kind-${view.kind ?? 'unknown'}`}>
+            <Icon name={EVENT_KIND_ICON[view.kind ?? 'navigation']} size={13} />
+            {EVENT_KIND_LABEL[view.kind ?? 'navigation']}
+          </span>
+        </td>
+        <td>
+          {view.widget ? (
+            <>
+              <strong className="studio-ev-widget-name">{widgetLabel(view.widget)}</strong>
+              <code className="studio-widget-code">{view.widget}</code>
+            </>
+          ) : (
+            <code className="studio-ev-widget-name">{view.route ?? 'app'}</code>
+          )}
+        </td>
+        <td className="studio-ev-detail">
+          <EventDetail event={view} stored={stored} />
+        </td>
+        <td className="studio-ev-route">
+          <code>{view.route ?? 'n/a'}</code>
+        </td>
+        <td className="studio-ev-meta">
+          <code>{view.buildId ?? 'n/a'}</code>
+          <span>sample {view.sampleRate ?? 1}</span>
+        </td>
+        <td className="studio-ev-expand">
+          <button
+            type="button"
+            className="studio-ev-expand-button"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => onToggle(stored.id)}
+          >
+            <span className="studio-ev-expand-caret" aria-hidden="true">
+              {expanded ? '▾' : '▸'}
+            </span>
+            {expanded ? 'Hide' : 'Details'}
+          </button>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="studio-ev-details-row" id={detailsId}>
+          <td colSpan={7}>
+            <EventPayloadInspector event={stored} />
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  )
+}
+
+function LocalEventLog({
+  events,
+  storedEvents,
+  counts,
+  widgetFilter,
+  onClearWidgetFilter,
+}: {
+  events: FoggleEvent[]
+  storedEvents: readonly FoggleEventV2[]
+  counts: Record<FoggleEventKind, number>
+  widgetFilter: EventWidgetFilter | null
+  onClearWidgetFilter: () => void
+}) {
   const [filter, setFilter] = useState<'all' | FoggleEventKind>('all')
-  const newestFirst = useMemo(() => [...events].reverse(), [events])
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set())
+  const newestFirst = useMemo(() => storedRowsNewestFirst(events, storedEvents), [events, storedEvents])
+  const widgetScoped = useMemo(
+    () => newestFirst.filter((row) => matchesRowWidget(row, widgetFilter)),
+    [newestFirst, widgetFilter],
+  )
   const visible = useMemo(
-    () => (filter === 'all' ? newestFirst : newestFirst.filter((event) => event.kind === filter)),
-    [filter, newestFirst],
+    () => widgetScoped.filter((row) => matchesRowKind(row, filter)),
+    [filter, widgetScoped],
   )
   const displayed = visible.slice(0, MAX_VISIBLE_EVENTS)
   const filters: Array<'all' | FoggleEventKind> = ['all', ...EVENT_KINDS]
+  const toggleExpanded = (id: string) => setExpandedIds((current) => toggledIds(current, id))
 
   return (
       <section className="studio-panel studio-panel-flush" aria-label="Event log">
@@ -2326,7 +2517,8 @@ function LocalEventLog({ events, counts }: { events: FoggleEvent[]; counts: Reco
             <h2 className="studio-panel-title">Raw event stream</h2>
             <p className="studio-panel-sub">
               Newest first. Every row is an event the provider emitted, carrying{' '}
-              <code>buildId</code> and <code>sampleRate</code>; nothing is synthesized here.
+              <code>buildId</code> and <code>sampleRate</code>; nothing is synthesized here. Open{' '}
+              <strong>Details</strong> on any row to see every event field, every metadata key, and the raw JSON.
             </p>
           </div>
           <div className="studio-panel-tags">
@@ -2357,11 +2549,13 @@ function LocalEventLog({ events, counts }: { events: FoggleEvent[]; counts: Reco
               />
               {kind === 'all' ? 'All' : EVENT_KIND_LABEL[kind]}
               <span className="studio-filter-count">
-                {kind === 'all' ? events.length : counts[kind]}
+                {kind === 'all' ? widgetScoped.length : widgetScoped.filter((row) => row.view.kind === kind).length}
               </span>
             </button>
           ))}
         </div>
+
+        <WidgetFilterChip widgetFilter={widgetFilter} onClearWidgetFilter={onClearWidgetFilter} />
 
         {displayed.length === 0 ? (
           <div className="studio-panel-pad">
@@ -2371,7 +2565,7 @@ function LocalEventLog({ events, counts }: { events: FoggleEvent[]; counts: Reco
             >
               {events.length === 0
                 ? 'Open the live demo and scroll the feed. Impressions land after a widget stays half-visible for a second; clicks, remote loads and vitals follow. Event capture must be on.'
-                : 'No events of this kind have been captured in this browser yet. Pick another filter or reset the demo to start fresh.'}
+                : 'No events match this filter in this browser yet. Pick another filter or reset the demo to start fresh.'}
             </EmptyState>
           </div>
         ) : (
@@ -2390,41 +2584,19 @@ function LocalEventLog({ events, counts }: { events: FoggleEvent[]; counts: Reco
                   <th scope="col">Detail</th>
                   <th scope="col">Route</th>
                   <th scope="col">Build · sample</th>
+                  <th scope="col">
+                    <span className="studio-visually-hidden">Event details</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {displayed.map((event) => (
-                  <tr key={event.id}>
-                    <td className="studio-ev-time" title={formatDateTime(event.ts)}>
-                      <time dateTime={new Date(event.ts).toISOString()}>{formatTime(event.ts)}</time>
-                    </td>
-                    <td>
-                      <span className={`studio-ev-kind studio-ev-kind-${event.kind ?? 'unknown'}`}>
-                        <Icon name={EVENT_KIND_ICON[event.kind ?? 'navigation']} size={13} />
-                        {EVENT_KIND_LABEL[event.kind ?? 'navigation']}
-                      </span>
-                    </td>
-                    <td>
-                      {event.widget ? (
-                        <>
-                          <strong className="studio-ev-widget-name">{widgetLabel(event.widget)}</strong>
-                          <code className="studio-widget-code">{event.widget}</code>
-                        </>
-                      ) : (
-                        <code className="studio-ev-widget-name">{event.route ?? 'app'}</code>
-                      )}
-                    </td>
-                    <td className="studio-ev-detail">
-                      <EventDetail event={event} />
-                    </td>
-                    <td className="studio-ev-route">
-                      <code>{event.route ?? 'n/a'}</code>
-                    </td>
-                    <td className="studio-ev-meta">
-                      <code>{event.buildId ?? 'n/a'}</code>
-                      <span>sample {event.sampleRate ?? 1}</span>
-                    </td>
-                  </tr>
+                {displayed.map((row) => (
+                  <EventLogRow
+                    key={row.stored.id}
+                    row={row}
+                    expanded={expandedIds.has(row.stored.id)}
+                    onToggle={toggleExpanded}
+                  />
                 ))}
               </tbody>
             </table>
@@ -2449,6 +2621,7 @@ function App() {
   const [{ tab, scope }, navigate] = useReducer(studioNavigationReducer, INITIAL_STUDIO_NAVIGATION)
   const [suggestionFilter, setSuggestionFilter] = useState<SuggestionFilter>('all')
   const [focusWidget, setFocusWidget] = useState<string | null>(null)
+  const [eventWidgetFilter, setEventWidgetFilter] = useState<EventWidgetFilter | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>(cloudConfigFromDefines)
   const [globalLoad, setGlobalLoad] = useState<GlobalLoadState>({ status: 'loading' })
@@ -2479,12 +2652,21 @@ function App() {
 
   const selectTab = (next: Tab) => {
     setFocusWidget(null)
+    setEventWidgetFilter(null)
     navigate({ type: 'select-tab', tab: next })
   }
 
   const selectScope = (next: Scope) => {
     setFocusWidget(null)
+    setEventWidgetFilter(null)
     navigate({ type: 'select-scope', scope: next })
+  }
+
+  const openLocalEvents = (widgetOrSlot: string | null) => {
+    setFocusWidget(null)
+    setEventWidgetFilter(widgetOrSlot === null ? null : { widgetOrSlot })
+    navigate({ type: 'select-scope', scope: 'personalized' })
+    navigate({ type: 'select-tab', tab: 'events' })
   }
 
   const showInWidgets = (widgetId: string) => {
@@ -2563,7 +2745,17 @@ function App() {
 
   const renderGlobalAnalyzeView = (analyzeTab: GlobalAnalyzeTab, { audit, totals }: LiveGlobalLoadState) => {
     if (analyzeTab === 'events') {
-      return <EventsView source={{ scope: 'global', totals, onUsePersonalized: usePersonalized }} />
+      return (
+        <EventsView
+          source={{
+            scope: 'global',
+            totals,
+            localEventCount: controller.events.length,
+            onUsePersonalized: usePersonalized,
+            onOpenLocalEvents: openLocalEvents,
+          }}
+        />
+      )
     }
     if (analyzeTab === 'widgets') {
       return (
@@ -2666,6 +2858,7 @@ function App() {
                   report={dataset.auditReport}
                   suggestions={dataset.auditSuggestions}
                   events={deferredEvents}
+                  storedEvents={controller.events}
                   consent={controller.consent}
                   onOpenDemo={() => selectTab('demo')}
                   onOpenSuggestions={openSuggestions}
@@ -2688,7 +2881,17 @@ function App() {
 
               {tab === 'widgets' && <WidgetsView report={dataset.auditReport} focusWidget={focusWidget} />}
 
-              {tab === 'events' && <EventsView source={{ scope: 'personalized', events: dataset.localEvents }} />}
+              {tab === 'events' && (
+                <EventsView
+                  source={{
+                    scope: 'personalized',
+                    events: dataset.localEvents,
+                    storedEvents: controller.events,
+                    widgetFilter: eventWidgetFilter,
+                    onClearWidgetFilter: () => setEventWidgetFilter(null),
+                  }}
+                />
+              )}
             </>
           )}
 

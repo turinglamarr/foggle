@@ -8,6 +8,7 @@ import { cloudConfigFromDefines, ingestReady, loadCloudConfig } from './cloudCon
 import type { CloudConfig } from './cloudConfig'
 import { BASE_CONFIG, DEMO_BUILD_ID, STUDIO_LOCAL_USER_ID, WIDGET_LABELS } from './config'
 import { createDemoStatsSync } from './eventStore'
+import { EventPayloadDisclosure } from './EventPayloadInspector'
 import { formatCurrency, formatPoints } from './lib/format'
 import { Icon } from './lib/icons'
 import type { IconName } from './lib/icons'
@@ -397,6 +398,7 @@ const EventRow = memo(function EventRow({ event }: { event: FoggleEvent }) {
       </div>
       {details.length > 0 && <p className="event-detail">{details.join(' · ')}</p>}
       {view.error && <p className="event-error">{view.error}</p>}
+      <EventPayloadDisclosure event={event} />
     </li>
   )
 })

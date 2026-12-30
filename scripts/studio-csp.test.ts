@@ -5,6 +5,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Page } from 'playwright'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { describeFullEventData } from './studio-full-event-data-browser-tests.ts'
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const publishDir = join(repoRoot, 'publish')
@@ -467,3 +468,5 @@ describe('studio strict self CSP and public Global rollups', () => {
     }
   }, 45_000)
 })
+
+describeFullEventData({ withServer: withPublishServer, securityPolicy: STRICT_SELF_CSP })
