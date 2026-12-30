@@ -141,11 +141,44 @@ describe('plugin manifests', () => {
     )
   })
 
-  it('reports a development host committed in a manifest', () => {
+  it('reports an unexpected hostname committed in a manifest', () => {
     const root = temporaryRepoWithPlugin()
     const claudeMcpPath = join(root, 'plugins', 'foggle', '.mcp.json')
-    writeFileSync(claudeMcpPath, readFileSync(claudeMcpPath, 'utf8').replaceAll('mcp.foggle', 'mcp.dev.foggle'))
-    expect(checkPluginManifests(root).join('\n')).toContain('mcp.dev.')
+    writeFileSync(claudeMcpPath, readFileSync(claudeMcpPath, 'utf8').replaceAll('mcp.foggle', 'mcp.staging.foggle'))
+    expect(checkPluginManifests(root).join('\n')).toContain(
+      '.mcp.json: hostname mcp.staging.foggle.turinglamarr.xyz is not an allowed plugin host',
+    )
+  })
+
+  it('reports an unexpected hostname committed in an OpenCode TypeScript file', () => {
+    const root = temporaryRepoWithPlugin()
+    const serverPluginPath = join(root, 'plugins', 'foggle', 'opencode', 'server', 'index.ts')
+    writeFileSync(
+      serverPluginPath,
+      `${readFileSync(serverPluginPath, 'utf8')}\nconst leakedHost = 'mcp.staging.foggle.turinglamarr.xyz'\n`,
+    )
+    expect(checkPluginManifests(root).join('\n')).toContain(
+      'opencode/server/index.ts: hostname mcp.staging.foggle.turinglamarr.xyz is not an allowed plugin host',
+    )
+  })
+
+  it.each([
+    ['staging.foggle.turinglamarr.xyz', 'bare staging hostname'],
+    ['preview.turinglamarr.xyz', 'bare preview hostname'],
+    ['https://mcp.staging.foggle.turinglamarr.xyz/mcp', 'multi-level staging URL'],
+    ['HTTPS://STAGING.FOGGLE.TURINGLAMARR.XYZ/docs', 'uppercase staging URL'],
+  ])('rejects the unexpected plugin host %s (%s)', (unexpectedHost) => {
+    const root = temporaryRepoWithPlugin()
+    const readmePath = join(root, 'plugins', 'foggle', 'README.md')
+    writeFileSync(readmePath, `${readFileSync(readmePath, 'utf8')}\n${unexpectedHost}\n`)
+    expect(checkPluginManifests(root).join('\n')).toContain('is not an allowed plugin host')
+  })
+
+  it('allows the production plugin hosts and the registry name xyz.turinglamarr/foggle', () => {
+    expect(checkPluginManifests(repoRoot)).toEqual([])
+    expect(readFileSync(join(pluginRoot, 'server.json'), 'utf8')).toContain('xyz.turinglamarr/foggle')
+    expect(readFileSync(join(pluginRoot, 'mcp.json'), 'utf8')).toContain('mcp.foggle.turinglamarr.xyz')
+    expect(readFileSync(join(pluginRoot, 'README.md'), 'utf8')).toContain('foggle.turinglamarr.xyz')
   })
 
   it('reports a held legal page link and a second skill copy', () => {
@@ -156,7 +189,7 @@ describe('plugin manifests', () => {
     writeFileSync(join(root, 'plugins', 'foggle', 'skills', 'another-skill', 'SKILL.md'), '---\nname: another-skill\n---\n')
     const problems = checkPluginManifests(root).join('\n')
     expect(problems).toContain('held /privacy/')
-    expect(problems).toContain('exactly one skill')
+    expect(problems).toContain('unexpected skill file')
   })
 
   it('reports invalid JSON and a missing manifest', () => {
