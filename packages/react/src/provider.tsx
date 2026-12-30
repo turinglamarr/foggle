@@ -1173,7 +1173,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       owner: resolvedOwner,
       consent: () => readEventConsent(autoTrackWiring.current.emitter),
     })
-  }, [autoTrackProp, resolvedOwner, consent])
+  }, [autoTrackProp, resolvedOwner, consent, consentGeneration])
 
   const runtime = useMemo<FoggleRuntime>(
     () => ({

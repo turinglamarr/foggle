@@ -177,6 +177,29 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
     expect(events).toEqual([])
   })
 
+  it('deduplicates when a later listener on the same click path calls track()', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      const button = document.getElementById('normal-btn')
+      button?.addEventListener('click', () => {
+        ;(window as Window & { earlierListenerRan?: boolean }).earlierListenerRan = true
+      })
+      button?.addEventListener('click', () => {
+        window.dedupKit.recordManual('manual_later')
+      })
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const earlierListenerRan = await page.evaluate(
+      () => (window as Window & { earlierListenerRan?: boolean }).earlierListenerRan === true,
+    )
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(earlierListenerRan).toBe(true)
+    expect(events).toHaveLength(1)
+    expect(events[0]?.properties.source).toBe('manual')
+    expect(events[0]?.eventType).toBe('manual_later')
+  })
 
   it('claims a synchronous manual track() inside a click handler so exactly one event is recorded', async () => {
     const page = state.page!
@@ -197,8 +220,9 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
     const page = state.page!
     await page.evaluate(() => {
       window.dedupKit.mountTracker()
-      document.getElementById('normal-btn')?.addEventListener('click', async (event) => {
+      document.getElementById('normal-btn')?.addEventListener('click', async () => {
         await Promise.resolve()
+        await new Promise((resolve) => setTimeout(resolve, 0))
         window.dedupKit.recordManual('manual_outcome')
       })
     })
@@ -206,6 +230,8 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
     await page.waitForTimeout(40)
     const events = await page.evaluate(() => window.dedupKit.events())
     expect(events).toHaveLength(2)
+    expect(events.some((event) => event.properties.source === 'auto')).toBe(true)
+    expect(events.some((event) => event.eventType === 'manual_outcome')).toBe(true)
   })
 
   it('installs zero listeners and records zero events when mounted without consent', async () => {

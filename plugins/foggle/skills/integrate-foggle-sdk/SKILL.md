@@ -9,12 +9,14 @@ Use this single workflow to wire Foggle telemetry into any web, React, or server
 
 ## Step 1: Scan the codebase
 
-Before editing code, detect the host stack from `package.json` (React, vanilla web, or server/edge) and confirm that one-step plan with the user before making edits. Then scan the repository for:
+Before editing code, detect the host stack from `package.json` (React, vanilla web, or server/edge). Then scan the repository for:
 
 1. **Key UI flows:** primary routes, onboarding, checkout, search, forms, and conversion buttons. Map each route template (for example `/checkout`, `/settings`) to a plain-English `flow_name`.
 2. **Third-party and internal dependencies:** browser `fetch` / `XMLHttpRequest` calls and server vendor SDKs (Stripe, Supabase, Plaid, OpenAI, internal APIs).
 3. **Sensitive UI subtrees:** login, password, MFA/OTP, payment card entry, SSN, or personal profile fields that must be wrapped in `<FoggleIgnore>` or `data-foggle-ignore` / `data-foggle-mask`.
 4. **Team ownership:** choose one concise, organization-defined `owner` slug per app or feature area (for example `commerce/checkout-pod`). Never use a person's name or email.
+
+Confirm the discovered flow-to-dependency map with the user before making edits.
 
 ## Step 2: Add the setup snippet (branch only on stack)
 
@@ -110,4 +112,4 @@ Keep `FOGGLE_SERVER_WRITE_KEY` strictly in server environment variables or a sec
 1. **Wrap interactive primitives when needed:** wrap Radix, MUI, or custom interactive primitives in `<FoggleIgnore>` when their internal clicks or submits would otherwise be auto-tracked and you are recording the interaction manually.
 2. **Mark call sites only:** put `<FoggleIgnore>`, `data-foggle-ignore`, or manual tracking on the call site. Never mark a shared `<Button>` or `<Form>` component, because that would suppress or duplicate tracking everywhere it is reused.
 3. **Place ignore zones inside portal content:** portals escape DOM ancestors, so put `<FoggleIgnore>` inside the portal content itself rather than on an ancestor outside the portal.
-4. **Keep post-await outcomes tracked:** leave post-`await` outcome triggers tracked unless the attempt is also tracked manually. A synchronous manual `track()` during the click or submit claims that DOM event; an async manual call after `await` is a distinct outcome and should remain.
+4. **Keep post-dispatch outcomes tracked:** leave outcome triggers tracked unless the attempt is also tracked manually. A synchronous manual `track()` during the click or submit claims that DOM event; a manual call after that dispatch completes is a distinct outcome and should remain.

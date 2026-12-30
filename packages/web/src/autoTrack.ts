@@ -734,75 +734,10 @@ function createSuppressedClaim(trackerId: symbol): ClaimedDomEvent {
 const registeredActiveInteractionSuppressors: { current: readonly (() => void)[] } = { current: [] }
 const activeDispatchStacks: { current: readonly { events: readonly Event[] }[] } = { current: [] }
 
-function releaseActiveDispatch(event: Event): void {
-  if (event.eventPhase === Event.CAPTURING_PHASE) return
-  for (const stack of activeDispatchStacks.current) {
-    stack.events = stack.events.filter((activeEvent) => activeEvent !== event)
-  }
+function liveDispatchEvents(events: readonly Event[]): readonly Event[] {
+  return events.filter((event) => event.eventPhase !== Event.NONE)
 }
 
-function scheduleReleaseAfterCurrentListener(event: Event): void {
-  queueMicrotask(() => releaseActiveDispatch(event))
-}
-
-const wrappedListeners = new WeakMap<object, EventListener>()
-
-function wrapEventListener(listener: EventListenerOrEventListenerObject): EventListener {
-  const existing = wrappedListeners.get(listener)
-  if (existing) return existing
-  const wrapped: EventListener = function wrappedListener(this: unknown, event: Event): void {
-    scheduleReleaseAfterCurrentListener(event)
-    if (typeof listener === 'function') {
-      listener.call(this, event)
-      return
-    }
-    listener.handleEvent(event)
-  }
-  wrappedListeners.set(listener, wrapped)
-  return wrapped
-}
-
-const originalAddEventListener = typeof EventTarget === 'undefined' ? undefined : EventTarget.prototype.addEventListener
-const originalRemoveEventListener = typeof EventTarget === 'undefined' ? undefined : EventTarget.prototype.removeEventListener
-const INTERNAL_LISTENER = Symbol('foggle.internalListener')
-
-function addInternalEventListener(
-  target: EventTarget,
-  type: string,
-  listener: EventListenerOrEventListenerObject,
-  options?: boolean | AddEventListenerOptions,
-): void {
-  const listenerOptions = typeof options === 'boolean' ? { capture: options } : { ...(options ?? {}) }
-  target.addEventListener(type, listener, { ...listenerOptions, [INTERNAL_LISTENER]: true } as AddEventListenerOptions)
-}
-
-function installListenerReleaseHook(): void {
-  if (typeof EventTarget === 'undefined' || !originalAddEventListener || !originalRemoveEventListener) return
-  const originalAdd = originalAddEventListener
-  const originalRemove = originalRemoveEventListener
-  EventTarget.prototype.addEventListener = function (
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | AddEventListenerOptions,
-  ): void {
-    const internal = typeof options === 'object' && options !== null && INTERNAL_LISTENER in options
-    if (listener === null || internal) {
-      originalAdd.call(this, type, listener, options)
-      return
-    }
-    originalAdd.call(this, type, wrapEventListener(listener), options)
-  }
-  EventTarget.prototype.removeEventListener = function (
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | EventListenerOptions,
-  ): void {
-    const wrapped = listener === null ? null : wrappedListeners.get(listener) ?? listener
-    originalRemove.call(this, type, wrapped, options)
-  }
-}
-
-installListenerReleaseHook()
 const SUPPRESS_ACTIVE_INTERACTION_KEY = Symbol.for('foggle.suppressActiveInteraction')
 
 /** Claims the DOM event currently being dispatched so a synchronous manual call is not also auto-tracked. */
@@ -1139,12 +1074,12 @@ export function createWebAutoTracker(
         claim.flush()
       }
 
-      addInternalEventListener(document, eventType, captureListener, {
+      document.addEventListener(eventType, captureListener, {
         capture: true,
         passive: PASSIVE_EVENTS.has(eventType),
         signal,
       })
-      addInternalEventListener(window, eventType, bubbleListener, {
+      window.addEventListener(eventType, bubbleListener, {
         capture: false,
         passive: PASSIVE_EVENTS.has(eventType),
         signal,
@@ -1152,7 +1087,7 @@ export function createWebAutoTracker(
     })
 
     // Pagehide flushes any pending capture claims (e.g. stopPropagation before navigation) + dwell + scroll
-    addInternalEventListener(window, 
+    window.addEventListener(
       'pagehide',
       () => {
         flushPendingClaims()
@@ -1166,7 +1101,7 @@ export function createWebAutoTracker(
     // Scroll depth tracking
     if (resolved.navigationContext.scrollDepthBucket) {
       state.maxScrollPercent = currentScrollDepthPercent()
-      addInternalEventListener(window, 
+      window.addEventListener(
         'scroll',
         () => {
           const depth = currentScrollDepthPercent()
@@ -1181,7 +1116,7 @@ export function createWebAutoTracker(
       state.dwellRoute = runtime.readRoute()
       state.dwellStartedAt = document.visibilityState === 'visible' ? Date.now() : undefined
       state.dwellGeneration = state.consentGeneration
-      addInternalEventListener(document, 
+      document.addEventListener(
         'visibilitychange',
         () => {
           if (document.visibilityState === 'hidden') {
@@ -1227,7 +1162,7 @@ export function createWebAutoTracker(
 
     // Runtime errors & unhandled promise rejections (F06 scrubbed)
     if (resolved.runtimeErrors.uncaughtErrors) {
-      addInternalEventListener(window, 
+      window.addEventListener(
         'error',
         (event: Event) => {
           const errorEvent = event as ErrorEvent
@@ -1254,7 +1189,7 @@ export function createWebAutoTracker(
     }
 
     if (resolved.runtimeErrors.unhandledRejections) {
-      addInternalEventListener(window, 
+      window.addEventListener(
         'unhandledrejection',
         (event: Event) => {
           const rejectionEvent = event as PromiseRejectionEvent
@@ -1324,10 +1259,13 @@ export function createWebAutoTracker(
     state.cleanup()
     state.cleanup = () => undefined
     state.installed = false
+    activeDispatchStack.events = []
   }
 
   const suppressActiveInteractionForTracker = (): void => {
-    const activeEvent = activeDispatchStack.events[activeDispatchStack.events.length - 1]
+    const liveEvents = liveDispatchEvents(activeDispatchStack.events)
+    activeDispatchStack.events = liveEvents
+    const activeEvent = liveEvents[liveEvents.length - 1]
     if (activeEvent === undefined) return
     const claim = claimedDomEvents.get(activeEvent)
     if (claim === undefined) {

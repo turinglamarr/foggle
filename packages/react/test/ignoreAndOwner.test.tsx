@@ -189,6 +189,44 @@ describe('<FoggleIgnore> slot suppression and dwell reset', () => {
     host.remove()
   })
 
+  it('keeps capturing clicks after reset() while consent stays granted', async () => {
+    function ResetProbe() {
+      const runtime = useFoggleRuntime()
+      return createElement(
+        'div',
+        null,
+        createElement(
+          'button',
+          { id: 'reset-btn', type: 'button', onClick: () => runtime?.reset() },
+          'Reset',
+        ),
+        createElement(
+          'button',
+          { id: 'after-reset-btn', type: 'button', 'data-action': 'checkout.after-reset' },
+          'After reset',
+        ),
+      )
+    }
+    const { host, root, sink } = await renderTree(
+      createElement(FoggleSlot, { id: 'checkout' }, createElement(ResetProbe)),
+    )
+    await act(async () => {
+      host.querySelector('#reset-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await act(async () => {
+      host.querySelector('#after-reset-btn')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    })
+    const afterResetClicks = sink.events.filter(
+      (event) => event.event === '$interaction' && event.properties?.action === 'checkout.after-reset',
+    )
+    expect(afterResetClicks).toHaveLength(1)
+    await act(async () => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
   it('clears dwell accumulators synchronously when resetIdentity runs', async () => {
     function ResetProbe() {
       const runtime = useFoggleRuntime()
