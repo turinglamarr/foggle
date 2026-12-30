@@ -1,0 +1,6 @@
+id = "foggle"
+name = "Foggle"
+version = "0.1.0"
+contract = "1.23"
+entry = "init.ts"
+description = "Show which Foggle MCP server this OpenCode connects to"
