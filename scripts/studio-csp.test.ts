@@ -279,7 +279,7 @@ describe('studio strict self CSP and public Global rollups', () => {
           })
           await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
           await page.getByRole('button', { name: 'Global' }).click()
-          await page.getByRole('heading', { name: 'Live public sample data' }).waitFor()
+          await page.getByRole('heading', { name: 'Widget totals' }).waitFor()
           expect(await page.getByText('wallet.balance').count()).toBeGreaterThan(0)
           expect(await page.getByRole('button', { name: 'Refresh' }).count()).toBe(1)
           expect(await page.getByRole('button', { name: /sign in|sign out/i }).count()).toBe(0)
@@ -303,6 +303,65 @@ describe('studio strict self CSP and public Global rollups', () => {
     } finally {
       removeLiveConfig()
     }
+  }, 45_000)
+
+  it('keeps the active tab across scope changes and renders Global totals without overflow', async () => {
+    const snapshotBody = readFileSync(join(repoRoot, 'fixtures/studio-public-rollups.json'), 'utf8')
+    await withPublishServer(async (origin) => {
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+        await page.route('**/studio/cloud-config.json', (route) => route.fulfill({ json: API_ONLY_CONFIG }))
+        await page.route('https://api.example.test/**', (route) =>
+          route.fulfill({ status: 200, contentType: 'application/json', body: snapshotBody }),
+        )
+        await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
+        const navigation = page.getByRole('navigation', { name: 'Studio sections' })
+        const scopeToggle = page.getByRole('group', { name: 'Data scope' })
+        const badges = page.locator('.studio-nav-badge')
+        const activeTab = navigation.locator('[aria-current="page"] .studio-nav-text')
+        const tabs = [
+          { label: 'Widgets', globalHeading: 'Widget totals' },
+          { label: 'Events', globalHeading: 'Event-kind totals' },
+          { label: 'Suggestions', globalHeading: 'What stays in Personalized' },
+        ]
+
+        for (const { label, globalHeading } of tabs) {
+          await navigation.getByRole('button', { name: label }).click()
+          expect(await badges.count()).toBe(3)
+          await scopeToggle.getByRole('button', { name: 'Global' }).click()
+          await page.getByRole('heading', { name: globalHeading }).waitFor()
+          expect(await activeTab.innerText()).toBe(label)
+          expect(await badges.count()).toBe(0)
+          expect((await renderedAudit(page)).inlineStyles).toBe(0)
+          expect(await page.locator('.studio-app').innerText()).not.toMatch(BANNED_GLOBAL_COPY)
+          await scopeToggle.getByRole('button', { name: 'Personalized' }).click()
+          expect(await activeTab.innerText()).toBe(label)
+          expect(await badges.count()).toBe(3)
+        }
+
+        await scopeToggle.getByRole('button', { name: 'Global' }).click()
+        await navigation.getByRole('button', { name: 'Events' }).click()
+        const reconciliation = await page.getByRole('group', { name: 'Reconciliation to the route total' }).innerText()
+        expect(reconciliation.replace(/\s+/g, ' ')).toContain('Route total /studio/ 494 100.0%')
+
+        for (const viewport of [
+          { width: 1440, height: 900 },
+          { width: 390, height: 844 },
+          { width: 360, height: 800 },
+        ]) {
+          await page.setViewportSize(viewport)
+          const toggleBox = await scopeToggle.getByRole('button', { name: 'Global' }).boundingBox()
+          expect(toggleBox?.height).toBeGreaterThanOrEqual(44)
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          )
+          expect(overflow).toBe(0)
+        }
+      } finally {
+        await browser.close()
+      }
+    })
   }, 45_000)
 
   it('shows an error state with no sign-in prompt when the public rollup read fails', async () => {
