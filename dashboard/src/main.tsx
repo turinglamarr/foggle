@@ -35,6 +35,8 @@ import {
   metadataPreview,
 } from '../../demo/src/eventPayload'
 import { GLOBAL_TAB_SUBTITLES, GlobalFreshnessNote, GlobalStudioView } from './GlobalStudioViews'
+import { GlobalContextStrip, GlobalEventsHifiHero, GlobalWidgetsHifiTable } from './StudioHighFidelityViews'
+import './studio-hifi.css'
 import type { GlobalAnalyzeTab } from './GlobalStudioViews'
 import {
   CoverageNoticeBanner,
@@ -60,7 +62,7 @@ import {
   selectStudioDataset,
   studioNavigationReducer,
 } from './studioDataset'
-import type { GlobalLoadState, LiveGlobalLoadState, StudioDataset, StudioScope as Scope, StudioTab as Tab } from './studioDataset'
+import type { GlobalLoadState, GlobalStudioDataset, LiveGlobalLoadState, StudioDataset, StudioScope as Scope, StudioTab as Tab } from './studioDataset'
 import '../../demo/src/styles.css'
 import './styles.css'
 
@@ -161,6 +163,8 @@ const EVENT_KIND_ICON: Record<FoggleEventKind, IconName> = {
   error: 'alert',
   vital: 'pulse',
 }
+
+const GLOBAL_EVENT_KIND_TILE_ORDER: FoggleEventKind[] = ['impression', 'navigation', 'load', 'interaction', 'vital', 'error']
 
 const EVENT_KINDS: FoggleEventKind[] = [
   'impression',
@@ -878,6 +882,8 @@ function Topbar({
   events,
   fromThisBuild,
   notice,
+  globalDataset,
+  onRefreshGlobal,
 }: {
   tab: Tab
   scope: Scope
@@ -885,6 +891,8 @@ function Topbar({
   events: FoggleEvent[]
   fromThisBuild: number
   notice: string | null
+  globalDataset: GlobalStudioDataset
+  onRefreshGlobal: () => void
 }) {
   const meta = VIEW_META[tab]
   const subtitle = scope === 'global' ? GLOBAL_TAB_SUBTITLES[tab] : meta.subtitle
@@ -927,17 +935,21 @@ function Topbar({
             </span>
             {fromThisBuild} from this build
           </span>
+        ) : globalDataset.load.status === 'live' ? (
+          <GlobalContextStrip load={globalDataset.load} onRefresh={onRefreshGlobal} />
         ) : (
           <span className="studio-chip studio-chip-quiet" title="Global shows public sample usage from Foggle Cloud">
             <Icon name="layers" size={13} />
             Global · Foggle Cloud
           </span>
         )}
+        {scope === 'personalized' && (
         <span className="studio-chip studio-chip-build" title="Build id attached to every emitted event">
           <Icon name="cube" size={13} />
           <span className="studio-chip-label">Build</span>
           <code>{BUILD_ID}</code>
         </span>
+        )}
       </div>
     </header>
   )
@@ -2089,6 +2101,7 @@ function WidgetTable({
 interface GlobalWidgetsContext {
   readonly notice: ReactNode
   readonly withheldPresentation: WithheldPresentation
+  readonly totals: GlobalOverallTotals
 }
 
 function EngagementSource({ report, isGlobal }: { report: AuditReport; isGlobal: boolean }) {
@@ -2161,13 +2174,16 @@ function WidgetsView({
         ))}
       </section>
 
+      {globalWidgets !== undefined ? (
+        <GlobalWidgetsHifiTable report={report} totals={globalWidgets.totals} focusWidget={focusWidget} />
+      ) : (
       <section className="studio-panel studio-panel-flush">
         <header className="studio-panel-head studio-panel-head-pad">
           <div>
             <h2 className="studio-panel-title">Widget allocation &amp; usage</h2>
             <p className="studio-panel-sub">
               Bytes come from the real esbuild metafile of the demo widgets; engagement joins{' '}
-              <EngagementSource report={report} isGlobal={globalWidgets !== undefined} />. A widget needs{' '}
+              <EngagementSource report={report} isGlobal={false} />. A widget needs{' '}
               {report.minImpressions ?? MIN_IMPRESSIONS} effective impressions before size turns
               into a defer or keep verdict.
             </p>
@@ -2187,12 +2203,9 @@ function WidgetsView({
             </span>
           </div>
         </header>
-        <WidgetTable
-          widgets={report.widgets}
-          focusWidget={focusWidget}
-          withheldPresentation={globalWidgets?.withheldPresentation}
-        />
+        <WidgetTable widgets={report.widgets} focusWidget={focusWidget} />
       </section>
+      )}
 
       {globalWidgets?.notice}
 
@@ -2327,10 +2340,13 @@ function EventsView({ source }: { source: EventsSource }) {
   const counts = useMemo(() => countEvents(events), [events])
   return (
     <div className="studio-stack">
-      <section className="studio-event-summary" aria-label="Event counts by kind">
-        <EventTotalSummary source={source} />
+      {source.scope === 'global' && (
+        <GlobalEventsHifiHero totals={source.totals} onUsePersonalized={source.onUsePersonalized} />
+      )}
+      <section className={'studio-event-summary' + (source.scope === 'global' ? ' studio-hifi-event-tiles' : '')} aria-label="Event counts by kind">
+        {source.scope === 'personalized' && <EventTotalSummary source={source} />}
         <div className="studio-event-kinds">
-          {EVENT_KINDS.map((kind) => (
+          {(source.scope === 'global' ? GLOBAL_EVENT_KIND_TILE_ORDER : EVENT_KINDS).map((kind) => (
             <div className={`studio-event-kind-card studio-ev-kind-${kind}`} key={kind}>
               <div className="studio-event-kind-top">
                 <span className="studio-event-kind-icon" aria-hidden="true">
@@ -2765,6 +2781,7 @@ function App() {
           globalWidgets={{
             notice: <CoverageNoticeBanner notice={widgetsCoverageNotice(audit)} />,
             withheldPresentation: audit.status === 'collected' ? 'below-privacy-floor' : 'not-collected',
+            totals,
           }}
         />
       )
@@ -2818,6 +2835,8 @@ function App() {
           events={events}
           fromThisBuild={fromThisBuild}
           notice={sessionNotice}
+          globalDataset={{ scope: 'global', buildId: BUILD_ID, load: globalLoadStateFor(cloudConfig, globalLoad) }}
+          onRefreshGlobal={refreshCloud}
         />
         <main className="studio-content">
           {dataset.scope === 'global' ? (
