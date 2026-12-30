@@ -53,7 +53,13 @@ type FoggyMetrics = {
   readonly lastFrameMs: number
   readonly tuckAlpha: number
   readonly minGlobalAlpha: number
+  readonly diveFactor: number
+  readonly streamlineFactor: number
+  readonly pitchDeg: number
+  readonly dividerViewportY: number | null
   readonly isVisible: boolean
+  readonly isRafIdle: boolean
+  readonly rafTicks: number
   readonly clipTop: number
   readonly clipBottom: number
   readonly perimeterPoints: readonly { readonly x: number; readonly y: number }[]
@@ -571,6 +577,139 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
     })
   }, 45_000)
 
+  it('executes a calm head-first swimmer dive beneath #how-it-works with idle submerged rAF and clean reverse pop-out', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      try {
+        const page = await context.newPage()
+        await page.goto(origin + '/', { waitUntil: 'networkidle' })
+        await page.waitForFunction(() => Boolean((window as TestWindow).__foggyMetrics))
+
+        const pageAnchors = await page.evaluate(() => {
+          const divider = document.getElementById('how-it-works')
+          const pricing = document.getElementById('pricing')
+          const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+          return {
+            dividerTop: divider ? Math.round(divider.getBoundingClientRect().top + window.scrollY) : 1200,
+            pricingTop: pricing ? Math.round(pricing.getBoundingClientRect().top + window.scrollY) : 1800,
+            maxScroll,
+          }
+        })
+
+        // Manual sweep through peek -> dive -> submerged to verify exact swimmer dive kinematics
+        await page.evaluate(() => (window as TestWindow).__foggyControl?.setManual(true))
+        const peekScrollY = Math.max(460, pageAnchors.dividerTop - 560)
+        const submergedScrollY = Math.min(pageAnchors.maxScroll, pageAnchors.dividerTop + 140)
+        const sweepTargets = Array.from({ length: 90 }, (_, index) =>
+          Math.round((submergedScrollY * (index + 1)) / 90)
+        )
+
+        const stepScrollPoint = async (scrollY: number): Promise<FoggyMetrics> =>
+          page.evaluate((targetY) => {
+            window.scrollTo({ top: targetY, behavior: 'instant' })
+            const control = (window as TestWindow).__foggyControl
+            if (!control) throw new Error('Missing __foggyControl')
+            return control.step(1 / 60)
+          }, scrollY)
+
+        const sweepSamples = await sweepTargets.reduce<Promise<readonly FoggyMetrics[]>>(
+          async (accPromise, targetY) => {
+            const previousSamples = await accPromise
+            const nextSample = await stepScrollPoint(targetY)
+            return [...previousSamples, nextSample]
+          },
+          Promise.resolve([])
+        )
+
+        const firstPeekIndex = sweepSamples.findIndex((sample) => sample.phase === 'peek')
+        expect(firstPeekIndex).toBeGreaterThan(-1)
+        const postPeekSamples = sweepSamples.slice(firstPeekIndex)
+        const diveSamples = postPeekSamples.filter((sample) => sample.phase === 'dive')
+        expect(diveSamples.length).toBeGreaterThan(2)
+
+        const peakDivePitch = Math.max(...diveSamples.map((sample) => sample.pitchDeg))
+        const maxPanicInPeekOrDive = Math.max(
+          ...postPeekSamples
+            .filter((sample) => sample.phase === 'peek' || sample.phase === 'dive')
+            .map((sample) => sample.panicAmount)
+        )
+        const maxSweatInPeekOrDive = Math.max(
+          ...postPeekSamples
+            .filter((sample) => sample.phase === 'peek' || sample.phase === 'dive')
+            .map((sample) => sample.activeSweatDrops)
+        )
+        const headerReSquishSamples = postPeekSamples.filter(
+          (sample) =>
+            sample.isVisible &&
+            sample.phase !== 'submerged' &&
+            (sample.phase === 'squish' || sample.bodyTopY <= sample.headerBottom + 2)
+        )
+        const minAlphaAcrossSweep = Math.min(...sweepSamples.map((sample) => sample.minGlobalAlpha))
+
+        expect(peakDivePitch).toBeGreaterThanOrEqual(115)
+        expect(peakDivePitch).toBeLessThanOrEqual(155)
+        expect(maxPanicInPeekOrDive).toBe(0)
+        expect(maxSweatInPeekOrDive).toBe(0)
+        expect(headerReSquishSamples).toHaveLength(0)
+        expect(minAlphaAcrossSweep).toBe(1)
+
+        // Switch back to live rAF to verify idle submerged state (0 pixels, 0 rAF ticks) and reverse pop-out
+        await page.evaluate(() => (window as TestWindow).__foggyControl?.setManual(false))
+        await page.evaluate((targetY) => window.scrollTo({ top: targetY, behavior: 'instant' }), submergedScrollY)
+        await page.waitForTimeout(300)
+
+        const submergedBefore = await page.evaluate(() => {
+          const metrics = (window as TestWindow).__foggyMetrics
+          const canvas = document.getElementById('foggy-stage-canvas') as HTMLCanvasElement | null
+          const ctx = canvas ? canvas.getContext('2d') : null
+          const pixelData = ctx && canvas ? ctx.getImageData(0, 0, canvas.width, canvas.height).data : new Uint8ClampedArray()
+          const nonTransparentPixels = pixelData.reduce(
+            (count, channelValue, index) => (index % 4 === 3 && channelValue > 0 ? count + 1 : count),
+            0
+          )
+          return {
+            phase: metrics?.phase,
+            isVisible: metrics?.isVisible,
+            isRafIdle: metrics?.isRafIdle,
+            rafTicks: metrics?.rafTicks ?? -1,
+            nonTransparentPixels,
+          }
+        })
+        await page.waitForTimeout(350)
+        const submergedAfter = await page.evaluate(() => ({
+          isRafIdle: (window as TestWindow).__foggyMetrics?.isRafIdle,
+          rafTicks: (window as TestWindow).__foggyMetrics?.rafTicks ?? -1,
+        }))
+
+        expect(submergedBefore.phase).toBe('submerged')
+        expect(submergedBefore.isVisible).toBe(false)
+        expect(submergedBefore.isRafIdle).toBe(true)
+        expect(submergedBefore.nonTransparentPixels).toBe(0)
+        expect(submergedAfter.isRafIdle).toBe(true)
+        expect(submergedAfter.rafTicks - submergedBefore.rafTicks).toBe(0)
+
+        // Reverse scroll-up wakes rAF immediately and pops Foggy out with cracked right lens intact until y = 0
+        await page.evaluate((targetY) => window.scrollTo({ top: targetY, behavior: 'instant' }), peekScrollY)
+        await page.waitForTimeout(220)
+        const popOutMetrics = await page.evaluate(() => (window as TestWindow).__foggyMetrics)
+        expect(popOutMetrics?.phase).toBe('peek')
+        expect(popOutMetrics?.isVisible).toBe(true)
+        expect(popOutMetrics?.isRafIdle).toBe(false)
+        expect(popOutMetrics?.cracked).toBe(true)
+
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+        await page.waitForTimeout(320)
+        const repairedMetrics = await page.evaluate(() => (window as TestWindow).__foggyMetrics)
+        expect(repairedMetrics?.phase).toBe('rest')
+        expect(repairedMetrics?.cracked).toBe(false)
+        expect(repairedMetrics?.bridgeTiltDeg).toBe(0)
+      } finally {
+        await context.close()
+      }
+    })
+  }, 30_000)
+
   it('hides the canvas stage and shows the static mascot image under prefers-reduced-motion: reduce', async () => {
     await withSiteServer(async (origin) => {
       const browser = await browserReady
@@ -609,3 +748,4 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
     })
   }, 20_000)
 })
+

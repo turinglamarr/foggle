@@ -39,6 +39,13 @@
   const SELF_REPAIR_REST_GAP = 58;
   const NARROW_SQUISH_END_GAP = -46;
   const NARROW_TUCK_END_GAP = -114;
+  const DIVE_START_DIVIDER_GAP = 310;
+  const DIVE_END_DIVIDER_GAP = 36;
+  const DIVE_SUBMERGED_CLEARANCE_PX = 48;
+  const DIVE_PEEK_OFFSET_BELOW_HEADER = 118;
+  const DIVE_PEAK_PITCH_DEGREES = 145;
+  const DIVE_GOGGLE_ROTATION_STIFFNESS = 340;
+  const DIVE_GOGGLE_ROTATION_DAMPING = 36;
   const CONSTRAINT_SOLVER_ITERATIONS = 4;
   const ROUNDNESS_RELAXATION_PASSES = 6;
   const ROUNDNESS_RELAXATION_STRENGTH = 0.5;
@@ -336,6 +343,8 @@
     panicFactor: 0,
     wrapFactor: 0,
     peekFactor: 0,
+    diveFactor: 0,
+    streamlineFactor: 0,
     tuckProgress: 0,
     eyeTargetX: 0,
     eyeTargetY: 0,
@@ -346,6 +355,7 @@
     tryAskingTop: sharedGeometry.tryAskingTop,
     headerBottom: sharedGeometry.headerBottom,
     headerGap: sharedGeometry.headerGap,
+    dividerViewportY: sharedGeometry.dividerViewportY,
     hasDesktopGutter: sharedGeometry.hasDesktopGutter,
     canvasOriginX: sharedGeometry.canvasOriginX,
     canvasOriginY: sharedGeometry.canvasOriginY,
@@ -480,7 +490,45 @@
     }
 
     const desiredPeekY =
-      sharedGeometry.headerBottom + 118 + Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY) * 2.2;
+      sharedGeometry.headerBottom +
+      DIVE_PEEK_OFFSET_BELOW_HEADER +
+      Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY) * 2.2;
+    const dividerViewportY = sharedGeometry.dividerViewportY;
+    const hasFiniteDivider = Number.isFinite(dividerViewportY);
+    const dividerGap = hasFiniteDivider ? dividerViewportY - desiredPeekY : Infinity;
+
+    if (hasFiniteDivider && dividerGap <= DIVE_END_DIVIDER_GAP) {
+      return buildPoseResult(
+        {
+          phase: 'submerged',
+          diveFactor: 1,
+          streamlineFactor: 1,
+          panicFactor: 0,
+          squishFactor: 0,
+          targetScale: peekScale,
+          targetCenterX: safePeekCenterX,
+          targetCenterY: dividerViewportY + 260 * peekScale + 56,
+          targetRotationRadians: DIVE_PEAK_PITCH_DEGREES * RADIANS_PER_DEGREE,
+          breathingScaleX: 0.945,
+          breathingScaleY: 1.06,
+          eyeTargetX: 0,
+          eyeTargetY: -18,
+        },
+        sharedGeometry
+      );
+    }
+
+    if (hasFiniteDivider && dividerGap <= DIVE_START_DIVIDER_GAP) {
+      return computeDesktopSwimmerDivePose(
+        dividerGap,
+        dividerViewportY,
+        desiredPeekY,
+        peekScale,
+        safePeekCenterX,
+        sharedGeometry,
+        layout
+      );
+    }
 
     return buildPoseResult(
       {
@@ -488,10 +536,65 @@
         peekFactor: 1,
         targetScale: peekScale,
         targetCenterX: safePeekCenterX,
-        targetCenterY: Math.min(desiredPeekY, sharedGeometry.frameBottom - 90),
+        targetCenterY: hasFiniteDivider ? desiredPeekY : Math.min(desiredPeekY, sharedGeometry.frameBottom - 90),
         targetRotationRadians: -11 * RADIANS_PER_DEGREE,
         eyeTargetX: -17,
         eyeTargetY: 2,
+      },
+      sharedGeometry
+    );
+  };
+
+  const computeDesktopSwimmerDivePose = (
+    dividerGap,
+    dividerViewportY,
+    desiredPeekY,
+    peekScale,
+    safePeekCenterX,
+    sharedGeometry,
+    layout
+  ) => {
+    const rawDive = clampNumber(
+      (DIVE_START_DIVIDER_GAP - dividerGap) / (DIVE_START_DIVIDER_GAP - DIVE_END_DIVIDER_GAP),
+      0,
+      1
+    );
+    const anticipationWave = Math.sin(clampNumber(rawDive / 0.32, 0, 1) * Math.PI);
+    const hopLiftY = -28 * anticipationWave;
+    const streamlineFactor = smoothStep(0.06, 0.32, rawDive);
+    const divePitchProgress = smoothStep(0.12, 0.48, rawDive);
+    const entryProgress = smoothStep(0.42, 1.0, rawDive);
+    const basePitchDegrees = linearInterpolate(-11, DIVE_PEAK_PITCH_DEGREES, divePitchProgress);
+    const anticipationTiltDegrees = -9 * anticipationWave * (1 - divePitchProgress);
+    const targetPitchDegrees = basePitchDegrees + anticipationTiltDegrees;
+
+    const submergedTargetY = dividerViewportY + 210 * peekScale + 44;
+    const targetCenterY =
+      linearInterpolate(desiredPeekY, submergedTargetY, entryProgress) + hopLiftY * (1 - entryProgress);
+    const outwardArcX = Math.sin(rawDive * Math.PI) * 12;
+    const minSafeDiveX = sharedGeometry.frameRight + 10 + 190 * peekScale;
+    const maxSafeDiveX = layout.viewportWidth - 210 * peekScale - 8;
+    const targetCenterX = clampNumber(
+      safePeekCenterX + outwardArcX,
+      Math.min(safePeekCenterX, minSafeDiveX),
+      Math.max(safePeekCenterX, maxSafeDiveX)
+    );
+
+    return buildPoseResult(
+      {
+        phase: 'dive',
+        diveFactor: rawDive,
+        streamlineFactor,
+        panicFactor: 0,
+        squishFactor: 0,
+        targetScale: peekScale,
+        targetCenterX,
+        targetCenterY,
+        targetRotationRadians: targetPitchDegrees * RADIANS_PER_DEGREE,
+        breathingScaleX: 1 - 0.055 * streamlineFactor,
+        breathingScaleY: 1 + 0.06 * streamlineFactor,
+        eyeTargetX: linearInterpolate(-14, 0, streamlineFactor),
+        eyeTargetY: linearInterpolate(2, -18, streamlineFactor),
       },
       sharedGeometry
     );
@@ -518,6 +621,9 @@
       (MASCOT_BODY_TOP_Y / MASCOT_VIEWBOX_SIZE) * layout.anchorSize;
     const headerBottom = layout.headerBottom - canvasOriginY;
     const headerGap = restBodyTop - (headerBottom + HEADER_CLEARANCE_PIXELS);
+    const dividerViewportY = Number.isFinite(layout.documentDividerTop)
+      ? layout.documentDividerTop - effectiveScrollOffsetY - canvasOriginY
+      : Infinity;
     const breathingWave = Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY);
     const hasDesktopGutter =
       layout.viewportWidth >= DESKTOP_BREAKPOINT_PIXELS && layout.rightGutter >= MIN_DESKTOP_GUTTER_PIXELS;
@@ -531,6 +637,7 @@
       tryAskingTop,
       headerBottom,
       headerGap,
+      dividerViewportY,
       hasDesktopGutter,
       canvasOriginX,
       canvasOriginY,
@@ -723,7 +830,7 @@
       return pushNodeOutsideRoundedRect(node, targetPose, layout.frameRadius, 2);
     }
 
-    if (targetPose.phase === 'pop' || targetPose.phase === 'peek') {
+    if (targetPose.phase === 'pop' || targetPose.phase === 'peek' || targetPose.phase === 'dive') {
       const minimumX = targetPose.frameRight + 8;
       const maximumX = layout.viewportWidth - 4;
       return {
@@ -1039,18 +1146,26 @@
     const solvedNodes = solvePerimeterConstraints(integratedNodes, targetPose, layout);
     const bodyBounds = measureBodyBounds(solvedNodes);
 
+    const isDividerDivePhase = targetPose.phase === 'dive' || targetPose.phase === 'submerged';
     const restHeight = MASCOT_BODY_REST_HEIGHT * targetPose.targetScale;
-    const measuredSqueeze = clampNumber((1 - (bodyBounds.maximumY - bodyBounds.minimumY) / restHeight) * 2.15, 0, 1);
-    const nextSqueezeAmount = linearInterpolate(
-      baseState.squeezeAmount,
-      Math.max(measuredSqueeze, targetPose.squishFactor * 0.85),
-      clampNumber(deltaSeconds * 14, 0, 1)
-    );
-    const nextPanicAmount = linearInterpolate(
-      baseState.panicAmount,
-      targetPose.panicFactor,
-      clampNumber(deltaSeconds * 16, 0, 1)
-    );
+    const measuredSqueeze = isDividerDivePhase
+      ? 0
+      : clampNumber((1 - (bodyBounds.maximumY - bodyBounds.minimumY) / restHeight) * 2.15, 0, 1);
+    const nextSqueezeAmount = isDividerDivePhase
+      ? 0
+      : linearInterpolate(
+          baseState.squeezeAmount,
+          Math.max(measuredSqueeze, targetPose.squishFactor * 0.85),
+          clampNumber(deltaSeconds * 14, 0, 1)
+        );
+    const isCalmDesktopExitPhase = isDividerDivePhase || targetPose.phase === 'peek';
+    const nextPanicAmount = isCalmDesktopExitPhase
+      ? 0
+      : linearInterpolate(
+          baseState.panicAmount,
+          targetPose.panicFactor,
+          clampNumber(deltaSeconds * 16, 0, 1)
+        );
 
     const breakState = stepGoggleBreakState(baseState, targetPose, nextSqueezeAmount, deltaSeconds);
 
@@ -1059,38 +1174,55 @@
     const repairScaleBoost = 1 + clampNumber(breakState.repairPop * 0.42, -0.04, 0.09);
     const targetGoggleScale = targetPose.targetScale * (1 - nextSqueezeAmount * 0.06) * repairScaleBoost;
     const goggleOffsetY = (-52 + nextSqueezeAmount * 28) * targetPose.targetScale;
-    const targetGoggleX = bodyBounds.bodyCenterX - Math.sin(targetPose.targetRotationRadians) * goggleOffsetY;
-    const rawTargetGoggleY = bodyBounds.bodyCenterY + Math.cos(targetPose.targetRotationRadians) * goggleOffsetY;
-    const targetGoggleY = allowTuckBehindHeader
-      ? rawTargetGoggleY
-      : Math.max(headerFloorY + 84 * targetGoggleScale + 2, rawTargetGoggleY);
-    const targetGoggleRotation =
-      targetPose.targetRotationRadians + clampNumber(normalizedVelocity * 0.14, -0.22, 0.22);
+    const targetGoggleRotation = isDividerDivePhase
+      ? targetPose.targetRotationRadians
+      : targetPose.targetRotationRadians + clampNumber(normalizedVelocity * 0.14, -0.22, 0.22);
 
+    const goggleRotationSpring = stepDampedSpring(
+      baseState.goggleRotationRadians,
+      baseState.goggleAngularVelocity,
+      targetGoggleRotation,
+      isDividerDivePhase ? DIVE_GOGGLE_ROTATION_STIFFNESS : GOGGLE_ROTATION_STIFFNESS,
+      isDividerDivePhase ? DIVE_GOGGLE_ROTATION_DAMPING : GOGGLE_ROTATION_DAMPING,
+      deltaSeconds
+    );
+    const coupledRotation = isDividerDivePhase ? goggleRotationSpring.value : targetPose.targetRotationRadians;
+    const coupledGoggleX = bodyBounds.bodyCenterX - Math.sin(coupledRotation) * goggleOffsetY;
+    const coupledGoggleY = allowTuckBehindHeader
+      ? bodyBounds.bodyCenterY + Math.cos(coupledRotation) * goggleOffsetY
+      : Math.max(
+          headerFloorY + 84 * targetGoggleScale + 2,
+          bodyBounds.bodyCenterY + Math.cos(coupledRotation) * goggleOffsetY
+        );
+
+    const gogglePosStiffness = isDividerDivePhase ? 520 : GOGGLE_SPRING_STIFFNESS;
+    const gogglePosDamping = isDividerDivePhase ? 44 : GOGGLE_SPRING_DAMPING;
     const goggleXSpring = stepDampedSpring(
       baseState.goggleCenterX,
       baseState.goggleVelocityX,
-      targetGoggleX,
-      GOGGLE_SPRING_STIFFNESS,
-      GOGGLE_SPRING_DAMPING,
+      coupledGoggleX,
+      gogglePosStiffness,
+      gogglePosDamping,
       deltaSeconds
     );
     const goggleYSpring = stepDampedSpring(
       baseState.goggleCenterY,
       baseState.goggleVelocityY,
-      targetGoggleY,
-      GOGGLE_SPRING_STIFFNESS,
-      GOGGLE_SPRING_DAMPING,
+      coupledGoggleY,
+      gogglePosStiffness,
+      gogglePosDamping,
       deltaSeconds
     );
-    const goggleRotationSpring = stepDampedSpring(
-      baseState.goggleRotationRadians,
-      baseState.goggleAngularVelocity,
-      targetGoggleRotation,
-      GOGGLE_ROTATION_STIFFNESS,
-      GOGGLE_ROTATION_DAMPING,
-      deltaSeconds
-    );
+    const maxDiveGoggleLag = 3 * targetPose.targetScale;
+    const maxPeekGoggleLag = 14 * targetPose.targetScale;
+    const maxAllowedLag = isDividerDivePhase ? maxDiveGoggleLag : maxPeekGoggleLag;
+    const shouldClampGoggleLag = isDividerDivePhase || targetPose.phase === 'peek';
+    const resolvedGoggleX = shouldClampGoggleLag
+      ? clampNumber(goggleXSpring.value, coupledGoggleX - maxAllowedLag, coupledGoggleX + maxAllowedLag)
+      : goggleXSpring.value;
+    const resolvedGoggleY = shouldClampGoggleLag
+      ? clampNumber(goggleYSpring.value, coupledGoggleY - maxAllowedLag, coupledGoggleY + maxAllowedLag)
+      : goggleYSpring.value;
     const nextGoggleScale = linearInterpolate(
       baseState.goggleUniformScale,
       targetGoggleScale,
@@ -1099,7 +1231,7 @@
 
     const goggleHalfHeight = 86 * nextGoggleScale;
     const clampedGoggleY = computeClampedGoggleY(
-      goggleYSpring.value,
+      resolvedGoggleY,
       targetPose,
       headerFloorY,
       goggleHalfHeight,
@@ -1107,7 +1239,7 @@
     );
     const isPeekPhase = targetPose.phase === 'peek' || targetPose.phase === 'pop';
     const minimumPeekGoggleX = targetPose.frameRight + 8 + 168 * nextGoggleScale;
-    const clampedGoggleX = isPeekPhase ? Math.max(minimumPeekGoggleX, goggleXSpring.value) : goggleXSpring.value;
+    const clampedGoggleX = isPeekPhase ? Math.max(minimumPeekGoggleX, resolvedGoggleX) : resolvedGoggleX;
 
     const panicBrace = clampNumber(
       nextPanicAmount * 1.15 + (targetPose.phase === 'squish' ? (1 - targetPose.squishFactor) * 0.45 : 0),
@@ -1161,18 +1293,24 @@
       deltaSeconds
     );
 
-    const sweatStep = stepSweatDropPool(
-      baseState.sweatDrops,
-      nextPanicAmount,
-      targetPose.phase,
-      targetPose.headerGap,
-      clampedGoggleX,
-      clampedGoggleY,
-      targetPose.targetScale,
-      baseState.sweatCooldownSeconds,
-      baseState.sweatSpawnIndex,
-      deltaSeconds
-    );
+    const sweatStep = isCalmDesktopExitPhase
+      ? {
+          sweatDrops: createSweatDropPool(),
+          sweatCooldownSeconds: 0,
+          sweatSpawnIndex: baseState.sweatSpawnIndex,
+        }
+      : stepSweatDropPool(
+          baseState.sweatDrops,
+          nextPanicAmount,
+          targetPose.phase,
+          targetPose.headerGap,
+          clampedGoggleX,
+          clampedGoggleY,
+          targetPose.targetScale,
+          baseState.sweatCooldownSeconds,
+          baseState.sweatSpawnIndex,
+          deltaSeconds
+        );
 
     const nextState = {
       ...baseState,
@@ -1925,9 +2063,30 @@
     });
   };
 
+  const applyDesktopDividerClip = (canvasContext, layout, targetPose, bodyBounds) => {
+    const isDiveOrSubmerged = targetPose.phase === 'dive' || targetPose.phase === 'submerged';
+    if (!isDiveOrSubmerged || !Number.isFinite(targetPose.dividerViewportY)) {
+      return { isVisible: true, clipTop: 0, clipBottom: layout.canvasHeight };
+    }
+
+    const clipTop = Math.max(0, targetPose.headerBottom);
+    const clipBottom = clampNumber(targetPose.dividerViewportY, clipTop, layout.canvasHeight);
+    const clipHeight = Math.max(0, clipBottom - clipTop);
+    const isCompletelySubmerged =
+      bodyBounds.minimumY - DIVE_SUBMERGED_CLEARANCE_PX * targetPose.targetScale >= clipBottom;
+    if (clipHeight <= 0 || isCompletelySubmerged) {
+      return { isVisible: false, clipTop, clipBottom };
+    }
+
+    canvasContext.beginPath();
+    canvasContext.rect(0, clipTop, layout.canvasWidth, clipHeight);
+    canvasContext.clip();
+    return { isVisible: true, clipTop, clipBottom };
+  };
+
   const applyNarrowViewportClip = (canvasContext, layout, targetPose, bodyBounds) => {
     if (targetPose.hasDesktopGutter) {
-      return { isVisible: true, clipTop: 0, clipBottom: layout.canvasHeight };
+      return applyDesktopDividerClip(canvasContext, layout, targetPose, bodyBounds);
     }
 
     const clipTop = Math.max(0, targetPose.headerBottom);
@@ -1942,6 +2101,99 @@
     canvasContext.rect(0, clipTop, layout.canvasWidth, clipHeight);
     canvasContext.clip();
     return { isVisible: true, clipTop, clipBottom };
+  };
+
+  const computeLimbDrawSpecs = (perimeterNodes, bodyBounds, simulationState, targetPose, panicBraceLift) => {
+    const targetScale = targetPose.targetScale;
+    const squeezeAmount = simulationState.squeezeAmount;
+    const leftEarNode =
+      perimeterNodes[Math.round(LEFT_EAR_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+    const rightEarNode =
+      perimeterNodes[Math.round(RIGHT_EAR_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+    const leftArmNode =
+      perimeterNodes[Math.round(LEFT_ARM_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+    const rightArmNode =
+      perimeterNodes[Math.round(RIGHT_ARM_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
+
+    const defaultLimbs = [
+      {
+        x: leftEarNode.x - (4 + squeezeAmount * 34) * targetScale,
+        y: leftEarNode.y - (6 - squeezeAmount * 10) * targetScale,
+        radiusX: 17 * targetScale,
+        radiusY: 24 * targetScale,
+        angleRadians: simulationState.leftEarAngleRadians,
+      },
+      {
+        x: rightEarNode.x + (4 + squeezeAmount * 34) * targetScale,
+        y: rightEarNode.y - (6 - squeezeAmount * 10) * targetScale,
+        radiusX: 17 * targetScale,
+        radiusY: 24 * targetScale,
+        angleRadians: simulationState.rightEarAngleRadians,
+      },
+      {
+        x: leftArmNode.x - (10 + panicBraceLift * 10) * targetScale,
+        y: leftArmNode.y - (8 + panicBraceLift * 84) * targetScale,
+        radiusX: 24 * targetScale,
+        radiusY: 46 * targetScale,
+        angleRadians: simulationState.leftArmAngleRadians,
+      },
+      {
+        x: rightArmNode.x + (12 + panicBraceLift * 8) * targetScale,
+        y: rightArmNode.y + (8 - panicBraceLift * 92) * targetScale,
+        radiusX: 42 * targetScale,
+        radiusY: 23 * targetScale,
+        angleRadians: simulationState.rightArmAngleRadians,
+      },
+    ];
+
+    const streamlineFactor = targetPose.streamlineFactor || 0;
+    if (streamlineFactor <= 0.001) return defaultLimbs;
+
+    const theta = simulationState.goggleRotationRadians;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const bodyLocalToWorld = (localX, localY) => ({
+      x: bodyBounds.bodyCenterX + (localX * cosT - localY * sinT) * targetScale,
+      y: bodyBounds.bodyCenterY + (localX * sinT + localY * cosT) * targetScale,
+    });
+
+    const leftEarStreamline = bodyLocalToWorld(-98, -160);
+    const rightEarStreamline = bodyLocalToWorld(98, -160);
+    // Both arms stretched straight out overhead/forward meeting in a swimmer's streamline point above the crown
+    const leftArmStreamline = bodyLocalToWorld(-30, -232);
+    const rightArmStreamline = bodyLocalToWorld(30, -232);
+    const equivalentRightRestAngle = simulationState.rightArmAngleRadians - Math.PI * 0.5;
+
+    return [
+      {
+        x: linearInterpolate(defaultLimbs[0].x, leftEarStreamline.x, streamlineFactor),
+        y: linearInterpolate(defaultLimbs[0].y, leftEarStreamline.y, streamlineFactor),
+        radiusX: 17 * targetScale,
+        radiusY: 24 * targetScale,
+        angleRadians: linearInterpolate(defaultLimbs[0].angleRadians, theta - 0.52, streamlineFactor),
+      },
+      {
+        x: linearInterpolate(defaultLimbs[1].x, rightEarStreamline.x, streamlineFactor),
+        y: linearInterpolate(defaultLimbs[1].y, rightEarStreamline.y, streamlineFactor),
+        radiusX: 17 * targetScale,
+        radiusY: 24 * targetScale,
+        angleRadians: linearInterpolate(defaultLimbs[1].angleRadians, theta + 0.52, streamlineFactor),
+      },
+      {
+        x: linearInterpolate(defaultLimbs[2].x, leftArmStreamline.x, streamlineFactor),
+        y: linearInterpolate(defaultLimbs[2].y, leftArmStreamline.y, streamlineFactor),
+        radiusX: linearInterpolate(24, 19, streamlineFactor) * targetScale,
+        radiusY: linearInterpolate(46, 66, streamlineFactor) * targetScale,
+        angleRadians: linearInterpolate(defaultLimbs[2].angleRadians, theta + 0.22, streamlineFactor),
+      },
+      {
+        x: linearInterpolate(defaultLimbs[3].x, rightArmStreamline.x, streamlineFactor),
+        y: linearInterpolate(defaultLimbs[3].y, rightArmStreamline.y, streamlineFactor),
+        radiusX: linearInterpolate(23, 19, streamlineFactor) * targetScale,
+        radiusY: linearInterpolate(42, 66, streamlineFactor) * targetScale,
+        angleRadians: linearInterpolate(equivalentRightRestAngle, theta - 0.22, streamlineFactor),
+      },
+    ];
   };
 
   const renderSoftBodyFrame = (canvasContext, layout, simulationStep) => {
@@ -1992,55 +2244,26 @@
     drawOuterHoverGlow(canvasContext, bodyBounds, targetScale);
     drawRimContactShadow(canvasContext, targetPose, bodyBounds, squeezeAmount);
 
-    const leftEarNode = perimeterNodes[Math.round(LEFT_EAR_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
-    const rightEarNode = perimeterNodes[Math.round(RIGHT_EAR_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
-    const leftArmNode = perimeterNodes[Math.round(LEFT_ARM_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
-    const rightArmNode = perimeterNodes[Math.round(RIGHT_ARM_ANCHOR_FRACTION * perimeterNodes.length) % perimeterNodes.length];
-
-    drawSpringLimb(
-      canvasContext,
-      leftEarNode.x - (4 + squeezeAmount * 34) * targetScale,
-      leftEarNode.y - (6 - squeezeAmount * 10) * targetScale,
-      17 * targetScale,
-      24 * targetScale,
-      simulationState.leftEarAngleRadians,
-      targetScale,
-      headerFloorY,
-      allowAboveHeader
+    const limbSpecs = computeLimbDrawSpecs(
+      perimeterNodes,
+      bodyBounds,
+      simulationState,
+      targetPose,
+      panicBraceLift
     );
-    drawSpringLimb(
-      canvasContext,
-      rightEarNode.x + (4 + squeezeAmount * 34) * targetScale,
-      rightEarNode.y - (6 - squeezeAmount * 10) * targetScale,
-      17 * targetScale,
-      24 * targetScale,
-      simulationState.rightEarAngleRadians,
-      targetScale,
-      headerFloorY,
-      allowAboveHeader
-    );
-    drawSpringLimb(
-      canvasContext,
-      leftArmNode.x - (10 + panicBraceLift * 10) * targetScale,
-      leftArmNode.y - (8 + panicBraceLift * 84) * targetScale,
-      24 * targetScale,
-      46 * targetScale,
-      simulationState.leftArmAngleRadians,
-      targetScale,
-      headerFloorY,
-      allowAboveHeader
-    );
-    drawSpringLimb(
-      canvasContext,
-      rightArmNode.x + (12 + panicBraceLift * 8) * targetScale,
-      rightArmNode.y + (8 - panicBraceLift * 92) * targetScale,
-      42 * targetScale,
-      23 * targetScale,
-      simulationState.rightArmAngleRadians,
-      targetScale,
-      headerFloorY,
-      allowAboveHeader
-    );
+    limbSpecs.forEach((limb) => {
+      drawSpringLimb(
+        canvasContext,
+        limb.x,
+        limb.y,
+        limb.radiusX,
+        limb.radiusY,
+        limb.angleRadians,
+        targetScale,
+        headerFloorY,
+        allowAboveHeader
+      );
+    });
 
     drawShadedBodyContour(canvasContext, simulationState, bodyBounds, targetScale);
     drawBlushAndMouth(canvasContext, simulationState, targetPose);
@@ -2058,7 +2281,7 @@
     };
   };
 
-  const publishLiveMetrics = (simulationStep, renderStats) => {
+  const publishLiveMetrics = (simulationStep, renderStats, runtimeStats) => {
     const { state: simulationState, targetPose, bodyBounds } = simulationStep;
     const originX = targetPose.canvasOriginX;
     const originY = targetPose.canvasOriginY;
@@ -2089,7 +2312,15 @@
       lastFrameMs: Number(renderStats.lastFrameMilliseconds.toFixed(3)),
       tuckAlpha: 1,
       minGlobalAlpha: Number(simulationState.minGlobalAlpha.toFixed(3)),
+      diveFactor: Number((targetPose.diveFactor || 0).toFixed(3)),
+      streamlineFactor: Number((targetPose.streamlineFactor || 0).toFixed(3)),
+      pitchDeg: Number((simulationState.goggleRotationRadians / RADIANS_PER_DEGREE).toFixed(2)),
+      dividerViewportY: Number.isFinite(targetPose.dividerViewportY)
+        ? Number((targetPose.dividerViewportY + originY).toFixed(2))
+        : null,
       isVisible: renderStats.isVisible,
+      isRafIdle: Boolean(runtimeStats && runtimeStats.isRafIdle),
+      rafTicks: runtimeStats ? runtimeStats.rafTicks : 0,
       clipTop: Number((renderStats.clipTop + originY).toFixed(2)),
       clipBottom: Number((renderStats.clipBottom + originY).toFixed(2)),
       perimeterPoints: simulationState.perimeterNodes.map((node) => ({
@@ -2105,7 +2336,8 @@
     anchorElement,
     headerElement,
     chatFrameElement,
-    tryAskingElement
+    tryAskingElement,
+    dividerElement
   ) => {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
@@ -2124,6 +2356,7 @@
     const headerRect = headerElement ? headerElement.getBoundingClientRect() : { bottom: 64 };
     const chatFrameRect = chatFrameElement.getBoundingClientRect();
     const tryAskingRect = tryAskingElement ? tryAskingElement.getBoundingClientRect() : null;
+    const dividerRect = dividerElement ? dividerElement.getBoundingClientRect() : null;
     const computedRadius = parseFloat(window.getComputedStyle(chatFrameElement).borderTopRightRadius) || 20;
 
     return {
@@ -2146,6 +2379,7 @@
       documentTryAskingTop: tryAskingRect
         ? tryAskingRect.top + scrollOffsetY
         : chatFrameRect.top + scrollOffsetY + 96,
+      documentDividerTop: dividerRect ? dividerRect.top + scrollOffsetY : Infinity,
       rightGutter: viewportWidth - chatFrameRect.right,
       frameRadius: computedRadius,
     };
@@ -2158,6 +2392,7 @@
     const chatFrameElement = document.querySelector('.chat-frame');
     const headerElement = document.querySelector('.site-header');
     const tryAskingElement = document.querySelector('.try-asking');
+    const dividerElement = document.getElementById('how-it-works');
     if (!desktopCanvasElement || !anchorElement || !chatFrameElement) return;
 
     const desktopContext = desktopCanvasElement.getContext('2d');
@@ -2175,11 +2410,15 @@
       anchorElement,
       headerElement,
       chatFrameElement,
-      tryAskingElement
+      tryAskingElement,
+      dividerElement
     );
     let currentSimulationState = createInitialSimulationState(window.scrollY);
     let isManualSteppingEnabled = false;
     let isStageStopped = false;
+    let isIdleSubmerged = false;
+    let lastRenderIsVisible = true;
+    let rafTicks = 0;
     let lastTimestampMs = performance.now();
 
     const getActiveCanvasContext = (layout) =>
@@ -2196,12 +2435,39 @@
       mobileContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
     };
 
+    const anchorSubmergedForPopOut = (scrollOffsetY) => {
+      const targetPose = computeTargetPose(currentLayout, scrollOffsetY, currentSimulationState.elapsedTimeSeconds);
+      const popStartCenterY = Number.isFinite(targetPose.dividerViewportY)
+        ? targetPose.dividerViewportY + 140 * targetPose.targetScale + 26
+        : targetPose.targetCenterY;
+      const anchoredPose = {
+        ...targetPose,
+        targetCenterY: popStartCenterY,
+        targetRotationRadians: DIVE_PEAK_PITCH_DEGREES * RADIANS_PER_DEGREE,
+      };
+      return {
+        ...currentSimulationState,
+        lastScrollOffsetY: scrollOffsetY,
+        perimeterNodes: createInitialNodes(anchoredPose),
+        goggleCenterX: anchoredPose.targetCenterX,
+        goggleCenterY: popStartCenterY,
+        goggleVelocityX: 0,
+        goggleVelocityY: 0,
+        goggleRotationRadians: anchoredPose.targetRotationRadians,
+        goggleAngularVelocity: 0,
+      };
+    };
+
     const advanceAndRenderFrame = (deltaSeconds) => {
       const clampedDelta = clampNumber(deltaSeconds, 1 / 240, 0.05);
       const simulationStep = stepSimulationState(currentSimulationState, currentLayout, window.scrollY, clampedDelta);
       currentSimulationState = simulationStep.state;
       const renderStats = renderSoftBodyFrame(getActiveCanvasContext(currentLayout), currentLayout, simulationStep);
-      publishLiveMetrics(simulationStep, renderStats);
+      lastRenderIsVisible = renderStats.isVisible;
+      const shouldSleepSubmerged =
+        !isManualSteppingEnabled && currentSimulationState.phase === 'submerged' && !lastRenderIsVisible;
+      isIdleSubmerged = shouldSleepSubmerged;
+      publishLiveMetrics(simulationStep, renderStats, { isRafIdle: isIdleSubmerged, rafTicks });
       return window.__foggyMetrics;
     };
 
@@ -2214,7 +2480,8 @@
         anchorElement,
         headerElement,
         chatFrameElement,
-        tryAskingElement
+        tryAskingElement,
+        dividerElement
       );
       clearInactiveCanvas(currentLayout);
       if (previousIsAnchoredMobileMode !== currentLayout.isAnchoredMobileMode) {
@@ -2224,14 +2491,35 @@
           lastScrollOffsetY: currentLayout.isAnchoredMobileMode ? Math.max(0, window.scrollY) : window.scrollY,
         };
       }
+      const wasIdleSubmerged = isIdleSubmerged;
       advanceAndRenderFrame(1 / 120);
+      if (wasIdleSubmerged && !isIdleSubmerged && !isManualSteppingEnabled) {
+        lastTimestampMs = performance.now();
+        requestAnimationFrame(animationFrameLoop);
+      }
     };
 
     const animationFrameLoop = (timestampMs) => {
       if (isManualSteppingEnabled || isStageStopped) return;
+      rafTicks += 1;
       const deltaSeconds = (timestampMs - lastTimestampMs) / 1000;
       lastTimestampMs = timestampMs;
       advanceAndRenderFrame(deltaSeconds);
+      if (isIdleSubmerged) return;
+      requestAnimationFrame(animationFrameLoop);
+    };
+
+    const wakeFromSubmergedOnScroll = () => {
+      if (!isIdleSubmerged || isManualSteppingEnabled || isStageStopped) return;
+      if (!Number.isFinite(currentLayout.documentDividerTop)) return;
+      const dividerViewportY = currentLayout.documentDividerTop - window.scrollY;
+      const desiredPeekY = currentLayout.headerBottom + DIVE_PEEK_OFFSET_BELOW_HEADER;
+      if (dividerViewportY - desiredPeekY <= DIVE_END_DIVIDER_GAP) return;
+
+      isIdleSubmerged = false;
+      currentSimulationState = anchorSubmergedForPopOut(window.scrollY);
+      lastTimestampMs = performance.now();
+      advanceAndRenderFrame(1 / 120);
       requestAnimationFrame(animationFrameLoop);
     };
 
@@ -2245,6 +2533,7 @@
       }
     };
 
+    window.addEventListener('scroll', wakeFromSubmergedOnScroll, { passive: true });
     window.addEventListener('resize', refreshLayout, { passive: true });
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', refreshLayout, { passive: true });
@@ -2257,7 +2546,7 @@
       const layoutResizeObserver = new ResizeObserver(onResize);
       elements.filter(Boolean).forEach((element) => layoutResizeObserver.observe(element));
     };
-    observeLayoutElements([document.querySelector('.hero-grid'), chatFrameElement], refreshLayout);
+    observeLayoutElements([document.querySelector('.hero-grid'), chatFrameElement, dividerElement], refreshLayout);
     reducedMotionQuery.addEventListener('change', stopStageForReducedMotion);
     document.addEventListener('click', (event) => {
       const targetElement = event.target;
@@ -2292,3 +2581,4 @@
     initializeSoftBodyStage();
   }
 })();
+
