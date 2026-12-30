@@ -1,3 +1,8 @@
+:root,
+body {
+  color-scheme: light;
+}
+
 @font-face {
   font-family: 'Inter';
   font-style: normal;
@@ -16,6 +21,7 @@
 }
 
 .studio-app {
+  color-scheme: light;
   --md-sys-color-surface: #f5f3ee;
   --md-sys-color-surface-container-low: #fbfaf7;
   --md-sys-color-surface-container-lowest: #ffffff;
@@ -48,6 +54,7 @@
 }
 
 body {
+  color-scheme: light;
   background: #f5f3ee;
 }
 
@@ -659,21 +666,6 @@ body {
 
 .studio-hifi-view .studio-panel {
   border-radius: 16px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .studio-app {
-    --md-sys-color-surface: #111318;
-    --md-sys-color-surface-container-low: #181b22;
-    --md-sys-color-surface-container-lowest: #1e222b;
-    --md-sys-color-surface-container: #232833;
-    --md-sys-color-outline-variant: #2d3340;
-    --md-sys-color-on-surface: #f1f3f7;
-    --md-sys-color-on-surface-variant: #aeb6c7;
-    --md-sys-color-primary: #748ffc;
-    --md-sys-color-primary-container: #1c2440;
-    --hifi-track: #2d3340;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
