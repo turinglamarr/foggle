@@ -1,0 +1,179 @@
+import { createServer } from 'node:http'
+import type { Server, ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { chromium } from 'playwright'
+import type { Browser, Page } from 'playwright'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type {} from './autoTrackDedupHarness.js'
+
+interface Fixture { readonly server: Server; readonly origin: string; readonly browser: Browser }
+const state = { fixture: undefined as Fixture | undefined, page: undefined as Page | undefined }
+
+const PAGE_HTML = `<!doctype html>
+<html>
+  <head><title>Foggle Dedup Test</title></head>
+  <body>
+    <div data-foggle-slot="checkout" data-foggle-widget="checkout.cta" data-foggle-position="0" data-foggle-owner="commerce/checkout-pod">
+      <button id="normal-btn" type="button" data-action="checkout.pay" data-foggle-label="Pay now">Pay now</button>
+      <button id="stop-prop-btn" type="button" data-action="checkout.stop">Stop prop</button>
+      <button id="manual-btn" type="button" data-action="checkout.manual">Manual handled</button>
+    </div>
+    <div data-foggle-ignore="true">
+      <button id="ignored-btn" type="button" data-action="secret.click">Ignored</button>
+    </div>
+    <div data-foggle-mask="true">
+      <button id="masked-btn" type="button" data-action="masked.click">Masked</button>
+    </div>
+    <script src="/kit.js"></script>
+  </body>
+</html>`
+
+function respond(response: ServerResponse, status: number, body: string, type: string): void {
+  response.writeHead(status, { 'content-type': type })
+  response.end(body)
+}
+
+beforeAll(async () => {
+  const bundled = await build({
+    entryPoints: [fileURLToPath(new URL('./autoTrackDedupHarness.ts', import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    platform: 'browser',
+    logLevel: 'silent',
+    alias: { '@foggle/core': fileURLToPath(new URL('../../core/src/index.ts', import.meta.url)) },
+  })
+  const script = bundled.outputFiles[0]!.text
+  const server = createServer((request, response) => {
+    if (request.url === '/kit.js') return respond(response, 200, script, 'text/javascript')
+    return respond(response, 200, PAGE_HTML, 'text/html')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  state.fixture = { server, origin, browser: await chromium.launch() }
+}, 60_000)
+
+afterAll(async () => {
+  await state.fixture?.browser.close()
+  state.fixture?.server.closeAllConnections()
+  state.fixture?.server.close()
+})
+
+beforeEach(async () => {
+  const page = await state.fixture!.browser.newPage()
+  state.page = page
+  await page.goto(state.fixture!.origin)
+})
+
+afterEach(async () => {
+  await state.page?.close()
+})
+
+describe('real-browser Playwright page.click() two-layer deterministic dedup', () => {
+  it('emits exactly once on normal page.click(), even with two overlapping trackers', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker('commerce/platform')
+      window.dedupKit.mountTracker('commerce/secondary')
+    })
+
+    await page.click('#normal-btn')
+    await page.waitForTimeout(30)
+
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      eventType: 'click',
+      widgetId: 'checkout.cta',
+      slotName: 'checkout',
+      position: 0,
+      owner: 'commerce/checkout-pod',
+      properties: {
+        source: 'auto',
+        element: 'button',
+        action: 'checkout.pay',
+        accessible_label: 'Pay now',
+      },
+    })
+  })
+
+  it('emits exactly once via setTimeout(0) fallback when a handler calls event.stopPropagation()', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      document.getElementById('stop-prop-btn')?.addEventListener('click', (event) => {
+        event.stopPropagation()
+      })
+    })
+
+    await page.click('#stop-prop-btn')
+    await page.waitForTimeout(30)
+
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toHaveLength(1)
+    expect(events[0]?.properties.action).toBe('checkout.stop')
+  })
+
+  it('synchronously flushes pending stopPropagation click on pagehide with zero double-emit', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      document.getElementById('stop-prop-btn')?.addEventListener('click', (event) => {
+        event.stopPropagation()
+        window.dispatchEvent(new Event('pagehide'))
+      })
+    })
+
+    await page.click('#stop-prop-btn')
+    await page.waitForTimeout(30)
+
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toHaveLength(1)
+    expect(events[0]?.properties.action).toBe('checkout.stop')
+  })
+
+  it('suppresses clicks inside data-foggle-ignore, masks data-foggle-mask, and deduplicates manual claims', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      document.getElementById('manual-btn')?.addEventListener('click', (event) => {
+        window.dedupKit.markManualInteractionForEvent(event)
+      })
+    })
+
+    await page.click('#ignored-btn')
+    await page.click('#manual-btn')
+    await page.click('#masked-btn')
+    await page.waitForTimeout(30)
+
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toHaveLength(1)
+    expect(events[0]?.properties).toMatchObject({
+      source: 'auto',
+      element: 'masked',
+      role: 'masked',
+      action: 'masked',
+    })
+    expect(events[0]?.redacted).toEqual(['dom_redacted'])
+  })
+
+  it('tears down listeners and drops pending claims synchronously on revokeConsent() (F08)', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      const tracker = window.dedupKit.mountTracker()
+      document.getElementById('stop-prop-btn')?.addEventListener('click', (event) => {
+        event.stopPropagation()
+        tracker.revokeConsent()
+      })
+    })
+
+    await page.click('#stop-prop-btn')
+    await page.click('#normal-btn')
+    await page.waitForTimeout(30)
+
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toEqual([])
+  })
+})

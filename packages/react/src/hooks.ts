@@ -97,14 +97,25 @@ export function useContinuousDwell(
   enabled: boolean,
   active: boolean,
   onFlush: (elapsedMs: number) => void,
+  consentGeneration = 0,
 ): void {
   const flushRef = useRef(onFlush)
   flushRef.current = onFlush
   const startedAt = useRef<number | undefined>(undefined)
   const accumulated = useRef(0)
+  const generationRef = useRef(consentGeneration)
+
+  useEffect(() => {
+    if (generationRef.current !== consentGeneration) {
+      generationRef.current = consentGeneration
+      startedAt.current = undefined
+      accumulated.current = 0
+    }
+  }, [consentGeneration])
 
   useEffect(() => {
     if (!enabled) return
+    const capturedGeneration = consentGeneration
 
     const now = () =>
       typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -127,6 +138,7 @@ export function useContinuousDwell(
       pause()
       const elapsed = accumulated.current
       accumulated.current = 0
+      if (generationRef.current !== capturedGeneration) return
       if (elapsed > 0) flushRef.current(elapsed)
     }
 
@@ -150,5 +162,5 @@ export function useContinuousDwell(
         document.removeEventListener('visibilitychange', onVisibility)
       }
     }
-  }, [enabled, active])
+  }, [enabled, active, consentGeneration])
 }

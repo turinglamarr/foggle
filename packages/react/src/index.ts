@@ -2,13 +2,33 @@
 
 export { FoggleProvider } from './provider.js'
 export type { FoggleProviderProps } from './provider.js'
-export { resolveAutoTrack } from './autoTrack.js'
-export type { AutoTrackOptions, ResolvedAutoTrack } from './autoTrack.js'
+export { FoggleIgnore } from './ignore.js'
+export type { FoggleIgnoreProps } from './ignore.js'
+export {
+  createWebAutoTracker,
+  markManualInteractionForEvent,
+  resolveAutoTrack,
+} from './autoTrack.js'
+export type {
+  AutoTrackDwellOptions,
+  AutoTrackEnvironmentOptions,
+  AutoTrackInteractionDetailOptions,
+  AutoTrackNavigationOptions,
+  AutoTrackOptions,
+  AutoTrackRuntimeErrorOptions,
+  DwellDurationBucket,
+  ResolvedAutoTrack,
+  ScrollDepthBucket,
+  WebAutoTrackConfiguration,
+  WebAutoTrackInteractionPayload,
+  WebAutoTrackRuntime,
+  WebAutoTracker,
+} from './autoTrack.js'
 export { FoggleSlot } from './slot.js'
 export type { FoggleSlotProps } from './slot.js'
 export { useFoggleWidget } from './useFoggleWidget.js'
 export type { FoggleWidgetState } from './useFoggleWidget.js'
-export { useFoggleRuntime } from './context.js'
+export { useFoggleOwner, useFoggleRuntime } from './context.js'
 export type { FoggleRuntime } from './context.js'
 export { useContinuousDwell, useDwell, useInView, useLiveInView } from './hooks.js'
 export { observeVitals } from './vitals.js'
@@ -19,10 +39,13 @@ export {
   clearAnonymousId,
   sessionStorageSafe,
   createIdentityController,
+  normalizeEventOwner,
+  resolveOwner,
 } from '@foggle/core'
 export { productWebAdapter, toWebEventView } from '@foggle/web'
 
 export type {
+  EventOwner,
   FoggleEvent,
   FoggleEventV2,
   FoggleSink,

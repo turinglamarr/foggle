@@ -1,0 +1,1266 @@
+import { attemptSafely, normalizeEventOwner, resolveOwner } from '@foggle/core'
+import type { EventOwner, FogglePrimitive } from '@foggle/core'
+import {
+  clearNetworkInteraction,
+  installNetworkAutoTrack,
+  noteNetworkInteraction,
+} from './networkAutoTrack.js'
+import type {
+  NetworkAutoTrackOptions,
+  NetworkAutoTrackRuntime,
+  NetworkEventEnvelope,
+} from './networkAutoTrack.js'
+import {
+  clipUtf8Bytes,
+  normalizePagePathForTelemetry,
+  sanitizePageUrl,
+  sanitizeReferrerOrigin,
+  sanitizeRuntimeError,
+  scrubSensitiveText,
+  stripInvisibleCharacters,
+} from './redact.js'
+import type { LocationSource } from './types.js'
+
+export interface AutoTrackInteractionDetailOptions {
+  readonly elementStructure?: boolean
+  readonly widgetContext?: boolean
+  readonly accessibleLabel?: boolean
+  readonly maximumLabelBytes?: number
+}
+
+export interface AutoTrackEnvironmentOptions {
+  readonly viewport?: boolean
+  readonly deviceClass?: boolean
+  readonly operatingSystemFamily?: boolean
+  readonly browserFamily?: boolean
+  readonly localeAndTimezone?: boolean
+  readonly sanitizedPageUrl?: boolean
+}
+
+export interface AutoTrackNavigationOptions {
+  readonly routeTransitions?: boolean
+  readonly referrerOrigin?: boolean
+  readonly scrollDepthBucket?: boolean
+}
+
+export interface AutoTrackRuntimeErrorOptions {
+  readonly uncaughtErrors?: boolean
+  readonly unhandledRejections?: boolean
+  readonly maximumErrorsPerSession?: number
+}
+
+export interface AutoTrackDwellOptions {
+  readonly enabled?: boolean
+  readonly minimumVisibleMilliseconds?: number
+}
+
+export interface AutoTrackOptions {
+  readonly impressions?: boolean
+  readonly loads?: boolean
+  readonly clicks?: boolean
+  readonly keyboard?: boolean
+  readonly events?: readonly string[]
+  readonly ignoredEventTypes?: readonly string[]
+  readonly actions?: Readonly<Record<string, string>>
+  readonly interactionDetail?: boolean | AutoTrackInteractionDetailOptions
+  readonly coarseEnvironment?: boolean | AutoTrackEnvironmentOptions
+  readonly dwellTiming?: boolean | AutoTrackDwellOptions
+  readonly navigationContext?: boolean | AutoTrackNavigationOptions
+  readonly webVitals?: boolean
+  readonly runtimeErrors?: boolean | AutoTrackRuntimeErrorOptions
+  readonly dependencyCalls?: boolean | NetworkAutoTrackOptions
+  readonly allowedQueryParameters?: readonly string[]
+  readonly registeredRouteTemplates?: readonly string[]
+  /** @deprecated Use interactionDetail. */
+  readonly detail?: boolean
+  /** @deprecated Use coarseEnvironment. */
+  readonly env?: boolean
+  /** @deprecated Use dwellTiming. */
+  readonly dwell?: boolean
+  /** @deprecated Use dependencyCalls. */
+  readonly network?: boolean | NetworkAutoTrackOptions
+}
+
+export interface ResolvedAutoTrack {
+  readonly enabled: boolean
+  readonly events: readonly string[]
+  readonly impressions: boolean
+  readonly loads: boolean
+  readonly detail: boolean
+  readonly env: boolean
+  readonly dwell: boolean
+  readonly actions: Readonly<Record<string, string>>
+  readonly interactionDetail: Required<AutoTrackInteractionDetailOptions>
+  readonly coarseEnvironment: Required<AutoTrackEnvironmentOptions>
+  readonly dwellTiming: Required<AutoTrackDwellOptions>
+  readonly navigationContext: Required<AutoTrackNavigationOptions>
+  readonly webVitals: boolean
+  readonly runtimeErrors: Required<AutoTrackRuntimeErrorOptions>
+  readonly dependencyCalls?: NetworkAutoTrackOptions
+  readonly network?: NetworkAutoTrackOptions
+  readonly allowedQueryParameters: readonly string[]
+  readonly registeredRouteTemplates?: readonly string[]
+}
+
+export interface InteractionTarget {
+  readonly tagName: string
+  getAttribute(name: string): string | null
+  closest(selector: string): InteractionTarget | null
+}
+
+export interface EnvironmentInput {
+  readonly userAgent?: string
+  readonly platform?: string
+  readonly language?: string
+  readonly timezone?: string
+  readonly viewport?: { readonly width: number; readonly height: number }
+  readonly url?: string
+}
+
+export interface WidgetDescriptorInput {
+  readonly id: string
+  readonly label?: string
+  readonly description?: string
+}
+
+export type DwellDurationBucket =
+  | 'under_1s'
+  | '1_to_3s'
+  | '3_to_10s'
+  | '10_to_30s'
+  | '30_to_120s'
+  | 'over_120s'
+
+export type ScrollDepthBucket = 0 | 25 | 50 | 75 | 100
+
+const ENGAGEMENT_EVENTS: ReadonlySet<string> = new Set([
+  'click',
+  'dblclick',
+  'keydown',
+  'submit',
+  'change',
+])
+
+const DEFAULT_SAFE_EVENTS: ReadonlySet<string> = new Set([
+  'click',
+  'dblclick',
+  'submit',
+  'change',
+  'keydown',
+])
+
+const HIGH_VOLUME_OPT_IN_EVENTS: ReadonlySet<string> = new Set([
+  'keypress',
+  'keyup',
+  'input',
+  'paste',
+  'copy',
+  'cut',
+  'scroll',
+  'pointermove',
+  'mousemove',
+])
+
+export const PASSIVE_EVENTS: ReadonlySet<string> = new Set([
+  'scroll',
+  'wheel',
+  'touchstart',
+  'touchmove',
+  'pointermove',
+  'mousemove',
+])
+
+const ALLOWED_ARIA_ROLES: ReadonlySet<string> = new Set([
+  'alert',
+  'alertdialog',
+  'button',
+  'checkbox',
+  'combobox',
+  'dialog',
+  'gridcell',
+  'link',
+  'listbox',
+  'menu',
+  'menubar',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'navigation',
+  'option',
+  'progressbar',
+  'radio',
+  'radiogroup',
+  'region',
+  'search',
+  'searchbox',
+  'slider',
+  'spinbutton',
+  'status',
+  'switch',
+  'tab',
+  'tablist',
+  'tabpanel',
+  'textbox',
+  'toolbar',
+  'tooltip',
+  'treeitem',
+])
+
+const ACTION_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_.:-]{0,63}$/
+const TAG_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
+const SENSITIVE_INPUT_TYPES: ReadonlySet<string> = new Set(['password', 'email', 'tel', 'hidden'])
+const SENSITIVE_AUTOCOMPLETE_VALUES: ReadonlySet<string> = new Set(['one-time-code', 'current-password'])
+const FORM_CONTROL_TAGS: ReadonlySet<string> = new Set(['input', 'textarea', 'select'])
+const ACTIVATION_OWNER = 'button, a[href], [role], [data-action], [data-foggle-label]'
+const NATIVE_ACTIVATION = 'button, a[href], input, select, textarea, summary'
+const IGNORE_SELECTOR = '[data-foggle-ignore]'
+const MASK_SELECTOR = '[data-foggle-mask], [data-foggle-redact]'
+
+const ALL_DETAIL_OFF: Required<AutoTrackInteractionDetailOptions> = {
+  elementStructure: false,
+  widgetContext: false,
+  accessibleLabel: false,
+  maximumLabelBytes: 64,
+}
+
+const ALL_ENV_OFF: Required<AutoTrackEnvironmentOptions> = {
+  viewport: false,
+  deviceClass: false,
+  operatingSystemFamily: false,
+  browserFamily: false,
+  localeAndTimezone: false,
+  sanitizedPageUrl: false,
+}
+
+const ALL_DWELL_OFF: Required<AutoTrackDwellOptions> = {
+  enabled: false,
+  minimumVisibleMilliseconds: 500,
+}
+
+const ALL_NAV_OFF: Required<AutoTrackNavigationOptions> = {
+  routeTransitions: false,
+  referrerOrigin: false,
+  scrollDepthBucket: false,
+}
+
+const ALL_ERRORS_OFF: Required<AutoTrackRuntimeErrorOptions> = {
+  uncaughtErrors: false,
+  unhandledRejections: false,
+  maximumErrorsPerSession: 25,
+}
+
+const DISABLED_AUTO_TRACK: ResolvedAutoTrack = {
+  enabled: false,
+  events: [],
+  impressions: false,
+  loads: false,
+  detail: false,
+  env: false,
+  dwell: false,
+  actions: {},
+  interactionDetail: ALL_DETAIL_OFF,
+  coarseEnvironment: ALL_ENV_OFF,
+  dwellTiming: ALL_DWELL_OFF,
+  navigationContext: ALL_NAV_OFF,
+  webVitals: false,
+  runtimeErrors: ALL_ERRORS_OFF,
+  allowedQueryParameters: [],
+}
+
+export function isEngagementEvent(type: string): boolean {
+  return ENGAGEMENT_EVENTS.has(type)
+}
+
+export function isNativeActivation(target: InteractionTarget): boolean {
+  return target.closest(NATIVE_ACTIVATION) !== null
+}
+
+export function isIgnoredElement(target: InteractionTarget): boolean {
+  return target.closest(IGNORE_SELECTOR) !== null
+}
+
+function isSensitiveFormControl(target: InteractionTarget): boolean {
+  const autocomplete = (target.getAttribute('autocomplete') ?? '').trim().toLowerCase()
+  if (autocomplete.startsWith('cc-') || SENSITIVE_AUTOCOMPLETE_VALUES.has(autocomplete)) return true
+  if (target.closest('[contenteditable]') !== null) return true
+  return false
+}
+
+export function isMaskedElement(target: InteractionTarget): boolean {
+  return target.closest(MASK_SELECTOR) !== null || isSensitiveFormControl(target)
+}
+
+function resolveDetailOptions(
+  primary: boolean | AutoTrackInteractionDetailOptions | undefined,
+  legacy: boolean | undefined,
+  defaultOn: boolean,
+): Required<AutoTrackInteractionDetailOptions> {
+  const effective = primary ?? legacy
+  if (effective === false || (effective === undefined && !defaultOn)) return ALL_DETAIL_OFF
+  const obj = typeof effective === 'object' ? effective : {}
+  const maxBytes = typeof obj.maximumLabelBytes === 'number' && obj.maximumLabelBytes > 0 ? Math.min(obj.maximumLabelBytes, 64) : 64
+  return {
+    elementStructure: obj.elementStructure ?? true,
+    widgetContext: obj.widgetContext ?? true,
+    accessibleLabel: obj.accessibleLabel ?? true,
+    maximumLabelBytes: maxBytes,
+  }
+}
+
+function resolveEnvironmentOptions(
+  primary: boolean | AutoTrackEnvironmentOptions | undefined,
+  legacy: boolean | undefined,
+  defaultOn: boolean,
+): Required<AutoTrackEnvironmentOptions> {
+  const effective = primary ?? legacy
+  if (effective === false || (effective === undefined && !defaultOn)) return ALL_ENV_OFF
+  const obj = typeof effective === 'object' ? effective : {}
+  return {
+    viewport: obj.viewport ?? true,
+    deviceClass: obj.deviceClass ?? true,
+    operatingSystemFamily: obj.operatingSystemFamily ?? true,
+    browserFamily: obj.browserFamily ?? true,
+    localeAndTimezone: obj.localeAndTimezone ?? true,
+    sanitizedPageUrl: obj.sanitizedPageUrl ?? true,
+  }
+}
+
+function resolveDwellOptions(
+  primary: boolean | AutoTrackDwellOptions | undefined,
+  legacy: boolean | undefined,
+  defaultOn: boolean,
+): Required<AutoTrackDwellOptions> {
+  const effective = primary ?? legacy
+  if (effective === false || (effective === undefined && !defaultOn)) return ALL_DWELL_OFF
+  const obj = typeof effective === 'object' ? effective : {}
+  return {
+    enabled: obj.enabled ?? true,
+    minimumVisibleMilliseconds:
+      typeof obj.minimumVisibleMilliseconds === 'number' && obj.minimumVisibleMilliseconds >= 0
+        ? obj.minimumVisibleMilliseconds
+        : 500,
+  }
+}
+
+function resolveNavigationOptions(
+  option: boolean | AutoTrackNavigationOptions | undefined,
+  defaultOn: boolean,
+): Required<AutoTrackNavigationOptions> {
+  if (option === false || (option === undefined && !defaultOn)) return ALL_NAV_OFF
+  const obj = typeof option === 'object' ? option : {}
+  return {
+    routeTransitions: obj.routeTransitions ?? true,
+    referrerOrigin: obj.referrerOrigin ?? true,
+    scrollDepthBucket: obj.scrollDepthBucket ?? true,
+  }
+}
+
+function resolveRuntimeErrorOptions(
+  option: boolean | AutoTrackRuntimeErrorOptions | undefined,
+  defaultOn: boolean,
+): Required<AutoTrackRuntimeErrorOptions> {
+  if (option === false || (option === undefined && !defaultOn)) return ALL_ERRORS_OFF
+  const obj = typeof option === 'object' ? option : {}
+  return {
+    uncaughtErrors: obj.uncaughtErrors ?? true,
+    unhandledRejections: obj.unhandledRejections ?? true,
+    maximumErrorsPerSession:
+      typeof obj.maximumErrorsPerSession === 'number' && obj.maximumErrorsPerSession > 0
+        ? Math.min(Math.floor(obj.maximumErrorsPerSession), 100)
+        : 25,
+  }
+}
+
+function resolveDependencyCallOptions(
+  primary: boolean | NetworkAutoTrackOptions | undefined,
+  legacy: boolean | NetworkAutoTrackOptions | undefined,
+  defaultOn: boolean,
+): NetworkAutoTrackOptions | undefined {
+  const effective = primary ?? legacy
+  if (effective === false) return undefined
+  if (effective === true) return {}
+  if (typeof effective === 'object') return effective
+  return defaultOn ? {} : undefined
+}
+
+function isSelectedDependencyStreamOnly(options: AutoTrackOptions): boolean {
+  const dependencyRequested =
+    (options.dependencyCalls !== undefined && options.dependencyCalls !== false) ||
+    (options.network !== undefined && options.network !== false)
+  if (!dependencyRequested) return false
+  const otherKeys: readonly (keyof AutoTrackOptions)[] = [
+    'impressions',
+    'loads',
+    'clicks',
+    'keyboard',
+    'events',
+    'interactionDetail',
+    'coarseEnvironment',
+    'dwellTiming',
+    'navigationContext',
+    'webVitals',
+    'runtimeErrors',
+    'detail',
+    'env',
+    'dwell',
+  ]
+  return !otherKeys.some((key) => options[key] !== undefined && options[key] !== false)
+}
+
+function resolveEventList(options: AutoTrackOptions, defaultRich: boolean): readonly string[] {
+  const ignored = new Set(options.ignoredEventTypes ?? [])
+  const clicksEnabled = options.clicks ?? defaultRich
+  const keyboardEnabled = options.keyboard ?? defaultRich
+  const explicitEvents = options.events ?? (defaultRich ? ['submit'] : [])
+  const allowedExplicit = explicitEvents.filter((type) => {
+    if (ignored.has(type)) return false
+    if (DEFAULT_SAFE_EVENTS.has(type)) return true
+    if (HIGH_VOLUME_OPT_IN_EVENTS.has(type)) return options.events !== undefined
+    return options.events !== undefined
+  })
+  const ordered = [
+    ...(clicksEnabled && !ignored.has('click') ? ['click'] : []),
+    ...(keyboardEnabled && !ignored.has('keydown') ? ['keydown'] : []),
+    ...allowedExplicit,
+  ]
+  return [...new Set(ordered)]
+}
+
+/**
+ * Resolves the public autoTrack option:
+ * - undefined or false: disabled (zero listeners, observers, timers, or network hooks).
+ * - true: full rich capture across all categories.
+ * - object with only dependencyCalls/network enabled: selected-stream dependency capture only.
+ * - object with other options: full rich capture with per-category and per-field opt-outs.
+ */
+export function resolveAutoTrack(option?: boolean | AutoTrackOptions): ResolvedAutoTrack {
+  if (option === undefined || option === false) return DISABLED_AUTO_TRACK
+  const base: AutoTrackOptions = option === true ? {} : option
+  const defaultRich = !isSelectedDependencyStreamOnly(base)
+  const interactionDetail = resolveDetailOptions(base.interactionDetail, base.detail, defaultRich)
+  const coarseEnvironment = resolveEnvironmentOptions(base.coarseEnvironment, base.env, defaultRich)
+  const dwellTiming = resolveDwellOptions(base.dwellTiming, base.dwell, defaultRich)
+  const navigationContext = resolveNavigationOptions(base.navigationContext, defaultRich)
+  const runtimeErrors = resolveRuntimeErrorOptions(base.runtimeErrors, defaultRich)
+  const dependencyCalls = resolveDependencyCallOptions(base.dependencyCalls, base.network, defaultRich)
+  const hasDetail =
+    interactionDetail.elementStructure || interactionDetail.widgetContext || interactionDetail.accessibleLabel
+  const hasEnv = Object.values(coarseEnvironment).some(Boolean)
+
+  return {
+    enabled: true,
+    events: resolveEventList(base, defaultRich),
+    impressions: base.impressions ?? defaultRich,
+    loads: base.loads ?? defaultRich,
+    detail: hasDetail,
+    env: hasEnv,
+    dwell: dwellTiming.enabled,
+    actions: base.actions ?? {},
+    interactionDetail,
+    coarseEnvironment,
+    dwellTiming,
+    navigationContext,
+    webVitals: base.webVitals ?? defaultRich,
+    runtimeErrors,
+    ...(dependencyCalls !== undefined ? { dependencyCalls, network: dependencyCalls } : {}),
+    allowedQueryParameters: base.allowedQueryParameters ?? [],
+    ...(base.registeredRouteTemplates ? { registeredRouteTemplates: base.registeredRouteTemplates } : {}),
+  }
+}
+
+export function networkAutoTrackKey(options: NetworkAutoTrackOptions | undefined): string | undefined {
+  if (options === undefined) return undefined
+  return attemptSafely(() => JSON.stringify([options, options.pathNormalizer !== undefined]))
+}
+
+export function startNetworkAutoTrack(
+  network: NetworkAutoTrackOptions,
+  runtime: NetworkAutoTrackRuntime,
+  source: LocationSource,
+): () => void {
+  const uninstall = installNetworkAutoTrack(runtime, network)
+  const routeState = { seen: source.getLocation().pathname }
+  const unsubscribe = source.subscribe(() => {
+    const route = source.getLocation().pathname
+    if (route === routeState.seen) return
+    routeState.seen = route
+    clearNetworkInteraction()
+  })
+  return () => {
+    unsubscribe()
+    uninstall()
+  }
+}
+
+export function classifyDwellDurationBucket(milliseconds: number): DwellDurationBucket {
+  if (milliseconds < 1_000) return 'under_1s'
+  if (milliseconds < 3_000) return '1_to_3s'
+  if (milliseconds < 10_000) return '3_to_10s'
+  if (milliseconds < 30_000) return '10_to_30s'
+  if (milliseconds < 120_000) return '30_to_120s'
+  return 'over_120s'
+}
+
+export function classifyScrollDepthBucket(percent: number): ScrollDepthBucket {
+  if (percent >= 100) return 100
+  if (percent >= 75) return 75
+  if (percent >= 50) return 50
+  if (percent >= 25) return 25
+  return 0
+}
+
+function classifyBrowserFamily(userAgent: string): string {
+  const lower = userAgent.toLowerCase()
+  if (lower.includes('edg/')) return 'edge'
+  if (lower.includes('firefox/')) return 'firefox'
+  if (lower.includes('chrome/') || lower.includes('crios/')) return 'chrome'
+  if (lower.includes('safari/')) return 'safari'
+  return 'other'
+}
+
+function classifyOperatingSystemFamily(userAgent: string, platform: string): string {
+  const combined = `${userAgent} ${platform}`.toLowerCase()
+  if (combined.includes('iphone') || combined.includes('ipad') || combined.includes('ios')) return 'ios'
+  if (combined.includes('android')) return 'android'
+  if (combined.includes('cros')) return 'chromeos'
+  if (combined.includes('mac os') || combined.includes('macintosh') || combined.includes('macos')) return 'macos'
+  if (combined.includes('windows') || combined.includes('win32') || combined.includes('win64')) return 'windows'
+  if (combined.includes('linux')) return 'linux'
+  return 'other'
+}
+
+function classifyDeviceClass(userAgent: string, viewportWidth: number | undefined): string {
+  const lower = userAgent.toLowerCase()
+  if (lower.includes('ipad') || lower.includes('tablet')) return 'tablet'
+  if (lower.includes('mobile') || lower.includes('iphone')) return 'mobile'
+  if (viewportWidth !== undefined && viewportWidth < 768) return 'mobile'
+  if (viewportWidth !== undefined && viewportWidth < 1024) return 'tablet'
+  return 'desktop'
+}
+
+function classifyViewportBucket(width: number): string {
+  if (width < 480) return 'xs'
+  if (width < 768) return 'sm'
+  if (width < 1024) return 'md'
+  if (width < 1440) return 'lg'
+  return 'xl'
+}
+
+function roundToTenPixels(pixels: number): number {
+  return Math.max(0, Math.round(pixels / 10) * 10)
+}
+
+function normalizePrimaryLocale(language: string): string | undefined {
+  const cleaned = stripInvisibleCharacters(language).trim()
+  if (cleaned.length === 0) return undefined
+  return clipUtf8Bytes(cleaned, 16)
+}
+
+export function stripQuery(url: string): string {
+  return sanitizePageUrl(url) ?? (url.split(/[?#]/, 1)[0] ?? url)
+}
+
+/**
+ * F02 privacy-safe coarse environment descriptor.
+ * Never emits raw userAgent, platform, or exact pixel viewport strings.
+ */
+export function describeCoarseEnvironment(
+  input: EnvironmentInput,
+  options: AutoTrackEnvironmentOptions = {},
+  urlOptions?: {
+    readonly allowedQueryParameters?: readonly string[]
+    readonly registeredRouteTemplates?: readonly string[]
+  },
+): Record<string, FogglePrimitive> {
+  const userAgent = input.userAgent ?? ''
+  const platform = input.platform ?? ''
+  const viewportWidth = input.viewport?.width
+  const viewportHeight = input.viewport?.height
+  const includeDeviceClass = options.deviceClass !== false
+  const includeOs = options.operatingSystemFamily !== false
+  const includeBrowser = options.browserFamily !== false
+  const includeViewport = options.viewport !== false && viewportWidth !== undefined && viewportHeight !== undefined
+  const includeLocale = options.localeAndTimezone !== false
+  const includeUrl = options.sanitizedPageUrl !== false
+  const locale = includeLocale && input.language ? normalizePrimaryLocale(input.language) : undefined
+  const timezone =
+    includeLocale && input.timezone ? clipUtf8Bytes(stripInvisibleCharacters(input.timezone).trim(), 64) : undefined
+  const pageUrl =
+    includeUrl && input.url
+      ? sanitizePageUrl(input.url, urlOptions?.allowedQueryParameters, urlOptions?.registeredRouteTemplates)
+      : undefined
+
+  return {
+    ...(includeDeviceClass ? { device_class: classifyDeviceClass(userAgent, viewportWidth) } : {}),
+    ...(includeOs && (userAgent || platform)
+      ? { operating_system_family: classifyOperatingSystemFamily(userAgent, platform) }
+      : {}),
+    ...(includeBrowser && userAgent ? { browser_family: classifyBrowserFamily(userAgent) } : {}),
+    ...(includeViewport
+      ? {
+          viewport_bucket: classifyViewportBucket(viewportWidth),
+          viewport_width: roundToTenPixels(viewportWidth),
+          viewport_height: roundToTenPixels(viewportHeight),
+        }
+      : {}),
+    ...(locale ? { locale } : {}),
+    ...(timezone ? { timezone } : {}),
+    ...(pageUrl ? { page_url: pageUrl } : {}),
+  }
+}
+
+/** Backward-compatible alias for describeCoarseEnvironment. */
+export const describeEnvironment = describeCoarseEnvironment
+
+function normalizeActionToken(rawAction: string | null): string | undefined {
+  if (!rawAction) return undefined
+  const cleaned = stripInvisibleCharacters(rawAction).trim().toLowerCase()
+  return ACTION_TOKEN_PATTERN.test(cleaned) ? cleaned : undefined
+}
+
+function normalizeAriaRole(rawRole: string | null): string | undefined {
+  if (!rawRole) return undefined
+  const cleaned = stripInvisibleCharacters(rawRole).trim().toLowerCase()
+  return ALLOWED_ARIA_ROLES.has(cleaned) ? cleaned : undefined
+}
+
+function normalizeInputType(owner: InteractionTarget): string | undefined {
+  if (owner.tagName.toLowerCase() !== 'input') return undefined
+  const rawType = (owner.getAttribute('type') ?? 'text').trim().toLowerCase()
+  if (SENSITIVE_INPUT_TYPES.has(rawType)) return 'sensitive'
+  return ACTION_TOKEN_PATTERN.test(rawType) ? rawType : 'text'
+}
+
+function resolveActionName(
+  target: InteractionTarget,
+  owner: InteractionTarget,
+  actions: Readonly<Record<string, string>>,
+): string | undefined {
+  const ownAction = normalizeActionToken(owner.getAttribute('data-action'))
+  if (ownAction !== undefined) return ownAction
+  const matched = Object.entries(actions).find(([selector]) => target.closest(selector) !== null)
+  return matched ? normalizeActionToken(matched[1]) : undefined
+}
+
+function resolveExplicitLabel(
+  owner: InteractionTarget,
+  detailOptions: AutoTrackInteractionDetailOptions,
+): { readonly label?: string; readonly redactedLabel: boolean } {
+  if (detailOptions.accessibleLabel === false) return { redactedLabel: false }
+  const tag = owner.tagName.toLowerCase()
+  if (FORM_CONTROL_TAGS.has(tag)) return { redactedLabel: false }
+  const rawLabel = owner.getAttribute('data-foggle-label')
+  if (!rawLabel) return { redactedLabel: false }
+  const scrubbed = scrubSensitiveText(rawLabel)
+  if (scrubbed.redacted) return { label: '[redacted]', redactedLabel: true }
+  const maxBytes = detailOptions.maximumLabelBytes ?? 64
+  const clipped = clipUtf8Bytes(scrubbed.value.trim(), maxBytes)
+  return clipped.length > 0 ? { label: clipped, redactedLabel: false } : { redactedLabel: false }
+}
+
+export interface DescribedInteractionResult {
+  readonly properties: Record<string, FogglePrimitive>
+  readonly redacted: readonly string[]
+}
+
+export function describeInteractionWithRedaction(
+  target: InteractionTarget,
+  actions: Readonly<Record<string, string>> = {},
+  detailOptions: AutoTrackInteractionDetailOptions = {},
+): DescribedInteractionResult {
+  if (isMaskedElement(target)) {
+    return {
+      properties: {
+        source: 'auto',
+        element: 'masked',
+        role: 'masked',
+        action: 'masked',
+      },
+      redacted: ['dom_redacted'],
+    }
+  }
+  const owner = target.closest(ACTIVATION_OWNER) ?? target
+  const rawTag = owner.tagName.toLowerCase()
+  const element = TAG_NAME_PATTERN.test(rawTag) ? rawTag : 'element'
+  const includeStructure = detailOptions.elementStructure !== false
+  const role = includeStructure ? normalizeAriaRole(owner.getAttribute('role')) : undefined
+  const action = includeStructure ? resolveActionName(target, owner, actions) : undefined
+  const inputType = includeStructure ? normalizeInputType(owner) : undefined
+  const explicitLabel = resolveExplicitLabel(owner, detailOptions)
+
+  return {
+    properties: {
+      source: 'auto',
+      ...(includeStructure ? { element } : {}),
+      ...(role ? { role } : {}),
+      ...(action ? { action } : {}),
+      ...(inputType ? { input_type: inputType } : {}),
+      ...(explicitLabel.label ? { accessible_label: explicitLabel.label } : {}),
+    },
+    redacted: explicitLabel.redactedLabel ? ['accessible_label'] : [],
+  }
+}
+
+export function describeInteraction(
+  target: InteractionTarget,
+  actions: Readonly<Record<string, string>> = {},
+  detailOptions: AutoTrackInteractionDetailOptions = {},
+): Record<string, FogglePrimitive> {
+  return describeInteractionWithRedaction(target, actions, detailOptions).properties
+}
+
+export function describeWidget(
+  widget: WidgetDescriptorInput,
+  componentName?: string,
+): Record<string, FogglePrimitive> {
+  const rawName = stripInvisibleCharacters(widget.label ?? widget.id).trim()
+  const safeWidgetName = clipUtf8Bytes(scrubSensitiveText(rawName).value || widget.id, 64)
+  const safeComponent =
+    componentName ? clipUtf8Bytes(stripInvisibleCharacters(componentName).trim(), 64) : undefined
+  return {
+    widgetName: safeWidgetName,
+    ...(safeComponent ? { component: safeComponent } : {}),
+  }
+}
+
+// --- Deterministic two-layer DOM dedup + framework-agnostic WebAutoTracker ---
+
+interface ClaimedDomEvent {
+  readonly trackerId: symbol
+  readonly flush: () => void
+  readonly suppress: () => void
+}
+
+const claimedDomEvents = new WeakMap<Event, ClaimedDomEvent>()
+
+function createSuppressedClaim(trackerId: symbol): ClaimedDomEvent {
+  return {
+    trackerId,
+    flush: () => undefined,
+    suppress: () => undefined,
+  }
+}
+
+/** Marks a DOM event as already handled by manual instrumentation so autoTrack never double-emits. */
+export function markManualInteractionForEvent(event: Event): void {
+  const existing = claimedDomEvents.get(event)
+  if (existing) {
+    existing.suppress()
+    return
+  }
+  claimedDomEvents.set(event, createSuppressedClaim(Symbol('manual')))
+}
+
+export interface WebAutoTrackConfiguration {
+  readonly autoTrack?: boolean | AutoTrackOptions
+  readonly owner?: EventOwner
+  readonly consent?: boolean | (() => boolean)
+}
+
+export interface WebAutoTrackInteractionPayload {
+  readonly eventType: string
+  readonly isEngagement: boolean
+  readonly widgetId?: string
+  readonly slotName?: string
+  readonly position?: number
+  readonly owner?: EventOwner
+  readonly properties: Record<string, FogglePrimitive>
+  readonly redacted: readonly string[]
+}
+
+export interface WebAutoTrackRuntime {
+  readonly emitInteraction?: (payload: WebAutoTrackInteractionPayload) => void
+  readonly emitEvent: (
+    event: string,
+    properties: Record<string, FogglePrimitive>,
+    envelope?: NetworkEventEnvelope & { readonly redacted?: readonly string[] },
+  ) => void
+  readonly readEventConsent: () => boolean
+  readonly readSessionIdentifier: () => string | undefined
+  readonly readRedactedFields: () => readonly string[]
+  readonly readIdentityGeneration: () => number
+  readonly readRoute: () => string
+  readonly locationSource?: LocationSource
+  readonly resolveWidgetMeta?: (widgetId: string) => Record<string, FogglePrimitive> | undefined
+  readonly observeVitals?: () => () => void
+  readonly onConsentRevoked?: () => void
+}
+
+export interface WebAutoTracker {
+  update(configuration: WebAutoTrackConfiguration): void
+  revokeConsent(): void
+  destroy(): void
+}
+
+function readBrowserEnvironment(): EnvironmentInput {
+  if (typeof navigator === 'undefined') return {}
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
+  const timezone = attemptSafely(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  return {
+    userAgent: nav.userAgent,
+    platform: nav.userAgentData?.platform ?? nav.platform,
+    language: nav.language,
+    ...(timezone ? { timezone } : {}),
+    ...(typeof window !== 'undefined'
+      ? {
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          url: window.location.href,
+        }
+      : {}),
+  }
+}
+
+function shouldSkipKeydown(event: Event): boolean {
+  const keyboardEvent = event as KeyboardEvent
+  if (keyboardEvent.repeat) return true
+  if (keyboardEvent.key !== 'Enter' && keyboardEvent.key !== ' ') return true
+  return event.target instanceof Element && isNativeActivation(event.target)
+}
+
+function readElementContext(
+  target: Element,
+  defaultOwner: EventOwner | undefined,
+): {
+  readonly widgetId?: string
+  readonly slotName?: string
+  readonly position?: number
+  readonly owner?: EventOwner
+} {
+  const widgetNode = target.closest('[data-foggle-widget]')
+  const slotNode = target.closest('[data-foggle-slot]')
+  const ownerNode = target.closest('[data-foggle-owner]')
+  const widgetId = widgetNode?.getAttribute('data-foggle-widget') ?? undefined
+  const slotName =
+    widgetNode?.getAttribute('data-foggle-slot') ??
+    slotNode?.getAttribute('data-foggle-slot') ??
+    undefined
+  const rawPosition = widgetNode?.getAttribute('data-foggle-position')
+  const parsedPosition = rawPosition !== null && rawPosition !== undefined ? Number(rawPosition) : NaN
+  const position = Number.isInteger(parsedPosition) && parsedPosition >= 0 ? parsedPosition : undefined
+  const owner = resolveOwner(defaultOwner, ownerNode?.getAttribute('data-foggle-owner') ?? undefined)
+  return {
+    ...(widgetId ? { widgetId } : {}),
+    ...(slotName ? { slotName } : {}),
+    ...(position !== undefined ? { position } : {}),
+    ...(owner ? { owner } : {}),
+  }
+}
+
+function currentScrollDepthPercent(): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 0
+  const root = document.documentElement
+  const scrollable = Math.max(1, root.scrollHeight - window.innerHeight)
+  const ratio = Math.min(1, Math.max(0, window.scrollY / scrollable))
+  return Math.round(ratio * 100)
+}
+
+export function createWebAutoTracker(
+  runtime: WebAutoTrackRuntime,
+  initialConfiguration: WebAutoTrackConfiguration,
+): WebAutoTracker {
+  const trackerId = Symbol('foggle-web-autotrack')
+  const state = {
+    configuration: initialConfiguration,
+    resolved: resolveAutoTrack(initialConfiguration.autoTrack),
+    consentGeneration: 0,
+    revoked: false,
+    destroyed: false,
+    errorCount: 0,
+    maxScrollPercent: 0,
+    dwellStartedAt: undefined as number | undefined,
+    dwellGeneration: 0,
+    dwellRoute: '',
+    cleanup: (() => undefined) as () => void,
+  }
+  const pendingClaims = new Set<ClaimedDomEvent>()
+
+  const hasConsent = (): boolean => {
+    if (state.destroyed || state.revoked) return false
+    const configured = state.configuration.consent
+    if (typeof configured === 'function' && !configured()) return false
+    if (configured === false) return false
+    return runtime.readEventConsent()
+  }
+
+  const dropPendingClaims = (): void => {
+    const snapshot = [...pendingClaims]
+    snapshot.forEach((claim) => claim.suppress())
+    pendingClaims.clear()
+  }
+
+  const flushPendingClaims = (): void => {
+    const snapshot = [...pendingClaims]
+    snapshot.forEach((claim) => claim.flush())
+  }
+
+  const resetDwellAccumulator = (): void => {
+    state.dwellStartedAt = undefined
+    state.dwellGeneration = state.consentGeneration
+  }
+
+  const flushRouteDwell = (routeForFlush: string): void => {
+    const resolved = state.resolved
+    if (!resolved.dwellTiming.enabled || state.dwellStartedAt === undefined) return
+    const startedAt = state.dwellStartedAt
+    const startedGen = state.dwellGeneration
+    state.dwellStartedAt = undefined
+    if (startedGen !== state.consentGeneration || !hasConsent()) return
+    const elapsedMs = Date.now() - startedAt
+    if (elapsedMs < resolved.dwellTiming.minimumVisibleMilliseconds) return
+    const normalizedRoute = normalizePagePathForTelemetry(routeForFlush, resolved.registeredRouteTemplates)
+    runtime.emitEvent(
+      '$interaction',
+      {
+        interaction_type: 'dwell',
+        dwell_duration_bucket: classifyDwellDurationBucket(elapsedMs),
+        route: normalizedRoute,
+      },
+      { ...(state.configuration.owner ? { owner: normalizeEventOwner(state.configuration.owner) } : {}) },
+    )
+  }
+
+  const flushScrollDepth = (routeForFlush: string): void => {
+    if (!state.resolved.navigationContext.scrollDepthBucket || !hasConsent()) return
+    const normalizedRoute = normalizePagePathForTelemetry(routeForFlush, state.resolved.registeredRouteTemplates)
+    runtime.emitEvent(
+      '$interaction',
+      {
+        interaction_type: 'scroll',
+        scroll_depth_percent_bucket: classifyScrollDepthBucket(state.maxScrollPercent),
+        route: normalizedRoute,
+      },
+      { ...(state.configuration.owner ? { owner: normalizeEventOwner(state.configuration.owner) } : {}) },
+    )
+    state.maxScrollPercent = 0
+  }
+
+  const buildPayload = (event: Event, eventType: string, target: Element): WebAutoTrackInteractionPayload => {
+    const resolved = state.resolved
+    const context = readElementContext(target, state.configuration.owner)
+    const detail = resolved.detail
+      ? describeInteractionWithRedaction(target, resolved.actions, resolved.interactionDetail)
+      : { properties: { source: 'auto' } as Record<string, FogglePrimitive>, redacted: [] as readonly string[] }
+    const widgetMeta =
+      resolved.interactionDetail.widgetContext && context.widgetId
+        ? (runtime.resolveWidgetMeta?.(context.widgetId) ?? {})
+        : {}
+    const envMeta = resolved.env
+      ? describeCoarseEnvironment(readBrowserEnvironment(), resolved.coarseEnvironment, {
+          allowedQueryParameters: resolved.allowedQueryParameters,
+          registeredRouteTemplates: resolved.registeredRouteTemplates,
+        })
+      : {}
+    const keyMeta: Record<string, FogglePrimitive> =
+      eventType === 'keydown' ? { key: (event as KeyboardEvent).key } : {}
+    return {
+      eventType,
+      isEngagement: isEngagementEvent(eventType),
+      ...context,
+      properties: {
+        ...envMeta,
+        ...widgetMeta,
+        ...detail.properties,
+        ...keyMeta,
+      },
+      redacted: detail.redacted,
+    }
+  }
+
+  const emitInteractionPayload = (payload: WebAutoTrackInteractionPayload, capturedGen: number): void => {
+    if (capturedGen !== state.consentGeneration || !hasConsent()) return
+    noteNetworkInteraction(payload.owner)
+    if (runtime.emitInteraction) {
+      runtime.emitInteraction(payload)
+      return
+    }
+    const normalizedRoute = normalizePagePathForTelemetry(
+      runtime.readRoute(),
+      state.resolved.registeredRouteTemplates,
+    )
+    runtime.emitEvent(
+      '$interaction',
+      {
+        interaction_type: payload.eventType,
+        route: normalizedRoute,
+        ...(payload.widgetId ? { widget: payload.widgetId } : {}),
+        ...(payload.slotName ? { slot: payload.slotName } : {}),
+        ...(payload.position !== undefined ? { position: payload.position } : {}),
+        ...payload.properties,
+      },
+      {
+        ...(payload.owner ? { owner: payload.owner } : {}),
+        ...(payload.redacted.length > 0 ? { redacted: payload.redacted } : {}),
+      },
+    )
+  }
+
+  const installCapture = (): (() => void) => {
+    const resolved = state.resolved
+    if (!resolved.enabled || typeof window === 'undefined' || typeof document === 'undefined') {
+      return () => undefined
+    }
+    const cleanupList = { items: [] as readonly (() => void)[] }
+    const addCleanup = (fn: () => void): void => {
+      cleanupList.items = [...cleanupList.items, fn]
+    }
+    const controller = new AbortController()
+    const signal = controller.signal
+
+    // Two-layer deterministic DOM capture: document capture WeakMap<Event> + window bubble + setTimeout(0) + pagehide
+    resolved.events.forEach((eventType) => {
+      const captureListener = (event: Event): void => {
+        if (!hasConsent()) return
+        if (claimedDomEvents.has(event)) return
+        const target = event.target
+        if (!(target instanceof Element)) return
+        if (isIgnoredElement(target)) {
+          claimedDomEvents.set(event, createSuppressedClaim(trackerId))
+          return
+        }
+        if (eventType === 'keydown' && shouldSkipKeydown(event)) return
+        const capturedGen = state.consentGeneration
+        const payload = buildPayload(event, eventType, target)
+        const claimState = {
+          status: 'pending' as 'pending' | 'flushed' | 'suppressed',
+          timerId: undefined as ReturnType<typeof setTimeout> | undefined,
+        }
+        const claim: ClaimedDomEvent = {
+          trackerId,
+          flush: () => {
+            if (claimState.status !== 'pending') return
+            claimState.status = 'flushed'
+            if (claimState.timerId !== undefined) clearTimeout(claimState.timerId)
+            pendingClaims.delete(claim)
+            emitInteractionPayload(payload, capturedGen)
+          },
+          suppress: () => {
+            if (claimState.status !== 'pending') return
+            claimState.status = 'suppressed'
+            if (claimState.timerId !== undefined) clearTimeout(claimState.timerId)
+            pendingClaims.delete(claim)
+          },
+        }
+        claimState.timerId = setTimeout(() => claim.flush(), 0)
+        claimedDomEvents.set(event, claim)
+        pendingClaims.add(claim)
+      }
+
+      const bubbleListener = (event: Event): void => {
+        const claim = claimedDomEvents.get(event)
+        if (!claim || claim.trackerId !== trackerId) return
+        claim.flush()
+      }
+
+      document.addEventListener(eventType, captureListener, {
+        capture: true,
+        passive: PASSIVE_EVENTS.has(eventType),
+        signal,
+      })
+      window.addEventListener(eventType, bubbleListener, {
+        capture: false,
+        passive: PASSIVE_EVENTS.has(eventType),
+        signal,
+      })
+    })
+
+    // Pagehide flushes any pending capture claims (e.g. stopPropagation before navigation) + dwell + scroll
+    window.addEventListener(
+      'pagehide',
+      () => {
+        flushPendingClaims()
+        const route = state.dwellRoute || runtime.readRoute()
+        flushRouteDwell(route)
+        flushScrollDepth(route)
+      },
+      { signal },
+    )
+
+    // Scroll depth tracking
+    if (resolved.navigationContext.scrollDepthBucket) {
+      state.maxScrollPercent = currentScrollDepthPercent()
+      window.addEventListener(
+        'scroll',
+        () => {
+          const depth = currentScrollDepthPercent()
+          if (depth > state.maxScrollPercent) state.maxScrollPercent = depth
+        },
+        { passive: true, signal },
+      )
+    }
+
+    // Route dwell + visibility tracking (F08 consent-generation stamped)
+    if (resolved.dwellTiming.enabled) {
+      state.dwellRoute = runtime.readRoute()
+      state.dwellStartedAt = document.visibilityState === 'visible' ? Date.now() : undefined
+      state.dwellGeneration = state.consentGeneration
+      document.addEventListener(
+        'visibilitychange',
+        () => {
+          if (document.visibilityState === 'hidden') {
+            flushRouteDwell(state.dwellRoute || runtime.readRoute())
+            return
+          }
+          if (!hasConsent()) return
+          state.dwellRoute = runtime.readRoute()
+          state.dwellStartedAt = Date.now()
+          state.dwellGeneration = state.consentGeneration
+        },
+        { signal },
+      )
+    }
+
+    // SPA route transitions + referrer origin
+    if (resolved.navigationContext.routeTransitions && runtime.locationSource) {
+      const routeTracker = { previous: runtime.locationSource.getLocation().pathname }
+      const unsubscribe = runtime.locationSource.subscribe(() => {
+        const nextRoute = runtime.locationSource?.getLocation().pathname ?? runtime.readRoute()
+        if (nextRoute === routeTracker.previous) return
+        flushRouteDwell(routeTracker.previous)
+        flushScrollDepth(routeTracker.previous)
+        routeTracker.previous = nextRoute
+        state.dwellRoute = nextRoute
+        state.dwellStartedAt = document.visibilityState === 'visible' && hasConsent() ? Date.now() : undefined
+        state.dwellGeneration = state.consentGeneration
+        if (!hasConsent()) return
+        const referrerOrigin = resolved.navigationContext.referrerOrigin
+          ? sanitizeReferrerOrigin(document.referrer)
+          : undefined
+        runtime.emitEvent(
+          '$navigation',
+          {
+            route: normalizePagePathForTelemetry(nextRoute, resolved.registeredRouteTemplates),
+            ...(referrerOrigin ? { referrer_origin: referrerOrigin } : {}),
+          },
+          { ...(state.configuration.owner ? { owner: normalizeEventOwner(state.configuration.owner) } : {}) },
+        )
+      })
+      addCleanup(unsubscribe)
+    }
+
+    // Runtime errors & unhandled promise rejections (F06 scrubbed)
+    if (resolved.runtimeErrors.uncaughtErrors) {
+      window.addEventListener(
+        'error',
+        (event: ErrorEvent) => {
+          if (!hasConsent() || state.errorCount >= resolved.runtimeErrors.maximumErrorsPerSession) return
+          state.errorCount += 1
+          const sanitized = sanitizeRuntimeError({
+            name: event.error instanceof Error ? event.error.name : 'Error',
+            message: event.error instanceof Error ? event.error.message : event.message,
+            filename: event.filename,
+            lineNumber: event.lineno,
+            columnNumber: event.colno,
+          })
+          runtime.emitEvent(
+            '$error',
+            {
+              ...sanitized,
+              route: normalizePagePathForTelemetry(runtime.readRoute(), resolved.registeredRouteTemplates),
+            },
+            { ...(state.configuration.owner ? { owner: normalizeEventOwner(state.configuration.owner) } : {}) },
+          )
+        },
+        { signal },
+      )
+    }
+
+    if (resolved.runtimeErrors.unhandledRejections) {
+      window.addEventListener(
+        'unhandledrejection',
+        (event: PromiseRejectionEvent) => {
+          if (!hasConsent() || state.errorCount >= resolved.runtimeErrors.maximumErrorsPerSession) return
+          state.errorCount += 1
+          const reason = event.reason
+          const sanitized = sanitizeRuntimeError({
+            name: reason instanceof Error ? reason.name : 'Error',
+            message: reason instanceof Error ? reason.message : 'Unhandled promise rejection',
+          })
+          runtime.emitEvent(
+            '$error',
+            {
+              ...sanitized,
+              route: normalizePagePathForTelemetry(runtime.readRoute(), resolved.registeredRouteTemplates),
+            },
+            { ...(state.configuration.owner ? { owner: normalizeEventOwner(state.configuration.owner) } : {}) },
+          )
+        },
+        { signal },
+      )
+    }
+
+    // Header-free browser dependency calls
+    if (resolved.dependencyCalls !== undefined) {
+      const stopNetwork = runtime.locationSource
+        ? startNetworkAutoTrack(
+            resolved.dependencyCalls,
+            {
+              emit: (event, properties, envelope) => runtime.emitEvent(event, properties, envelope),
+              readEventConsent: hasConsent,
+              readSessionIdentifier: runtime.readSessionIdentifier,
+              readRedactedFields: runtime.readRedactedFields,
+              readIdentityGeneration: () => runtime.readIdentityGeneration() + state.consentGeneration,
+              readRoute: runtime.readRoute,
+              readOwner: () => normalizeEventOwner(state.configuration.owner),
+            },
+            runtime.locationSource,
+          )
+        : installNetworkAutoTrack(
+            {
+              emit: (event, properties, envelope) => runtime.emitEvent(event, properties, envelope),
+              readEventConsent: hasConsent,
+              readSessionIdentifier: runtime.readSessionIdentifier,
+              readRedactedFields: runtime.readRedactedFields,
+              readIdentityGeneration: () => runtime.readIdentityGeneration() + state.consentGeneration,
+              readRoute: runtime.readRoute,
+              readOwner: () => normalizeEventOwner(state.configuration.owner),
+            },
+            resolved.dependencyCalls,
+          )
+      addCleanup(stopNetwork)
+    }
+
+    // Core Web Vitals hook (optional host observer)
+    if (resolved.webVitals && runtime.observeVitals) {
+      addCleanup(runtime.observeVitals())
+    }
+
+    return () => {
+      controller.abort()
+      cleanupList.items.forEach((off) => attemptSafely(off))
+    }
+  }
+
+  state.cleanup = installCapture()
+
+  return {
+    update(nextConfiguration: WebAutoTrackConfiguration): void {
+      if (state.destroyed) return
+      const nextResolved = resolveAutoTrack(nextConfiguration.autoTrack)
+      state.configuration = nextConfiguration
+      state.revoked = false
+      if (JSON.stringify(nextResolved) === JSON.stringify(state.resolved)) return
+      state.cleanup()
+      dropPendingClaims()
+      state.resolved = nextResolved
+      state.cleanup = installCapture()
+    },
+    revokeConsent(): void {
+      state.revoked = true
+      state.consentGeneration += 1
+      dropPendingClaims()
+      resetDwellAccumulator()
+      clearNetworkInteraction()
+      state.cleanup()
+      state.cleanup = () => undefined
+      runtime.onConsentRevoked?.()
+    },
+    destroy(): void {
+      if (state.destroyed) return
+      state.destroyed = true
+      dropPendingClaims()
+      resetDwellAccumulator()
+      state.cleanup()
+      state.cleanup = () => undefined
+    },
+  }
+}

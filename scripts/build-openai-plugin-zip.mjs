@@ -22,6 +22,7 @@ const ALLOWED_PLUGIN_FILES = [
   'mcp.json',
   'plugin.json',
   'server.json',
+  'skills/integrate-foggle-sdk/SKILL.md',
   'skills/use-foggle-analytics/SKILL.md',
 ]
 const FIXED_DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1

@@ -2,25 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
+import { normalizeEventOwner, resolveOwner } from '@foggle/core'
+import type { EventOwner } from '@foggle/core'
+import { classifyDwellDurationBucket } from '@foggle/web'
 import type { LoadMode, Profile, WidgetConfig } from '@foggle/web'
-import { useFoggleRuntime } from './context.js'
+import { FoggleContext, FoggleOwnerContext, useFoggleOwner, useFoggleRuntime } from './context.js'
 import type { FoggleRuntime } from './context.js'
 import { useContinuousDwell, useDwell, useInView, useLiveInView } from './hooks.js'
-import {
-  PASSIVE_EVENTS,
-  describeEnvironment,
-  describeInteraction,
-  describeWidget,
-  isEngagementEvent,
-  isNativeActivation,
-} from './autoTrack.js'
-import type { EnvironmentInput } from './autoTrack.js'
 
 export interface FoggleSlotProps {
   /** Render one configured widget by id. */
   id?: string
   /** Render every widget assigned to a slot, in resolved order. */
   name?: string
+  /** Optional owner tag for events emitted inside this slot; overrides inherited owner. */
+  owner?: EventOwner
   /** Component registry for container slots. */
   components?: Record<string, ComponentType<Record<string, unknown>>>
   /** Inline component for a single slot. Works without any config entry. */
@@ -50,15 +46,13 @@ function loadOnce(
   loader: NonNullable<FoggleRuntime['loadWidget']>,
   id: string,
 ): Promise<ComponentType<Record<string, unknown>>> {
-  let perLoader = loadCache.get(loader)
-  if (!perLoader) {
-    perLoader = new Map()
-    loadCache.set(loader, perLoader)
-  }
+  const existingMap = loadCache.get(loader)
+  const perLoader = existingMap ?? new Map<string, Promise<ComponentType<Record<string, unknown>>>>()
+  if (!existingMap) loadCache.set(loader, perLoader)
   const existing = perLoader.get(id)
   if (existing) return existing
   const promise = loader(id).catch((error: unknown) => {
-    perLoader!.delete(id)
+    perLoader.delete(id)
     throw error
   })
   perLoader.set(id, promise)
@@ -71,53 +65,23 @@ function nowMs(): number {
     : Date.now()
 }
 
-/** Sentinel in the loaded-widget ref for a component supplied by the caller. */
 const PROVIDED_COMPONENT = '\0provided'
 
-/** Coarse environment read at event time. Query strings are stripped later. */
-function currentEnvironment(): EnvironmentInput {
-  if (typeof navigator === 'undefined') return {}
-  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
-  const env: EnvironmentInput = {
-    userAgent: nav.userAgent,
-    platform: nav.userAgentData?.platform ?? nav.platform,
-    language: nav.language,
+function scopeRuntimeWithOwner(runtime: FoggleRuntime, slotOwner: EventOwner): FoggleRuntime {
+  return {
+    ...runtime,
+    owner: slotOwner,
+    recordImpression: (id, position, override) =>
+      runtime.recordImpression(id, position, override ?? slotOwner),
+    recordInteraction: (id, type, position, meta, override) =>
+      runtime.recordInteraction(id, type, position, meta, override ?? slotOwner),
+    recordSignal: (widgetId, signal, value, meta, override) =>
+      runtime.recordSignal(widgetId, signal, value, meta, override ?? slotOwner),
+    recordActivity: (id, type, position, meta, override) =>
+      runtime.recordActivity(id, type, position, meta, override ?? slotOwner),
+    recordLoad: (id, info, override) => runtime.recordLoad(id, info, override ?? slotOwner),
+    recordError: (id, error, override) => runtime.recordError(id, error, override ?? slotOwner),
   }
-  if (typeof window !== 'undefined') {
-    env.viewport = { width: window.innerWidth, height: window.innerHeight }
-    env.url = window.location.href
-  }
-  return env
-}
-
-function shouldIgnoreKeydown(event: Event): boolean {
-  const key = (event as KeyboardEvent).key
-  if (key !== 'Enter' && key !== ' ') return true
-  const target = event.target
-  return typeof Element !== 'undefined' && target instanceof Element && isNativeActivation(target)
-}
-
-function buildInteractionMeta(
-  options: FoggleRuntime['autoTrack'],
-  current: FoggleRuntime,
-  id: string,
-  target: EventTarget | null,
-  componentName: string | undefined,
-): Record<string, unknown> {
-  const envMeta = options.env ? describeEnvironment(currentEnvironment()) : {}
-  if (!options.detail) return envMeta
-  const widget = current.config.widgets.find((w) => w.id === id)
-  const widgetMeta = describeWidget(widget ?? { id }, componentName)
-  const targetMeta =
-    typeof Element !== 'undefined' && target instanceof Element
-      ? describeInteraction(target, options.actions)
-      : {}
-  return { ...envMeta, ...widgetMeta, ...targetMeta }
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message
-  return typeof error === 'string' ? error : 'unknown error'
 }
 
 function useWidgetComponent(
@@ -125,26 +89,21 @@ function useWidgetComponent(
   widget: WidgetConfig | undefined,
   triggered: boolean,
   provided: ComponentType<Record<string, unknown>> | undefined,
+  resolvedOwner: EventOwner | undefined,
 ): {
-  Component: ComponentType<Record<string, unknown>> | null
+  Component: ComponentType<Record<string, unknown>> | undefined
   status: LoadStatus
 } {
-  const [status, setStatus] = useState<LoadStatus>(provided ? 'ready' : 'idle')
-  const [loaded, setLoaded] = useState<ComponentType<Record<string, unknown>> | null>(
-    () => provided ?? null,
+  const [loaded, setLoaded] = useState<ComponentType<Record<string, unknown>> | undefined>(
+    () => provided,
   )
-  const { loadWidget, recordLoad, recordError } = runtime
-  // Record callbacks stay in refs: their identity changes with each resolved
-  // profile and must not re-run a load or emit duplicate load/error events.
-  const recordLoadRef = useRef(recordLoad)
-  const recordErrorRef = useRef(recordError)
-  recordLoadRef.current = recordLoad
-  recordErrorRef.current = recordError
-  // Which widget's component is already provided or loaded. `loadWidget`
-  // identity is an effect input so a new loader (for example after a failed
-  // remote is re-enabled) retries an errored load in place. This ref keeps
-  // that retry from refetching a widget that is already ready.
-  const loadedFor = useRef<string | null>(provided ? PROVIDED_COMPONENT : null)
+  const [status, setStatus] = useState<LoadStatus>(() => (provided ? 'ready' : 'idle'))
+  const loadWidget = runtime.loadWidget
+  const runtimeRef = useRef(runtime)
+  runtimeRef.current = runtime
+  const ownerRef = useRef(resolvedOwner)
+  ownerRef.current = resolvedOwner
+  const loadedFor = useRef<string | undefined>(provided ? PROVIDED_COMPONENT : undefined)
 
   useEffect(() => {
     if (provided) {
@@ -153,37 +112,44 @@ function useWidgetComponent(
       setStatus('ready')
       return
     }
-    if (!widget?.remote || !loadWidget) {
+    if (!widget || !widget.remote || !triggered) return
+    if (loadedFor.current === widget.id) return
+    if (!loadWidget) {
       setStatus('unavailable')
       return
     }
-    if (!triggered || loadedFor.current === widget.id) return
 
-    let alive = true
+    const cancelled = { value: false }
+    const start = nowMs()
     setStatus('loading')
-    const startedAt = nowMs()
-    loadOnce(loadWidget, widget.id)
-      .then((component) => {
-        const loadMs = Math.max(0, Math.round(nowMs() - startedAt))
-        if (!alive) return
+
+    loadOnce(loadWidget, widget.id).then(
+      (Component) => {
+        if (cancelled.value) return
         loadedFor.current = widget.id
-        setLoaded(() => component)
+        setLoaded(() => Component)
         setStatus('ready')
-        recordLoadRef.current(widget.id, { status: 'ok', loadMs })
-      })
-      .catch((error: unknown) => {
-        const loadMs = Math.max(0, Math.round(nowMs() - startedAt))
-        if (!alive) return
+        runtimeRef.current.recordLoad(
+          widget.id,
+          { status: 'ok', loadMs: Math.round(nowMs() - start) },
+          ownerRef.current,
+        )
+      },
+      (error: unknown) => {
+        if (cancelled.value) return
         setStatus('error')
-        recordLoadRef.current(widget.id, {
-          status: 'error',
-          loadMs,
-          error: errorMessage(error),
-        })
-        recordErrorRef.current(widget.id, error)
-      })
+        const message = error instanceof Error ? error.message : String(error)
+        runtimeRef.current.recordLoad(
+          widget.id,
+          { status: 'error', loadMs: Math.round(nowMs() - start), error: message },
+          ownerRef.current,
+        )
+        runtimeRef.current.recordError(widget.id, error, ownerRef.current)
+      },
+    )
+
     return () => {
-      alive = false
+      cancelled.value = true
     }
   }, [provided, widget?.id, widget?.remote, triggered, loadWidget])
 
@@ -194,6 +160,7 @@ function SlotItem(props: SlotItemProps): ReactNode {
   const {
     runtime,
     id,
+    owner: ownerProp,
     component,
     props: componentProps,
     children,
@@ -202,12 +169,21 @@ function SlotItem(props: SlotItemProps): ReactNode {
     className,
   } = props
 
+  const inheritedOwner = useFoggleOwner() ?? runtime.owner
+  const explicitSlotOwner = normalizeEventOwner(ownerProp)
+  const resolvedOwner = resolveOwner(inheritedOwner, explicitSlotOwner)
+
+  const scopedRuntime = useMemo(
+    () => (explicitSlotOwner ? scopeRuntimeWithOwner(runtime, explicitSlotOwner) : runtime),
+    [runtime, explicitSlotOwner],
+  )
+
   const widget = runtime.config.widgets.find((w) => w.id === id)
   const slot = widget?.slot
   const ids = slot ? runtime.profile.order[slot] ?? [] : []
   const position = ids.indexOf(id)
   const allowed = position >= 0 && (!when || when(runtime.profile))
-  const loadMode = runtime.profile.load[id] ?? widget?.loadMode ?? 'visible'
+  const loadMode: LoadMode = runtime.profile.load[id] ?? widget?.loadMode ?? 'visible'
 
   const provided = useMemo<ComponentType<Record<string, unknown>> | undefined>(() => {
     if (component) return component
@@ -222,8 +198,8 @@ function SlotItem(props: SlotItemProps): ReactNode {
   const [idle, setIdle] = useState(false)
   const inView = useInView(ref, allowed)
   const liveInView = useLiveInView(ref, allowed && runtime.autoTrack.dwell)
-  const runtimeRef = useRef(runtime)
-  runtimeRef.current = runtime
+  const runtimeRef = useRef(scopedRuntime)
+  runtimeRef.current = scopedRuntime
 
   useEffect(() => {
     if (loadMode !== 'idle' || typeof window === 'undefined') return
@@ -247,123 +223,120 @@ function SlotItem(props: SlotItemProps): ReactNode {
     (loadMode === 'intent' && intent) ||
     (loadMode === 'idle' && idle)
 
-  const { Component, status } = useWidgetComponent(runtime, widget, triggered, provided)
+  const { Component, status } = useWidgetComponent(
+    scopedRuntime,
+    widget,
+    triggered,
+    provided,
+    resolvedOwner,
+  )
 
   useDwell(allowed && inView && status === 'ready', 1000, () => {
-    runtime.recordImpression(id, position)
+    runtimeRef.current.recordImpression(id, position, resolvedOwner)
   })
 
   const dwellActive = allowed && liveInView && status === 'ready'
-  useContinuousDwell(runtime.autoTrack.dwell, dwellActive, (elapsedMs) => {
-    runtimeRef.current.recordSignal(id, 'dwell', elapsedMs)
-  })
-
-  const autoTrack = runtime.autoTrack
-  // Native listeners are attached once per event set. Volatile values (the
-  // runtime, the resolved position, the loaded component) are read through
-  // refs so a profile re-resolution does not resubscribe or drop events.
-  const autoTrackRef = useRef(autoTrack)
-  autoTrackRef.current = autoTrack
-  const positionRef = useRef(position)
-  positionRef.current = position
-  const componentNameRef = useRef<string | undefined>(undefined)
-  componentNameRef.current = Component?.displayName ?? Component?.name ?? undefined
-  const eventTypes = autoTrack.events.join(',')
-
-  useEffect(() => {
-    const node = ref.current
-    if (!node || !allowed || eventTypes === '') return
-    const cleanups = eventTypes.split(',').map((type) => {
-      const listener = (event: Event) => {
-        const options = autoTrackRef.current
-        const current = runtimeRef.current
-        const target = event.target
-        if (type === 'keydown' && shouldIgnoreKeydown(event)) return
-        const meta = buildInteractionMeta(options, current, id, target, componentNameRef.current)
-        // Keyboard activations carry the key so the provider can rank on Enter
-        // and leave Space as a recorded interaction that does not move rank.
-        const keyedMeta =
-          type === 'keydown' ? { ...meta, key: (event as KeyboardEvent).key } : meta
-        const payload = Object.keys(keyedMeta).length > 0 ? keyedMeta : undefined
-        if (isEngagementEvent(type)) {
-          current.recordInteraction(id, type, positionRef.current, payload)
-        } else {
-          current.recordActivity(id, type, positionRef.current, payload)
-        }
-      }
-      node.addEventListener(type, listener, {
-        capture: true,
-        passive: PASSIVE_EVENTS.has(type),
-      })
-      return () => node.removeEventListener(type, listener, { capture: true })
-    })
-    return () => {
-      for (const off of cleanups) off()
-    }
-  }, [allowed, eventTypes, id])
+  useContinuousDwell(
+    runtime.autoTrack.dwell,
+    dwellActive,
+    (elapsedMs) => {
+      runtimeRef.current.recordSignal(
+        id,
+        'dwell',
+        elapsedMs,
+        { dwell_duration_bucket: classifyDwellDurationBucket(elapsedMs) },
+        resolvedOwner,
+      )
+    },
+    runtime.consentGeneration ?? 0,
+  )
 
   if (!allowed) return null
+
+  const body =
+    status === 'ready' && Component ? <Component {...(componentProps ?? {})} /> : (fallback ?? null)
+
+  const inner = (
+    <FoggleOwnerContext.Provider value={resolvedOwner}>
+      {explicitSlotOwner ? (
+        <FoggleContext.Provider value={scopedRuntime}>{body}</FoggleContext.Provider>
+      ) : (
+        body
+      )}
+    </FoggleOwnerContext.Provider>
+  )
 
   return (
     <div
       ref={ref}
       className={className}
+      data-foggle-slot={slot}
       data-foggle-widget={id}
       data-foggle-position={position}
       data-foggle-load={loadMode}
       data-foggle-status={status}
+      {...(explicitSlotOwner ? { 'data-foggle-owner': explicitSlotOwner } : {})}
       onPointerEnter={() => setIntent(true)}
       onFocusCapture={() => setIntent(true)}
     >
-      {status === 'ready' && Component ? (
-        <Component {...(componentProps ?? {})} />
-      ) : (
-        fallback ?? null
-      )}
+      {inner}
     </div>
   )
 }
 
 function PlainSlot(props: FoggleSlotProps): ReactNode {
-  const { component: Component, props: componentProps, children } = props
-  if (Component) return <Component {...(componentProps ?? {})} />
-  return <>{children ?? null}</>
+  const { component: Component, props: componentProps, children, owner } = props
+  const inheritedOwner = useFoggleOwner()
+  const resolvedOwner = resolveOwner(inheritedOwner, owner)
+  const content = Component ? <Component {...(componentProps ?? {})} /> : <>{children ?? null}</>
+  if (resolvedOwner === undefined) return content
+  return <FoggleOwnerContext.Provider value={resolvedOwner}>{content}</FoggleOwnerContext.Provider>
 }
 
 function SlotGroup(
   props: FoggleSlotProps & { runtime: FoggleRuntime | null; name: string },
 ): ReactNode {
-  const { runtime, name, components = {}, ...rest } = props
+  const { runtime, name, components = {}, owner, ...rest } = props
+  const inheritedOwner = useFoggleOwner() ?? runtime?.owner
+  const resolvedOwner = resolveOwner(inheritedOwner, owner)
 
   if (!runtime) {
-    return (
+    const plain = (
       <>
         {Object.entries(components).map(([id, Component]) => (
           <Component key={id} {...(rest.props ?? {})} />
         ))}
       </>
     )
+    return resolvedOwner === undefined ? (
+      plain
+    ) : (
+      <FoggleOwnerContext.Provider value={resolvedOwner}>{plain}</FoggleOwnerContext.Provider>
+    )
   }
 
   const ids = runtime.profile.order[name] ?? []
   return (
-    <>
+    <FoggleOwnerContext.Provider value={resolvedOwner}>
       {ids.map((id) => {
         const Component = components[id]
-        // A remote widget can be loaded by loadWidget without a local component.
         const remote = runtime.config.widgets.some((w) => w.id === id && w.remote)
         if (!Component && !remote) return null
-        return <SlotItem key={id} {...rest} runtime={runtime} id={id} component={Component} />
+        return (
+          <SlotItem
+            key={id}
+            {...rest}
+            owner={owner}
+            runtime={runtime}
+            id={id}
+            component={Component}
+          />
+        )
       })}
-    </>
+    </FoggleOwnerContext.Provider>
   )
 }
 
-/**
- * The unit of policy. With a provider it resolves order and load mode, tracks
- * impressions, and loads federated code. Without a provider it renders the
- * component as-is, so slots can be adopted one at a time.
- */
 export function FoggleSlot(props: FoggleSlotProps): ReactNode {
   const runtime = useFoggleRuntime()
 

@@ -1,9 +1,24 @@
 import { shortId } from './hash.js'
-import type { FoggleEventV2, FogglePrimitive, FoggleSink } from './types.js'
+import type { EventOwner, FoggleEventV2, FogglePrimitive, FoggleSink } from './types.js'
 import { isSafeEventName, isSafeUserSig, normalizeUserId, sanitizeProperties } from './validate.js'
 
+const OWNER_SLUG = /^[a-zA-Z0-9][a-zA-Z0-9/_.:-]{0,63}$/
+const OWNER_INVISIBLE = /[\p{Cf}\p{Cs}\u0000-\u001F\u007F-\u009F\u2028\u2029\u2800]/gu
+const MAX_PROPERTIES_COUNT = 32
+
 export type EmitInput = Omit<FoggleEventV2, 'id' | 'ts' | 'v'> &
-  Partial<Pick<FoggleEventV2, 'id' | 'ts' | 'v'>>
+  Partial<Pick<FoggleEventV2, 'id' | 'ts' | 'v'>> & {
+        readonly owner?: EventOwner
+  }
+
+export function normalizeEventOwner(value: unknown): EventOwner | undefined {
+  if (typeof value !== 'string') return undefined
+  const cleaned = value.replace(OWNER_INVISIBLE, '').trim()
+  return OWNER_SLUG.test(cleaned) ? cleaned : undefined
+}
+
+export const resolveOwner = (inherited: EventOwner | undefined, slot: EventOwner | undefined): EventOwner | undefined =>
+  normalizeEventOwner(slot) ?? normalizeEventOwner(inherited)
 
 interface RedactionState {
   readonly event: Readonly<Record<string, unknown>>
@@ -11,12 +26,14 @@ interface RedactionState {
 }
 
 function redactField(state: RedactionState, field: string): RedactionState {
-  if (!(field in state.event)) return state
-  const { [field]: _dropped, ...rest } = state.event
-  return {
-    event: rest,
-    removed: [...state.removed, field],
+  if (field in state.event) {
+    const { [field]: _dropped, ...rest } = state.event
+    return { event: rest, removed: [...state.removed, field] }
   }
+  const props = state.event.properties as Record<string, FogglePrimitive> | undefined
+  if (field !== 'owner' || !props || !Object.hasOwn(props, 'owner')) return state
+  const { owner: _dropped, ...restProps } = props
+  return { event: { ...state.event, properties: restProps }, removed: [...state.removed, 'owner'] }
 }
 
 function nonEmptyAnon(value: unknown): string | undefined {
@@ -25,7 +42,6 @@ function nonEmptyAnon(value: unknown): string | undefined {
   return value
 }
 
-/** Maps the two consent gates onto the sink hook: false drops, undefined strips anon. */
 export function sinkConsentState(
   eventConsent: boolean,
   anonymousConsent: boolean,
@@ -96,8 +112,8 @@ export interface EmitterOptions {
   consent?: boolean | (() => boolean)
   anonymousId?: string | (() => string | undefined)
   anonymousConsent?: boolean | (() => boolean)
-  /** Memory-only signed-in identity. Attached only when explicit consent is true. */
-  identity?: () => { readonly user: string; readonly userSig?: string } | undefined
+    identity?: () => { readonly user: string; readonly userSig?: string } | undefined
+    owner?: EventOwner | (() => EventOwner | undefined)
 }
 
 export interface Emitter {
@@ -110,7 +126,6 @@ export interface Emitter {
 
 const eventConsentReaders = new WeakMap<object, () => boolean>()
 
-/** Live event consent of an emitter built by createEmitter. Unknown emitters read as denied. */
 export function readEventConsent(emitter: Emitter): boolean {
   return eventConsentReaders.get(emitter)?.() === true
 }
@@ -119,6 +134,22 @@ function combinedSampleRate(sample: number, input: EmitInput): number {
   const callSampleRate = input.sampleRate
   if (input.event !== '$dependency_call' || callSampleRate === undefined) return sample
   return callSampleRate > 0 && callSampleRate < 1 ? sample * callSampleRate : sample
+}
+
+function attachResolvedOwner(
+  properties: Record<string, FogglePrimitive> | undefined,
+  existingRedacted: readonly string[] | undefined,
+  owner: EventOwner | undefined,
+): { readonly properties?: Record<string, FogglePrimitive>; readonly redacted?: string[] } {
+  const entries = Object.entries(properties ?? {}).filter(([key]) => key !== 'owner')
+  if (owner === undefined) {
+    return { ...(entries.length ? { properties: Object.fromEntries(entries) } : {}), ...(existingRedacted ? { redacted: [...existingRedacted] } : {}) }
+  }
+  const overflow = entries.length >= MAX_PROPERTIES_COUNT
+  const kept = overflow ? entries.slice(0, MAX_PROPERTIES_COUNT - 1) : entries
+  const dropped = overflow ? entries[MAX_PROPERTIES_COUNT - 1]?.[0] : undefined
+  const redacted = dropped ? [...(existingRedacted ?? []), dropped] : existingRedacted ? [...existingRedacted] : undefined
+  return { properties: { ...Object.fromEntries(kept), owner }, ...(redacted ? { redacted } : {}) }
 }
 
 function acceptedInput(input: EmitInput): EmitInput | undefined {
@@ -153,6 +184,8 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     return anon
   }
 
+  const defaultOwner = (): EventOwner | undefined => (typeof opts.owner === 'function' ? opts.owner() : opts.owner)
+
   const currentSinkConsent = (): boolean | undefined =>
     sinkConsentState(hasConsent(), hasExplicitConsent())
 
@@ -173,7 +206,17 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     if (sample < 1 && random() >= sample) return false
     const accepted = acceptedInput(input)
     if (accepted === undefined) return false
-    const { anon: callerAnon, user: callerUser, userSig: callerUserSig, ...inputWithoutIds } = accepted
+    const {
+      anon: callerAnon,
+      user: callerUser,
+      userSig: callerUserSig,
+      owner: inputOwner,
+      properties: acceptedProperties,
+      redacted: acceptedRedacted,
+      ...inputWithoutIds
+    } = accepted
+    const effectiveOwner = resolveOwner(defaultOwner(), inputOwner)
+    const ownerScoped = attachResolvedOwner(acceptedProperties, acceptedRedacted, effectiveOwner)
     const explicit = hasExplicitConsent()
     const memoryIdentity = explicit ? opts.identity?.() : undefined
     const anon = explicit
@@ -185,6 +228,8 @@ export function createEmitter(opts: EmitterOptions): Emitter {
     const drafted = redactEvent(
       {
         ...inputWithoutIds,
+        ...(ownerScoped.properties !== undefined ? { properties: ownerScoped.properties } : {}),
+        ...(ownerScoped.redacted !== undefined ? { redacted: ownerScoped.redacted } : {}),
         v: 2,
         id: accepted.id ?? `e_${shortId(now(), random())}`,
         ts: accepted.ts ?? now(),

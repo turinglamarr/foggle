@@ -6,6 +6,7 @@ export const PLUGIN_DIRECTORY = 'plugins/foggle'
 export const PRODUCTION_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
 export const DEVELOPMENT_MCP_HOST_MARKER = 'mcp.dev.'
 export const SHARED_SKILL_PATH = 'skills/use-foggle-analytics/SKILL.md'
+export const INTEGRATE_SDK_SKILL_PATH = 'skills/integrate-foggle-sdk/SKILL.md'
 export const HELD_LEGAL_PAGE_PATTERN = /foggle\.turinglamarr\.xyz\/(?:privacy|terms|support)\b/
 
 const MANIFEST_FILES = [
@@ -20,6 +21,7 @@ const MANIFEST_FILES = [
 const REQUIRED_PLUGIN_FILES = [
   ...MANIFEST_FILES,
   SHARED_SKILL_PATH,
+  INTEGRATE_SDK_SKILL_PATH,
   'LICENSE',
   'README.md',
   'assets/foggle-logo.svg',
@@ -240,13 +242,16 @@ function heldLegalPageProblems(pluginRoot, pluginFiles) {
     .map((relativePath) => `${relativePath}: links a held /privacy/, /terms/, or /support/ page`)
 }
 
+const EXPECTED_SKILL_PATHS = [INTEGRATE_SDK_SKILL_PATH, SHARED_SKILL_PATH]
+
 function skillProblems(pluginFiles) {
-  const skillFiles = pluginFiles.filter((relativePath) => relativePath.endsWith('SKILL.md'))
-  const onlySharedSkill = skillFiles.length === 1 && skillFiles[0] === SHARED_SKILL_PATH
-  const duplicateProblem = onlySharedSkill
+  const skillFiles = pluginFiles.filter((relativePath) => relativePath.startsWith('skills/')).toSorted()
+  const matches =
+    skillFiles.length === EXPECTED_SKILL_PATHS.length &&
+    EXPECTED_SKILL_PATHS.every((expected, index) => skillFiles[index] === expected)
+  return matches
     ? []
-    : [`expected exactly one skill at ${SHARED_SKILL_PATH}, found: ${skillFiles.join(', ') || 'none'}`]
-  return duplicateProblem
+    : [`expected skills ${EXPECTED_SKILL_PATHS.join(', ')}, found: ${skillFiles.join(', ') || 'none'}`]
 }
 
 function licenseProblems(pluginRoot) {

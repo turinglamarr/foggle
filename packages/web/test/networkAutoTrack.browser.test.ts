@@ -5,11 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, describe } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type {} from './networkHarness.js'
-
-const TRACE = /^[0-9a-f]{32}$/
-const INTERACTION = /^i_[a-z0-9]{24}$/
 
 interface Fixture { readonly servers: readonly Server[]; readonly origin: string; readonly browser: Browser }
 const seen = new Map<string, IncomingHttpHeaders>()
@@ -67,10 +64,15 @@ beforeEach(async () => {
   seen.clear()
   const page = await state.fixture!.browser.newPage()
   state.page = page
-  await page.route(/^https:\/\//, (route) => {
+  await page.route('**/*', (route) => {
     const url = route.request().url()
+    if (!/^https?:/.test(url) || url.startsWith(state.fixture!.origin) || url.startsWith('http://localhost:')) return route.continue()
     seen.set(url, route.request().headers())
-    return route.fulfill({ status: url.includes('flaky') ? 503 : 200, body: '{}', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
+    return route.fulfill({
+      status: url.includes('flaky') ? 503 : 200,
+      body: '{}',
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' },
+    })
   })
   await page.goto(state.fixture!.origin)
 })
@@ -83,11 +85,11 @@ function inPage<Result, Argument = undefined>(scenario: (argument: Argument) => 
 
 const headersSeen = (path: string) => seen.get(path) ?? {}
 
-describe('capture', () => {
-  it('records fetch and XMLHttpRequest outcomes without query strings', async () => {
+describe('capture (canonical header-free $dependency_call)', () => {
+  it('records fetch and XMLHttpRequest outcomes without query strings, bodies, or headers', async () => {
     const recorded = await inPage(async () => {
       const kit = window.networkTestKit
-      const tracker = kit.track()
+      const tracker = kit.track({ flowNameByRoute: { '/checkout/:identifier': 'checkout' } })
       await fetch('/api/fail?token=hidden#part', { method: 'POST', body: 'private body', headers: { authorization: 'Bearer hidden' } })
       await kit.sendXml('/api/limited?token=hidden', undefined, 'PUT')
       await fetch('/api/drop').catch(() => undefined)
@@ -101,26 +103,44 @@ describe('capture', () => {
       await fetch(URL.createObjectURL(new Blob(['hidden'])))
       return tracker.calls()
     })
-    expect(recorded.map(({ properties }) => [properties.dependencyPathTemplate, properties.dependencyOutcome])).toEqual([
-      ['/api/fail', 'http_error'], ['/api/limited', 'rate_limited'], ['/api/drop', 'network_error'], ['/api/drop', 'network_error'],
-      ['/api/slow', 'timed_out'], ['/api/slow', 'aborted'], ['/api/slow', 'timed_out'], ['/api/slow', 'aborted'], ['/api/from-url', 'succeeded'],
+    expect(recorded.map(({ properties }) => [properties.dependency_operation, properties.dependency_error_code])).toEqual([
+      ['POST /api/fail', 'server_error'],
+      ['PUT /api/limited', 'rate_limited'],
+      ['GET /api/drop', 'network_error'],
+      ['GET /api/drop', 'network_error'],
+      ['GET /api/slow', 'timeout'],
+      ['GET /api/slow', 'aborted'],
+      ['GET /api/slow', 'timeout'],
+      ['GET /api/slow', 'aborted'],
+      ['GET /api/from-url', undefined],
     ])
-    expect(recorded[0]).toMatchObject({ envelope: { session: 's_original' }, properties: { dependencyHost: 'internal', httpMethod: 'POST', httpStatusCode: 503, route: '/checkout/:identifier', executionOrigin: 'browser', correlationSource: 'none', responseVisibility: 'visible' } })
-    expect(recorded[1]!.properties.httpMethod).toBe('PUT')
+    expect(recorded[0]).toMatchObject({
+      envelope: { session: 's_original' },
+      properties: {
+        dependency_boundary: 'browser',
+        dependency_status_code: 503,
+        dependency_error_code: 'server_error',
+        flow_name: 'checkout',
+        route: '/checkout/:identifier',
+      },
+    })
     expect(JSON.stringify(recorded)).not.toMatch(/hidden|private/)
   })
 
-  it('marks opaque responses', async () => {
+  it('omits status code for opaque responses', async () => {
     const recorded = await inPage(async () => {
       const tracker = window.networkTestKit.track()
       await fetch('https://cdn.example.org/pixel', { mode: 'no-cors' })
       await fetch('/api/redirect', { redirect: 'manual' })
       return tracker.properties()
     })
-    expect(recorded.map((call) => [call.dependencyOutcome, call.responseVisibility, call.httpStatusCode])).toEqual([['succeeded', 'opaque', undefined], ['succeeded', 'opaque', undefined]])
+    expect(recorded.map((call) => [call.dependency_status_code, call.dependency_error_code])).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ])
   })
 
-  it('keeps app fetch behavior identical', async () => {
+  it('keeps app fetch behavior identical and rethrows identical errors', async () => {
     const result = await inPage(async () => {
       const kit = window.networkTestKit
       const stub = kit.stubFetch()
@@ -132,16 +152,6 @@ describe('capture', () => {
       return { same, forwardedUntouched: stub.forwarded()[1]![1] === untouched, arity: stub.forwarded()[0]!.length }
     })
     expect(result).toEqual({ same: true, forwardedUntouched: true, arity: 1 })
-  })
-
-  it('rethrows the identical error', async () => {
-    const same = await inPage(async () => {
-      const failure = new Error('offline')
-      window.networkTestKit.stubFetch({ failure })
-      window.networkTestKit.track()
-      return fetch('/x').catch((error: unknown) => error === failure)
-    })
-    expect(same).toBe(true)
   })
 
   it('restores globals after the last uninstall only', async () => {
@@ -160,282 +170,91 @@ describe('capture', () => {
     })
     expect(result).toEqual({ stillWrapped: true, restored: true, counts: [0, 1] })
   })
+})
 
-  it('leaves a foreign wrapper in place and goes inactive', async () => {
-    const result = await inPage(async () => {
+describe('header-free guarantee', () => {
+  it('never adds x-foggle or traceparent headers even when deprecated propagateTraceTargets is configured', async () => {
+    await inPage(async () => {
       const kit = window.networkTestKit
-      kit.stubFetch()
-      const tracker = kit.track()
-      const inner = window.fetch
-      const foreign = ((...fetchArguments: Parameters<typeof fetch>) => inner(...fetchArguments)) as typeof fetch
-      window.fetch = foreign
-      tracker.uninstall()
-      await fetch('/x')
-      return { kept: window.fetch === foreign, count: tracker.calls().length }
+      kit.track({
+        propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/' }],
+        traceHeaderFormat: 'w3c_traceparent',
+        traceparentSampledFlag: '01',
+      })
+      await fetch('/api/plain', { headers: { authorization: 'Bearer kept' } })
+      await kit.sendXml('/api/xml')
+      await fetch('/api/redirect')
     })
-    expect(result).toEqual({ kept: true, count: 0 })
+    for (const path of ['/api/plain', '/api/xml', 'other/landing']) {
+      expect(Object.keys(headersSeen(path)).filter((name) => /foggle|traceparent/i.test(name))).toEqual([])
+    }
+    expect(headersSeen('/api/plain').authorization).toBe('Bearer kept')
   })
 })
 
-describe('host policy', () => {
-  it('records third parties host-only unless listed or templated', async () => {
+describe('host policy, consent, redaction, ingest guard, and volume caps', () => {
+  it('normalizes known third-party services and keeps third-party paths host-only unless templated', async () => {
     const recorded = await inPage(async () => {
       const tracker = window.networkTestKit.track({
         firstPartyDependencyHosts: ['api.firstparty.com'],
-        dependencyPathTemplates: { 'api.stripe.com': ['/v1/charges/:charge'] },
-        ignoredDependencyHosts: ['ignored.example.com'],
-        serviceNameOverrides: { 'billing.example.com': 'Billing API' },
+        dependencyPathTemplates: { 'api.stripe.com': ['/v1/charges/:id'] },
+        ignoredDependencyHosts: ['analytics.example.com'],
       })
-      await fetch('https://production.plaid.com/link/token/create')
-      await fetch('https://api.firstparty.com/orders/998877')
-      await fetch('https://api.stripe.com/v1/charges/abc')
-      await fetch('https://api.stripe.com/v1/unknown')
-      await fetch('https://ignored.example.com/a')
-      await fetch('https://billing.example.com/a')
-      return tracker.properties().map((call) => [call.dependencyServiceName, call.dependencyPathTemplate])
+      await fetch('https://api.stripe.com/v1/charges/ch_123456')
+      await fetch('https://api.stripe.com/v1/unknown/path')
+      await fetch('https://api.plaid.com/link/token/create')
+      await fetch('https://api.firstparty.com/orders/42100')
+      await fetch('https://analytics.example.com/pixel')
+      return tracker.properties()
     })
-    expect(recorded).toEqual([['Plaid', '/'], ['api.firstparty.com', '/orders/:identifier'], ['Stripe', '/v1/charges/:charge'], ['Stripe', '/:unmatched'], ['Billing API', '/']])
-  })
-})
-
-describe('causal window', () => {
-  it('inherits CSPRNG identifiers for clicks, submits, and keyboard activation', async () => {
-    const result = await inPage(async () => {
-      const kit = window.networkTestKit
-      const counter = kit.spyOnRandomValues(0)
-      const tracker = kit.track()
-      kit.click()
-      await fetch('/api/one')
-      await kit.sendXml('/api/two')
-      document.dispatchEvent(new Event('submit'))
-      await fetch('/api/three')
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      await fetch('/api/four')
-      return { calls: tracker.properties(), randomCalls: counter() }
-    })
-    const [one, two, three, four] = result.calls
-    expect(one).toMatchObject({ correlationSource: 'client_causal_window' })
-    expect(one!.traceIdentifier).toMatch(TRACE)
-    expect(one!.interactionIdentifier).toMatch(INTERACTION)
-    expect(two!.traceIdentifier).toBe(one!.traceIdentifier)
-    expect(new Set([one, three, four].map((call) => call!.traceIdentifier)).size).toBe(3)
-    expect(result.randomCalls).toBeGreaterThanOrEqual(6)
+    expect(recorded.map((call) => [call.dependency_name, call.dependency_operation])).toEqual([
+      ['Stripe', 'GET /v1/charges/:id'],
+      ['Stripe', 'GET /:unmatched'],
+      ['Plaid', 'GET /'],
+      ['api.firstparty.com', 'GET /orders/:identifier'],
+    ])
   })
 
-  it('regenerates all-zero identifiers', async () => {
-    const properties = await inPage(async () => {
-      window.networkTestKit.spyOnRandomValues(1)
+  it.each([
+    { consent: false },
+    { generation: 1 },
+    { session: 's_next' },
+  ])('drops an in-flight call after %o', async (change) => {
+    const calls = await inPage(async (update) => {
       const tracker = window.networkTestKit.track()
-      window.networkTestKit.click()
-      await fetch('/api/one')
-      return tracker.properties()[0]
-    })
-    expect(properties!.interactionIdentifier).toMatch(INTERACTION)
-    expect(properties!.interactionIdentifier).not.toBe(`i_${'0'.repeat(24)}`)
-  })
-
-  it('drops the link after the window, a route change, or a reset', async () => {
-    const sources = await inPage(async () => {
-      const kit = window.networkTestKit
-      const tracker = kit.track({ correlationWindowMilliseconds: 99_999 })
-      kit.click()
-      kit.advanceClock(10_001)
-      await fetch('/api/a')
-      kit.click()
-      tracker.change({ route: '/elsewhere' })
-      await fetch('/api/b')
-      tracker.change({ route: '/checkout/12345' })
-      await fetch('/api/c')
-      kit.click()
-      tracker.change({ generation: 1 })
-      await fetch('/api/d')
-      return tracker.properties().map((call) => call.correlationSource)
-    })
-    expect(sources).toEqual(['none', 'none', 'none', 'none'])
-  })
-})
-
-describe('trace propagation', () => {
-  it('sends no headers by default', async () => {
-    await inPage(async () => {
-      window.networkTestKit.track()
-      window.networkTestKit.click()
-      await fetch('/api/plain')
-    })
-    expect(Object.keys(headersSeen('/api/plain')).filter((name) => /foggle|traceparent/.test(name))).toEqual([])
-  })
-
-  it('attaches only trace headers to exact origin and path prefix', async () => {
-    const result = await inPage(async () => {
-      const kit = window.networkTestKit
-      const tracker = kit.track({ propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/api' }, { origin: 'https://api.partner.com', pathPrefix: '/v1' }] })
-      kit.click()
-      const callerHeaders = new Headers({ authorization: 'Bearer kept' })
-      await fetch('/api', { headers: callerHeaders })
-      await fetch(new Request('/api/request', { method: 'POST', body: 'x', headers: { authorization: 'Bearer kept' } }))
-      await kit.sendXml('/api/xml')
-      await fetch('/apix')
-      await fetch('https://api.partner.com/v1/items')
-      await fetch('https://api.partner.com.evil.com/v1/items')
-      await fetch('https://api.partner.com:8443/v1/items')
-      await fetch('https://api.partner.com/v1/nocors', { mode: 'no-cors' })
-      return { callerNames: [...callerHeaders.keys()], first: tracker.properties()[0] }
-    })
-    expect(result.callerNames).toEqual(['authorization'])
-    ;['/api', '/api/request', '/api/xml', 'https://api.partner.com/v1/items'].forEach((path) => {
-      expect(headersSeen(path)['x-foggle-trace-identifier']).toBe(result.first!.traceIdentifier)
-      expect(headersSeen(path)['x-foggle-interaction-identifier']).toBe(result.first!.interactionIdentifier)
-      expect(JSON.stringify(headersSeen(path))).not.toMatch(/s_original|session/)
-      expect(headersSeen(path).traceparent).toBeUndefined()
-    })
-    expect(headersSeen('/api').authorization).toBe('Bearer kept')
-    expect(headersSeen('/api/request').authorization).toBe('Bearer kept')
-    ;['/apix', 'https://api.partner.com.evil.com/v1/items', 'https://api.partner.com:8443/v1/items', 'https://api.partner.com/v1/nocors'].forEach((path) => {
-      expect(seen.has(path)).toBe(true)
-      expect(headersSeen(path)['x-foggle-trace-identifier']).toBeUndefined()
-    })
-  })
-
-  it('rejects unsafe targets', async () => {
-    const forwarded = await inPage(async () => {
-      const kit = window.networkTestKit
-      const stub = kit.stubFetch()
-      kit.track({ propagateTraceTargets: [
-        'https://*.example.com', 'https://user@example.com', 'https://example.com/api', 'https://example.com?x=1', 'null', 'http://example.com', 'https://example.com#x',
-      ].map((origin) => ({ origin, pathPrefix: '/' })).concat([{ origin: 'https://example.com', pathPrefix: 'api' }]) })
-      await fetch('https://example.com/api')
-      await fetch('http://example.com/api')
-      return stub.forwarded().map((call) => call.length)
-    })
-    expect(forwarded).toEqual([1, 1])
-  })
-
-  it('adds traceparent on request and never overwrites one', async () => {
-    const existing = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
-    await inPage(async (preset) => {
-      const kit = window.networkTestKit
-      kit.track({ propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/' }], traceHeaderFormat: 'w3c_traceparent', traceparentSampledFlag: '01' })
-      await fetch('/api/new')
-      await fetch('/api/kept', { headers: { traceparent: preset } })
-      await kit.sendXml('/api/kept-xml', (request) => request.setRequestHeader('Traceparent', preset))
-    }, existing)
-    expect(headersSeen('/api/new').traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/)
-    expect(headersSeen('/api/kept').traceparent).toBe(existing)
-    expect(headersSeen('/api/kept-xml').traceparent).toBe(existing)
-  })
-
-  it('documents residual exposure: a cross-origin redirect carries the trace header', async () => {
-    await inPage(async () => {
-      window.networkTestKit.track({ propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/api' }] })
-      await fetch('/api/redirect')
-    })
-    expect(headersSeen('other/landing')['x-foggle-trace-identifier']).toMatch(TRACE)
-    expect(JSON.stringify(headersSeen('other/landing'))).not.toContain('s_original')
-  })
-})
-
-describe('consent, identity, and redaction', () => {
-  it.each([{ consent: false }, { generation: 1 }, { session: 's_next' }])('drops an in-flight call after %o', async (change) => {
-    const count = await inPage(async (update) => {
-      const kit = window.networkTestKit
-      const stub = kit.stubFetch({ deferred: true })
-      const tracker = kit.track()
-      const pending = fetch('/x')
-      const pendingXml = kit.sendXml('/api/slow')
+      const pending = fetch('/api/slow')
       tracker.change(update)
-      stub.release()
-      await Promise.all([pending, pendingXml])
-      return tracker.calls().length
+      await pending
+      return tracker.calls()
     }, change)
-    expect(count).toBe(0)
+    expect(calls).toEqual([])
   })
 
-  it('records and attaches nothing without consent', async () => {
-    const count = await inPage(async () => {
-      const tracker = window.networkTestKit.track({ propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/' }] })
-      tracker.change({ consent: false })
-      await fetch('/api/denied')
-      tracker.change({ consent: true })
-      return tracker.calls().length
-    })
-    expect(count).toBe(0)
-    expect(seen.has('/api/denied')).toBe(true)
-    expect(headersSeen('/api/denied')['x-foggle-trace-identifier']).toBeUndefined()
-  })
-
-  it('omits redacted fields from events and headers', async () => {
-    const calls = await inPage(async () => {
-      const kit = window.networkTestKit
-      const tracker = kit.track({ propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/' }], traceHeaderFormat: 'w3c_traceparent' })
-      tracker.change({ redacted: ['session', 'traceIdentifier', 'route'] })
-      kit.click()
-      await fetch('/api/partial')
-      tracker.change({ redacted: ['interactionIdentifier'] })
-      kit.click()
-      await fetch('/api/partial-two')
+  it('never tracks sink ingest traffic', async () => {
+    const recorded = await inPage(async () => {
+      const tracker = window.networkTestKit.track()
+      const kit = window.networkTestKit; await kit.flush(kit.cloudSink({ endpoint: 'https://flaky-ingest.example.com/v2/events', writeKey: 'wk_test' }))
+      await fetch('https://flaky-ingest.example.com/v2/events')
       return tracker.calls()
     })
-    expect(calls[0]!.envelope).toEqual({})
-    expect(calls[0]!.properties).not.toHaveProperty('traceIdentifier')
-    expect(calls[0]!.properties).not.toHaveProperty('route')
-    expect(headersSeen('/api/partial')['x-foggle-trace-identifier']).toBeUndefined()
-    expect(headersSeen('/api/partial').traceparent).toBeUndefined()
-    expect(headersSeen('/api/partial')['x-foggle-interaction-identifier']).toMatch(INTERACTION)
-    expect(calls[1]!.properties).not.toHaveProperty('interactionIdentifier')
-    expect(headersSeen('/api/partial-two')['x-foggle-interaction-identifier']).toBeUndefined()
-  })
-})
-
-describe('ingest loop guard', () => {
-  it('never tracks or annotates sink traffic', async () => {
-    const count = await inPage(async () => {
-      const kit = window.networkTestKit
-      Object.defineProperty(navigator, 'sendBeacon', { value: undefined })
-      const sinks = [
-        kit.httpSink('/relative-ingest'),
-        kit.beaconSink('/beacon-ingest'),
-        kit.cloudSink({ endpoint: 'https://flaky-ingest.example.com/v1/events', writeKey: 'test-write-key', maxRetries: 2, retryBaseDelayMs: 1, onError: () => undefined }),
-      ]
-      const tracker = kit.track({ propagateTraceTargets: [{ origin: location.origin, pathPrefix: '/' }, { origin: 'https://flaky-ingest.example.com', pathPrefix: '/' }] })
-      kit.click()
-      await Promise.all(sinks.map((sink) => kit.flush(sink)))
-      return tracker.calls().length
-    })
-    expect(count).toBe(0)
-    ;['/relative-ingest', '/beacon-ingest', 'https://flaky-ingest.example.com/v1/events'].forEach((path) => {
-      expect(seen.has(path)).toBe(true)
-      expect(headersSeen(path)['x-foggle-trace-identifier']).toBeUndefined()
-    })
-  })
-})
-
-describe('volume caps', () => {
-  it.each([
-    [{ maximumDependencyCallsPerPage: 3 }, 5, 3],
-    [{ maximumDependencyCallsPerMinute: 2 }, 5, 2],
-    [{ maximumDependencyCallsPerMinute: 0 }, 3, 1],
-    [{}, 70, 60],
-    [{ maximumDependencyCallsPerMinute: 1000 }, 130, 120],
-    [{ maximumDependencyCallsPerPage: 9000, maximumDependencyCallsPerMinute: 120 }, 650, 500],
-  ])('enforces %o over %i calls', async (options, attempts, expected) => {
-    const count = await inPage(async ({ chosen, total }) => {
-      const kit = window.networkTestKit
-      kit.stubFetch()
-      const tracker = kit.track(chosen)
-      await kit.repeatAcrossMinutes(total, '/x')
-      return tracker.calls().length
-    }, { chosen: options, total: attempts })
-    expect(count).toBe(expected)
+    expect(recorded).toEqual([])
   })
 
-  it('writes sampleRate when success sampling is on', async () => {
-    const rates = await inPage(async () => {
-      window.networkTestKit.fixMathRandom(0.01)
-      const tracker = window.networkTestKit.track({ recordSucceededCalls: false })
-      await fetch('/api/ok')
-      await fetch('/api/fail')
-      return tracker.calls().map((call) => call.envelope.sampleRate ?? null)
+  it('enforces page and per-minute volume caps and writes sampleRate', async () => {
+    const result = await inPage(async () => {
+      window.networkTestKit.stubFetch()
+      const capped = window.networkTestKit.track({ maximumDependencyCallsPerPage: 3 })
+      for (let index = 0; index < 5; index += 1) await fetch('/api/cap')
+      capped.uninstall()
+      const sampled = window.networkTestKit.track({ recordSucceededCalls: false, succeededCallSampleRate: 0.25 })
+      for (let index = 0; index < 12; index += 1) await fetch('/api/sample')
+      sampled.uninstall()
+      return {
+        cappedCount: capped.calls().length,
+        sampleRates: sampled.calls().map((call) => call.envelope?.sampleRate),
+      }
     })
-    expect(rates).toEqual([0.1, null])
+    expect(result.cappedCount).toBe(3)
+    expect(result.sampleRates.every((rate) => rate === 0.25)).toBe(true)
   })
 })

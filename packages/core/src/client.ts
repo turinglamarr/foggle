@@ -77,6 +77,7 @@ export function createFoggleClient(options: FoggleClientOptions): FoggleClient {
     sinks,
     consent: options.consent,
     anonymousConsent: options.anonymousConsent,
+    owner: options.owner,
   })
   const runtime: { current: ClientRuntime } = { current: { adapters: [] } }
 

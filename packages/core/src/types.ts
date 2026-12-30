@@ -65,6 +65,50 @@ export interface FoggleDomainAdapter {
   redact?(event: FoggleEventV2): FoggleEventV2
 }
 
+/** Normalized organization-defined owner slug. Never identifies a person. */
+export type EventOwner = string
+
+export type DependencyBoundary = 'browser' | 'server'
+
+export type DependencyErrorCode =
+  | 'invalid_request'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'rate_limited'
+  | 'other_client_error'
+  | 'server_error'
+  | 'network_error'
+  | 'timeout'
+  | 'aborted'
+  | 'unknown_error'
+
+export interface CapturedDependencyCallProperties {
+  readonly dependency_name: string
+  readonly dependency_operation: string
+  readonly dependency_boundary: DependencyBoundary
+  readonly dependency_status_code?: number
+  readonly dependency_error_code?: DependencyErrorCode
+  readonly dependency_duration_milliseconds: number
+  readonly flow_name?: string
+  readonly route?: string
+  readonly owner?: EventOwner
+}
+
+export interface DependencyMeasurementContext {
+  readonly dependencyName: string
+  readonly operationName: string
+  readonly flowName?: string
+  readonly owner?: EventOwner
+  readonly route?: string
+  readonly checkReturnedError?: boolean
+}
+
+export type MeasureDependencyCall = <Result>(
+  context: DependencyMeasurementContext,
+  call: () => Result | Promise<Result>,
+) => Promise<Awaited<Result>>
+
 export interface FoggleClient {
   use(adapter: FoggleDomainAdapter): FoggleClient
   track(event: string, properties?: Record<string, FogglePrimitive>): void
@@ -78,4 +122,5 @@ export interface FoggleClientOptions {
   sinks?: readonly FoggleSink[]
   consent?: boolean | (() => boolean)
   anonymousConsent?: boolean | (() => boolean)
+  owner?: EventOwner
 }
