@@ -22,7 +22,10 @@
   const INITIAL_BLINK_TIME_SECONDS = 0.85;
   const BLINK_INTERVAL_SECONDS = 3.4;
   const BLINK_DURATION_SECONDS = 0.17;
+  const DESKTOP_BREAKPOINT_PIXELS = 1024;
   const MIN_DESKTOP_GUTTER_PIXELS = 112;
+  const NARROW_SQUISH_END_GAP = -48;
+  const NARROW_TUCK_END_GAP = -88;
   const CONSTRAINT_SOLVER_ITERATIONS = 4;
   const HEADER_CLEARANCE_PIXELS = 2;
   const RADIANS_PER_DEGREE = Math.PI / 180;
@@ -194,27 +197,30 @@
     frameLeft: sharedGeometry.frameLeft,
     tryAskingTop: sharedGeometry.tryAskingTop,
     headerBottom: sharedGeometry.headerBottom,
+    headerGap: sharedGeometry.headerGap,
     hasDesktopGutter: sharedGeometry.hasDesktopGutter,
+    canvasOriginX: sharedGeometry.canvasOriginX,
+    canvasOriginY: sharedGeometry.canvasOriginY,
     ...overrides,
   });
 
   const computeNarrowScreenPose = (headerGap, sharedGeometry) => {
     const baseScale = sharedGeometry.baseScale;
     const headerFloorY = sharedGeometry.headerBottom + HEADER_CLEARANCE_PIXELS;
+    const desktopRimFloor =
+      sharedGeometry.frameTop + 26 * (baseScale / (168 / MASCOT_VIEWBOX_SIZE));
+    const rimFloorY = Math.min(desktopRimFloor, sharedGeometry.tryAskingTop - 4);
+    const corridorHeight = Math.max(24 * baseScale, rimFloorY - headerFloorY);
+    const corridorMidY = headerFloorY + corridorHeight * 0.52;
 
-    if (headerGap > -44) {
-      const squishFactor = smoothStep(0, -44, headerGap);
-      const maxAllowedBottom = sharedGeometry.tryAskingTop - 4;
-      const desiredCenterY = Math.max(
-        sharedGeometry.restCenterY,
-        headerFloorY + 118 * baseScale * (1 - 0.36 * squishFactor)
-      );
-      const safeCenterY = Math.min(desiredCenterY, maxAllowedBottom - 36 * baseScale);
+    if (headerGap > NARROW_SQUISH_END_GAP) {
+      const squishFactor = smoothStep(0, NARROW_SQUISH_END_GAP, headerGap);
+      const blendedCenterY = linearInterpolate(sharedGeometry.restCenterY, corridorMidY, squishFactor);
       return buildPoseResult(
         {
           phase: 'squish',
           squishFactor,
-          targetCenterY: Math.max(headerFloorY + 22 * baseScale, safeCenterY),
+          targetCenterY: Math.max(headerFloorY + 18 * baseScale, blendedCenterY),
           targetRotationRadians: linearInterpolate(-3, 2, squishFactor) * RADIANS_PER_DEGREE,
           eyeTargetY: -12 * (1 - squishFactor),
         },
@@ -222,14 +228,14 @@
       );
     }
 
-    const tuckProgress = smoothStep(-44, -92, headerGap);
-    const clearanceAbovePrompt = sharedGeometry.tryAskingTop - (headerFloorY + 42 * baseScale);
-    const promptFade = clampNumber(clearanceAbovePrompt / 24, 0, 1);
+    const tuckProgress = smoothStep(NARROW_SQUISH_END_GAP, NARROW_TUCK_END_GAP, headerGap);
+    const promptFade = clampNumber((rimFloorY - headerFloorY - 14 * baseScale) / (28 * baseScale), 0, 1);
     return buildPoseResult(
       {
         phase: 'tuck',
         squishFactor: 1,
-        targetCenterY: headerFloorY + 64 * baseScale,
+        targetCenterY: Math.max(headerFloorY + 18 * baseScale, corridorMidY),
+        targetRotationRadians: 2 * RADIANS_PER_DEGREE,
         tuckOpacity: Math.min(1 - tuckProgress, promptFade),
       },
       sharedGeometry
@@ -338,27 +344,42 @@
   };
 
   const computeTargetPose = (layout, scrollOffsetY, elapsedTimeSeconds) => {
+    const effectiveScrollOffsetY = layout.isAnchoredMobileMode ? Math.max(0, scrollOffsetY) : scrollOffsetY;
+    const canvasOriginX = layout.isAnchoredMobileMode ? layout.documentCanvasLeft : 0;
+    const canvasOriginY = layout.isAnchoredMobileMode ? layout.documentCanvasTop - effectiveScrollOffsetY : 0;
     const baseScale = layout.anchorSize / MASCOT_VIEWBOX_SIZE;
-    const frameTop = layout.documentFrameTop - scrollOffsetY;
-    const frameBottom = layout.documentFrameBottom - scrollOffsetY;
-    const tryAskingTop = layout.documentTryAskingTop - scrollOffsetY;
-    const restCenterX = layout.documentAnchorLeft + layout.anchorSize * 0.5;
+    const frameTop = layout.documentFrameTop - effectiveScrollOffsetY - canvasOriginY;
+    const frameBottom = layout.documentFrameBottom - effectiveScrollOffsetY - canvasOriginY;
+    const tryAskingTop = layout.documentTryAskingTop - effectiveScrollOffsetY - canvasOriginY;
+    const restCenterX = layout.documentAnchorLeft - canvasOriginX + layout.anchorSize * 0.5;
     const restCenterY =
-      layout.documentAnchorTop - scrollOffsetY + (MASCOT_BODY_CENTER_Y / MASCOT_VIEWBOX_SIZE) * layout.anchorSize;
+      layout.documentAnchorTop -
+      effectiveScrollOffsetY -
+      canvasOriginY +
+      (MASCOT_BODY_CENTER_Y / MASCOT_VIEWBOX_SIZE) * layout.anchorSize;
     const restBodyTop =
-      layout.documentAnchorTop - scrollOffsetY + (MASCOT_BODY_TOP_Y / MASCOT_VIEWBOX_SIZE) * layout.anchorSize;
-    const headerGap = restBodyTop - (layout.headerBottom + HEADER_CLEARANCE_PIXELS);
+      layout.documentAnchorTop -
+      effectiveScrollOffsetY -
+      canvasOriginY +
+      (MASCOT_BODY_TOP_Y / MASCOT_VIEWBOX_SIZE) * layout.anchorSize;
+    const headerBottom = layout.headerBottom - canvasOriginY;
+    const headerGap = restBodyTop - (headerBottom + HEADER_CLEARANCE_PIXELS);
     const breathingWave = Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY);
+    const hasDesktopGutter =
+      layout.viewportWidth >= DESKTOP_BREAKPOINT_PIXELS && layout.rightGutter >= MIN_DESKTOP_GUTTER_PIXELS;
 
     const sharedGeometry = {
       baseScale,
       frameTop,
       frameBottom,
-      frameRight: layout.documentFrameRight,
-      frameLeft: layout.documentFrameLeft,
+      frameRight: layout.documentFrameRight - canvasOriginX,
+      frameLeft: layout.documentFrameLeft - canvasOriginX,
       tryAskingTop,
-      headerBottom: layout.headerBottom,
-      hasDesktopGutter: layout.rightGutter >= MIN_DESKTOP_GUTTER_PIXELS,
+      headerBottom,
+      headerGap,
+      hasDesktopGutter,
+      canvasOriginX,
+      canvasOriginY,
       restCenterX,
       restCenterY,
       breathingScaleX: 1 + breathingWave * 0.016,
@@ -659,8 +680,22 @@
     lastFrameMilliseconds: 0,
   });
 
+  const translateStateByScrollDelta = (state, scrollDeltaY) => {
+    if (scrollDeltaY === 0) return state;
+    return {
+      ...state,
+      perimeterNodes: state.perimeterNodes.map((node) => ({
+        ...node,
+        y: node.y - scrollDeltaY,
+      })),
+      goggleCenterY: state.goggleCenterY - scrollDeltaY,
+    };
+  };
+
   const stepSimulationState = (previousState, layout, scrollOffsetY, deltaSeconds) => {
-    const rawScrollVelocity = deltaSeconds > 1e-4 ? (scrollOffsetY - previousState.lastScrollOffsetY) / deltaSeconds : 0;
+    const effectiveScrollOffsetY = layout.isAnchoredMobileMode ? Math.max(0, scrollOffsetY) : scrollOffsetY;
+    const scrollDeltaY = effectiveScrollOffsetY - previousState.lastScrollOffsetY;
+    const rawScrollVelocity = deltaSeconds > 1e-4 ? scrollDeltaY / deltaSeconds : 0;
     const elapsedTimeSeconds = previousState.elapsedTimeSeconds + deltaSeconds;
     const smoothedScrollVelocity = linearInterpolate(
       previousState.smoothedScrollVelocity,
@@ -668,9 +703,9 @@
       clampNumber(deltaSeconds * 12, 0, 1)
     );
     const nextBlinkState = stepBlinkState(previousState.blinkState, elapsedTimeSeconds, deltaSeconds);
-    const targetPose = computeTargetPose(layout, scrollOffsetY, elapsedTimeSeconds);
+    const targetPose = computeTargetPose(layout, effectiveScrollOffsetY, elapsedTimeSeconds);
 
-    const baseState = previousState.initialized
+    const initializedState = previousState.initialized
       ? previousState
       : {
           ...previousState,
@@ -682,8 +717,15 @@
           goggleUniformScale: targetPose.targetScale,
         };
 
+    const isNarrowRimAnchoredPhase =
+      !targetPose.hasDesktopGutter && (targetPose.phase === 'rest' || targetPose.phase === 'anticipate');
+    const shouldTranslateFixedNarrowNodes = !layout.isAnchoredMobileMode && isNarrowRimAnchoredPhase;
+    const baseState = shouldTranslateFixedNarrowNodes
+      ? translateStateByScrollDelta(initializedState, scrollDeltaY)
+      : initializedState;
+
     const normalizedVelocity = clampNumber(rawScrollVelocity / 1400, -1.8, 1.8);
-    const impulseY = clampNumber(normalizedVelocity * 28, -42, 42);
+    const impulseY = isNarrowRimAnchoredPhase ? 0 : clampNumber(normalizedVelocity * 28, -42, 42);
     const isCornerTransition = targetPose.phase === 'wrap' || targetPose.phase === 'pop';
     const impulseX = isCornerTransition ? clampNumber(normalizedVelocity * 22, -34, 34) : 0;
 
@@ -793,7 +835,7 @@
     const nextState = {
       ...baseState,
       elapsedTimeSeconds,
-      lastScrollOffsetY: scrollOffsetY,
+      lastScrollOffsetY: effectiveScrollOffsetY,
       scrollVelocity: rawScrollVelocity,
       smoothedScrollVelocity,
       wobbleEnergy: bodyBounds.wobbleEnergy,
@@ -1060,11 +1102,9 @@
     canvasContext.bezierCurveTo(12, mouthY + 28, 25, mouthY + 19, 34, mouthY);
   };
 
-  const drawBlushAndMouth = (canvasContext, simulationState, targetPose, layout, scrollOffsetY) => {
+  const drawBlushAndMouth = (canvasContext, simulationState, targetPose) => {
     const squeezeAmount = simulationState.squeezeAmount;
-    const restBodyTop =
-      layout.documentAnchorTop - scrollOffsetY + (MASCOT_BODY_TOP_Y / MASCOT_VIEWBOX_SIZE) * layout.anchorSize;
-    const headerGap = restBodyTop - (targetPose.headerBottom + HEADER_CLEARANCE_PIXELS);
+    const headerGap = targetPose.headerGap;
 
     canvasContext.save();
     traceClosedCatmullRomPath(canvasContext, simulationState.perimeterNodes);
@@ -1248,12 +1288,12 @@
     canvasContext.restore();
   };
 
-  const renderSoftBodyFrame = (canvasContext, layout, simulationStep, scrollOffsetY) => {
+  const renderSoftBodyFrame = (canvasContext, layout, simulationStep) => {
     const renderStartMs = performance.now();
     const { state: simulationState, targetPose, bodyBounds } = simulationStep;
 
     canvasContext.setTransform(layout.devicePixelRatio, 0, 0, layout.devicePixelRatio, 0, 0);
-    canvasContext.clearRect(0, 0, layout.viewportWidth, layout.viewportHeight);
+    canvasContext.clearRect(0, 0, layout.canvasWidth, layout.canvasHeight);
 
     if (simulationState.tuckOpacity <= 0.01) {
       return {
@@ -1320,7 +1360,7 @@
     );
 
     drawShadedBodyContour(canvasContext, simulationState, bodyBounds, targetScale);
-    drawBlushAndMouth(canvasContext, simulationState, targetPose, layout, scrollOffsetY);
+    drawBlushAndMouth(canvasContext, simulationState, targetPose);
     drawRigidGoggles(canvasContext, simulationState);
 
     canvasContext.restore();
@@ -1333,6 +1373,8 @@
 
   const publishLiveMetrics = (simulationStep, renderStats) => {
     const { state: simulationState, targetPose, bodyBounds } = simulationStep;
+    const originX = targetPose.canvasOriginX;
+    const originY = targetPose.canvasOriginY;
     const roundedDiameter = Number(renderStats.goggleDiameter.toFixed(2));
     window.__foggyMetrics = {
       approach: 'softbody-canvas',
@@ -1341,29 +1383,42 @@
       goggleWidth: roundedDiameter,
       goggleHeight: roundedDiameter,
       goggleAspectRatio: 1.0,
-      bodyTopY: Number(bodyBounds.minimumY.toFixed(2)),
-      bodyBottomY: Number(bodyBounds.maximumY.toFixed(2)),
-      bodyLeftX: Number(bodyBounds.minimumX.toFixed(2)),
-      bodyRightX: Number(bodyBounds.maximumX.toFixed(2)),
-      headerBottom: targetPose.headerBottom,
-      frameRight: Number(targetPose.frameRight.toFixed(2)),
+      bodyTopY: Number((bodyBounds.minimumY + originY).toFixed(2)),
+      bodyBottomY: Number((bodyBounds.maximumY + originY).toFixed(2)),
+      bodyLeftX: Number((bodyBounds.minimumX + originX).toFixed(2)),
+      bodyRightX: Number((bodyBounds.maximumX + originX).toFixed(2)),
+      headerBottom: Number((targetPose.headerBottom + originY).toFixed(2)),
+      frameRight: Number((targetPose.frameRight + originX).toFixed(2)),
       wobbleEnergy: Number(simulationState.wobbleEnergy.toFixed(2)),
       peakWobble: Number(simulationState.peakWobbleEnergy.toFixed(2)),
       lastFrameMs: Number(renderStats.lastFrameMilliseconds.toFixed(3)),
       tuckAlpha: Number(simulationState.tuckOpacity.toFixed(3)),
       perimeterPoints: simulationState.perimeterNodes.map((node) => ({
-        x: Number(node.x.toFixed(2)),
-        y: Number(node.y.toFixed(2)),
+        x: Number((node.x + originX).toFixed(2)),
+        y: Number((node.y + originY).toFixed(2)),
       })),
     };
   };
 
-  const measurePageLayout = (canvasElement, anchorElement, headerElement, chatFrameElement, tryAskingElement) => {
+  const measurePageLayout = (
+    desktopCanvasElement,
+    mobileCanvasElement,
+    anchorElement,
+    headerElement,
+    chatFrameElement,
+    tryAskingElement
+  ) => {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-    canvasElement.width = Math.round(viewportWidth * devicePixelRatio);
-    canvasElement.height = Math.round(viewportHeight * devicePixelRatio);
+    const isAnchoredMobileMode = viewportWidth < DESKTOP_BREAKPOINT_PIXELS && mobileCanvasElement !== null;
+    const activeCanvasElement = isAnchoredMobileMode ? mobileCanvasElement : desktopCanvasElement;
+    const activeCanvasRect = activeCanvasElement.getBoundingClientRect();
+    const canvasWidth = isAnchoredMobileMode ? Math.max(1, Math.round(activeCanvasRect.width)) : viewportWidth;
+    const canvasHeight = isAnchoredMobileMode ? Math.max(1, Math.round(activeCanvasRect.height)) : viewportHeight;
+
+    activeCanvasElement.width = Math.round(canvasWidth * devicePixelRatio);
+    activeCanvasElement.height = Math.round(canvasHeight * devicePixelRatio);
 
     const scrollOffsetY = window.scrollY;
     const headerRect = headerElement.getBoundingClientRect();
@@ -1376,6 +1431,11 @@
       viewportWidth,
       viewportHeight,
       devicePixelRatio,
+      isAnchoredMobileMode,
+      canvasWidth,
+      canvasHeight,
+      documentCanvasLeft: isAnchoredMobileMode ? activeCanvasRect.left : 0,
+      documentCanvasTop: isAnchoredMobileMode ? activeCanvasRect.top + scrollOffsetY : 0,
       headerBottom: Math.round(headerRect.bottom),
       documentAnchorLeft: anchorRect.left,
       documentAnchorTop: anchorRect.top + scrollOffsetY,
@@ -1391,21 +1451,24 @@
   };
 
   const initializeSoftBodyStage = () => {
-    const canvasElement = document.getElementById('foggy-stage-canvas');
+    const desktopCanvasElement = document.getElementById('foggy-stage-canvas');
+    const mobileCanvasElement = document.getElementById('foggy-mobile-canvas');
     const anchorElement = document.querySelector('.hero-mascot');
     const headerElement = document.querySelector('.site-header');
     const chatFrameElement = document.querySelector('.chat-frame');
     const tryAskingElement = document.querySelector('.try-asking-label');
-    if (!canvasElement || !anchorElement || !headerElement || !chatFrameElement) return;
+    if (!desktopCanvasElement || !anchorElement || !headerElement || !chatFrameElement) return;
 
-    const canvasContext = canvasElement.getContext('2d', { alpha: true });
-    if (!canvasContext) return;
+    const desktopCanvasContext = desktopCanvasElement.getContext('2d', { alpha: true });
+    if (!desktopCanvasContext) return;
+    const mobileCanvasContext = mobileCanvasElement ? mobileCanvasElement.getContext('2d', { alpha: true }) : null;
 
     const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (reducedMotionQuery.matches) return;
 
     let cachedLayout = measurePageLayout(
-      canvasElement,
+      desktopCanvasElement,
+      mobileCanvasElement,
       anchorElement,
       headerElement,
       chatFrameElement,
@@ -1416,23 +1479,42 @@
     let isStageStopped = false;
     let lastTimestampMs = performance.now();
 
+    const getActiveCanvasContext = (layout) =>
+      layout.isAnchoredMobileMode && mobileCanvasContext ? mobileCanvasContext : desktopCanvasContext;
+
+    const clearInactiveCanvas = (layout) => {
+      if (layout.isAnchoredMobileMode) {
+        desktopCanvasContext.clearRect(0, 0, desktopCanvasElement.width, desktopCanvasElement.height);
+        return;
+      }
+      if (!mobileCanvasElement || !mobileCanvasContext) return;
+      mobileCanvasContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
+    };
+
     const advanceAndRenderFrame = (deltaSeconds) => {
       const scrollOffsetY = window.scrollY;
       const simulationStep = stepSimulationState(currentSimulationState, cachedLayout, scrollOffsetY, deltaSeconds);
       currentSimulationState = simulationStep.state;
-      const renderStats = renderSoftBodyFrame(canvasContext, cachedLayout, simulationStep, scrollOffsetY);
+      const activeCanvasContext = getActiveCanvasContext(cachedLayout);
+      const renderStats = renderSoftBodyFrame(activeCanvasContext, cachedLayout, simulationStep);
       publishLiveMetrics(simulationStep, renderStats);
       return window.__foggyMetrics;
     };
 
     const refreshLayout = () => {
+      const previousMobileMode = cachedLayout.isAnchoredMobileMode;
       cachedLayout = measurePageLayout(
-        canvasElement,
+        desktopCanvasElement,
+        mobileCanvasElement,
         anchorElement,
         headerElement,
         chatFrameElement,
         tryAskingElement
       );
+      clearInactiveCanvas(cachedLayout);
+      if (previousMobileMode !== cachedLayout.isAnchoredMobileMode) {
+        currentSimulationState = createInitialSimulationState(window.scrollY);
+      }
     };
 
     const animationFrameLoop = (timestampMs) => {
@@ -1447,13 +1529,27 @@
       if (!event.matches) return;
       isStageStopped = true;
       document.documentElement.classList.remove('foggy-softbody-active');
-      canvasContext.clearRect(0, 0, canvasElement.width, canvasElement.height);
+      desktopCanvasContext.clearRect(0, 0, desktopCanvasElement.width, desktopCanvasElement.height);
+      if (!mobileCanvasElement || !mobileCanvasContext) return;
+      mobileCanvasContext.clearRect(0, 0, mobileCanvasElement.width, mobileCanvasElement.height);
     };
 
     advanceAndRenderFrame(1 / 60);
     document.documentElement.classList.add('foggy-softbody-active');
 
     window.addEventListener('resize', refreshLayout, { passive: true });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', refreshLayout, { passive: true });
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(refreshLayout);
+    }
+    const observeLayoutElements = (elements, onResize) => {
+      if (typeof ResizeObserver !== 'function') return;
+      const layoutResizeObserver = new ResizeObserver(onResize);
+      elements.filter(Boolean).forEach((element) => layoutResizeObserver.observe(element));
+    };
+    observeLayoutElements([document.querySelector('.hero-grid'), chatFrameElement], refreshLayout);
     reducedMotionQuery.addEventListener('change', stopStageForReducedMotion);
     document.addEventListener('click', (event) => {
       const targetElement = event.target;
