@@ -1,9 +1,11 @@
 /**
  * @vitest-environment happy-dom
  */
-import { createElement } from 'react'
+import { act, createElement } from 'react'
+import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import type { Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STORAGE_KEYS, memorySink, memoryStorage, utf8Bytes } from '@foggle/core'
 import type { FoggleEvent, FoggleSink } from '@foggle/core'
 import type { FoggleConfig, StatsMap } from '@foggle/web'
@@ -62,41 +64,73 @@ function isFlatPrimitive(value: unknown): boolean {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 }
 
+const FLUSH_INTERVAL_MS = 20
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+async function renderAndSettle(root: Root, element: ReactNode): Promise<void> {
+  await act(async () => {
+    root.render(element)
+  })
+}
+
+async function clickAndFlushEvents(target: Element | null | undefined): Promise<void> {
+  expect(target).toBeTruthy()
+  await act(async () => {
+    target?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(FLUSH_INTERVAL_MS)
+  })
+}
+
+async function unmountRoot(root: Root, host: HTMLElement): Promise<void> {
+  await act(async () => {
+    root.unmount()
+  })
+  host.remove()
+}
+
 async function mountTrackedSlot(options: {
   readonly autoTrack: { detail: true; env: true } | { keyboard: true }
   readonly sinks: readonly FoggleSink[]
   readonly storage?: ReturnType<typeof memoryStorage>
 }): Promise<{
   readonly host: HTMLDivElement
-  readonly unmount: () => void
+  readonly unmount: () => Promise<void>
 }> {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  root.render(
-    createElement(
-      FoggleProvider,
-      {
-        config,
-        userId: 'user-1',
-        storage: options.storage ?? memoryStorage(),
-        sinks: [...options.sinks],
-        consent: true,
-        autoTrack: options.autoTrack,
-        vitals: false,
-        flushIntervalMs: 20,
-        initialLocation: '/wallet',
-      },
-      createElement(FoggleSlot, { id: 'wallet.balance', component: Wallet }),
-    ),
+  await renderAndSettle(
+    root,
+      createElement(
+        FoggleProvider,
+        {
+          config,
+          userId: 'user-1',
+          storage: options.storage ?? memoryStorage(),
+          sinks: [...options.sinks],
+          consent: true,
+          autoTrack: options.autoTrack,
+          vitals: false,
+          flushIntervalMs: FLUSH_INTERVAL_MS,
+          initialLocation: '/wallet',
+        },
+        createElement(FoggleSlot, { id: 'wallet.balance', component: Wallet }),
+      ),
   )
-  await new Promise((resolve) => setTimeout(resolve, 40))
   return {
     host,
-    unmount: () => {
-      root.unmount()
-      host.remove()
-    },
+    unmount: () => unmountRoot(root, host),
   }
 }
 
@@ -109,8 +143,7 @@ describe('autoTrack detail and env propagation', () => {
       sinks: [sink, localStorageSink()],
     })
     const input = mounted.host.querySelector('input')
-    input?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    await clickAndFlushEvents(input)
 
     const interaction = sink.events.find((event) => event.event === '$interaction')
     expect(interaction).toBeDefined()
@@ -148,7 +181,7 @@ describe('autoTrack detail and env propagation', () => {
       expect(storedInteraction?.properties?.[key]).toBe(properties[key])
     })
 
-    mounted.unmount()
+    await mounted.unmount()
     localStorage.removeItem(EVENTS_KEY)
   })
 
@@ -182,26 +215,25 @@ describe('autoTrack detail and env propagation', () => {
       })
     }
 
-    root.render(
-      createElement(
-        FoggleProvider,
-        {
-          config,
-          userId: 'user-1',
-          storage,
-          sinks: [sink],
-          consent: true,
-          autoTrack: false,
-          vitals: false,
-          flushIntervalMs: 20,
-          initialLocation: '/wallet',
-        },
-        createElement(Probe),
-      ),
+    await renderAndSettle(
+      root,
+        createElement(
+          FoggleProvider,
+          {
+            config,
+            userId: 'user-1',
+            storage,
+            sinks: [sink],
+            consent: true,
+            autoTrack: false,
+            vitals: false,
+            flushIntervalMs: FLUSH_INTERVAL_MS,
+            initialLocation: '/wallet',
+          },
+          createElement(Probe),
+        ),
     )
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    host.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    await clickAndFlushEvents(host.querySelector('button'))
 
     const interaction = sink.events.find((event) => event.event === '$interaction')
     const properties = interaction?.properties ?? {}
@@ -223,8 +255,7 @@ describe('autoTrack detail and env propagation', () => {
     expect(JSON.stringify(properties).includes('typed secret')).toBe(false)
     expect(Object.values(properties).every(isFlatPrimitive)).toBe(true)
 
-    root.unmount()
-    host.remove()
+    await unmountRoot(root, host)
   })
 
   it('still uses meta.key so Space does not rank and Enter does', async () => {
@@ -256,28 +287,26 @@ describe('autoTrack detail and env propagation', () => {
       )
     }
 
-    root.render(
-      createElement(
-        FoggleProvider,
-        {
-          config: { ...config, ranking: { explorationRate: 0 }, cadence: { mode: 'live' } },
-          userId: 'user-1',
-          storage,
-          sinks: [sink],
-          consent: true,
-          autoTrack: false,
-          vitals: false,
-          flushIntervalMs: 20,
-        },
-        createElement(Probe),
-      ),
+    await renderAndSettle(
+      root,
+        createElement(
+          FoggleProvider,
+          {
+            config: { ...config, ranking: { explorationRate: 0 }, cadence: { mode: 'live' } },
+            userId: 'user-1',
+            storage,
+            sinks: [sink],
+            consent: true,
+            autoTrack: false,
+            vitals: false,
+            flushIntervalMs: FLUSH_INTERVAL_MS,
+          },
+          createElement(Probe),
+        ),
     )
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    host.querySelector('[data-rank="space"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await clickAndFlushEvents(host.querySelector('[data-rank="space"]'))
     const afterSpace = storage.get<StatsMap>(STORAGE_KEYS.stats)
-    host.querySelector('[data-rank="enter"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await clickAndFlushEvents(host.querySelector('[data-rank="enter"]'))
     const afterEnter = storage.get<StatsMap>(STORAGE_KEYS.stats)
 
     const spaceEvent = sink.events.find(
@@ -293,8 +322,7 @@ describe('autoTrack detail and env propagation', () => {
     expect(afterSpace?.['wallet.balance']?.signals?.space?.count ?? 0).toBe(1)
     expect(afterEnter?.['wallet.balance']?.signals?.enter?.count ?? 0).toBe(1)
 
-    root.unmount()
-    host.remove()
+    await unmountRoot(root, host)
   })
 })
 
@@ -316,30 +344,37 @@ async function recordManualInteraction(
     })
   }
 
-  root.render(
-    createElement(
-      FoggleProvider,
-      {
-        config,
-        userId: 'user-1',
-        storage: memoryStorage(),
-        sinks: [sink],
-        consent: true,
-        autoTrack: false,
-        vitals: false,
-        flushIntervalMs: 20,
-        initialLocation: '/wallet',
-      },
-      createElement(Probe),
-    ),
+  await renderAndSettle(
+    root,
+      createElement(
+        FoggleProvider,
+        {
+          config,
+          userId: 'user-1',
+          storage: memoryStorage(),
+          sinks: [sink],
+          consent: true,
+          autoTrack: false,
+          vitals: false,
+          flushIntervalMs: FLUSH_INTERVAL_MS,
+          initialLocation: '/wallet',
+        },
+        createElement(Probe),
+      ),
   )
-  await new Promise((resolve) => setTimeout(resolve, 40))
-  host.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  await new Promise((resolve) => setTimeout(resolve, 60))
+  await clickAndFlushEvents(host.querySelector('button'))
   const interaction = sink.events.find((event) => event.event === '$interaction')
-  root.unmount()
-  host.remove()
+  await unmountRoot(root, host)
   return interaction
+}
+
+async function recordManualInteractions(
+  metadataList: readonly Record<string, unknown>[],
+): Promise<readonly (FoggleEvent | undefined)[]> {
+  const [first, ...remaining] = metadataList
+  if (!first) return []
+  const interaction = await recordManualInteraction(first)
+  return [interaction, ...(await recordManualInteractions(remaining))]
 }
 
 describe('interaction meta allowlist and wire safety', () => {
@@ -402,8 +437,8 @@ describe('interaction meta allowlist and wire safety', () => {
     expect(dropped?.properties).not.toHaveProperty('key')
 
     const keptKeys = ['Enter', ' ', 'Escape', 'Tab', 'ArrowDown'] as const
-    const kept = await Promise.all(
-      keptKeys.map((key) => recordManualInteraction({ key, source: 'manual' })),
+    const kept = await recordManualInteractions(
+      keptKeys.map((key) => ({ key, source: 'manual' })),
     )
     kept.forEach((event, index) => {
       expect(event?.properties?.key).toBe(keptKeys[index])
@@ -454,12 +489,12 @@ describe('interaction meta allowlist and wire safety', () => {
   })
 
   it('keeps only sanitized http and https urls and strips matrix path params', async () => {
-    const dropped = await Promise.all(
+    const dropped = await recordManualInteractions(
       [
         'data:text/html,secret',
         'javascript:alert(1)',
         'blob:https://app.example.com/uuid',
-      ].map((url) => recordManualInteraction({ url, source: 'manual' })),
+      ].map((url) => ({ url, source: 'manual' })),
     )
     dropped.forEach((event) => {
       expect(event).toBeDefined()
