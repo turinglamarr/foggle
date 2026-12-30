@@ -98,6 +98,7 @@ export async function fetchRollups(input: {
   const fetchImpl = input.fetchImpl ?? fetch
   try {
     const response = await fetchImpl(publicStudioRollupsUrl(input.apiUrl, input.days), {
+      cache: 'no-store',
       signal: input.signal,
     })
     if (!response.ok) {

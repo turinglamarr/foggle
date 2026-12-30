@@ -179,6 +179,20 @@ describe('public rollup reads and suggestions', () => {
     expect(requestInit?.method ?? 'GET').toBe('GET')
   })
 
+  it('bypasses the browser cache so Refresh reads fresh public totals', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(sample))
+    const abort = new AbortController()
+    await fetchRollups({
+      apiUrl: LIVE.apiUrl,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      signal: abort.signal,
+    })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://api.example.test/v1/public/studio-demo/rollups?days=7',
+      { cache: 'no-store', signal: abort.signal },
+    )
+  })
+
   it('passes an explicit days value through to the public endpoint', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(sample))
     await fetchRollups({ apiUrl: LIVE.apiUrl, days: 30, fetchImpl: fetchImpl as unknown as typeof fetch })
