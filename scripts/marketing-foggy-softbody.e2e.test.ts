@@ -1,0 +1,396 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { existsSync, readFileSync } from 'node:fs'
+import { extname, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, describe, expect, it } from 'vitest'
+
+const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const publishDirectory = join(repoRoot, 'publish')
+const siteDirectory = join(repoRoot, 'site')
+const serveRoot = existsSync(join(publishDirectory, 'index.html')) ? publishDirectory : siteDirectory
+
+const STRICT_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join('; ')
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+}
+
+type FoggyMetrics = {
+  readonly approach: string
+  readonly phase: string
+  readonly squeeze: number
+  readonly goggleWidth: number
+  readonly goggleHeight: number
+  readonly goggleAspectRatio: number
+  readonly bodyTopY: number
+  readonly bodyBottomY: number
+  readonly bodyLeftX: number
+  readonly bodyRightX: number
+  readonly headerBottom: number
+  readonly frameRight: number
+  readonly wobbleEnergy: number
+  readonly peakWobble: number
+  readonly lastFrameMs: number
+  readonly tuckAlpha: number
+  readonly perimeterPoints: readonly { readonly x: number; readonly y: number }[]
+}
+
+type FoggyControl = {
+  readonly setManual: (enabled: boolean) => void
+  readonly step: (deltaSeconds?: number) => FoggyMetrics
+  readonly resetPeakWobble: () => void
+}
+
+type TestWindow = Window & {
+  __foggyMetrics?: FoggyMetrics
+  __foggyControl?: FoggyControl
+  __cspViolations?: readonly string[]
+}
+
+function resolveSiteFile(urlPath: string): string | null {
+  const decoded = decodeURIComponent(urlPath.split('?')[0] ?? '/')
+  if (decoded.includes('\0')) return null
+  if (decoded.split(/[\\/]/).includes('..')) return null
+  const relative = decoded === '/' ? 'index.html' : decoded.replace(/^\//, '')
+  const filePath = resolve(join(serveRoot, relative))
+  if (!filePath.startsWith(serveRoot + sep)) return null
+  if (!existsSync(filePath)) return null
+  return filePath
+}
+
+function sendSiteResponse(request: IncomingMessage, response: ServerResponse): void {
+  const filePath = resolveSiteFile(request.url ?? '/')
+  if (filePath === null) {
+    response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+    response.end('not found')
+    return
+  }
+  const body = readFileSync(filePath)
+  response.writeHead(200, {
+    'content-type': CONTENT_TYPES[extname(filePath).toLowerCase()] ?? 'application/octet-stream',
+    'content-length': body.byteLength,
+    'content-security-policy': STRICT_CSP,
+    'cache-control': 'no-cache',
+  })
+  response.end(body)
+}
+
+async function withSiteServer<T>(run: (origin: string) => Promise<T>): Promise<T> {
+  const server = createServer(sendSiteResponse)
+  await new Promise<void>((resolveListen) => {
+    server.listen(0, '127.0.0.1', () => resolveListen())
+  })
+  const address = server.address()
+  if (address === null || typeof address === 'string') {
+    server.close()
+    throw new Error('site server did not bind a TCP port')
+  }
+  const origin = 'http://127.0.0.1:' + address.port
+  try {
+    return await run(origin)
+  } finally {
+    await new Promise<void>((resolveClose, rejectClose) => {
+      server.close((error) => (error ? rejectClose(error) : resolveClose()))
+    })
+  }
+}
+
+async function getContactScrollY(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const mascot = document.querySelector('.hero-mascot')
+    const header = document.querySelector('.site-header')
+    if (!mascot || !header) return 0
+    const mascotRect = mascot.getBoundingClientRect()
+    const headerRect = header.getBoundingClientRect()
+    const documentBodyTop = mascotRect.top + window.scrollY + (84 / 512) * mascotRect.width
+    return Math.round(documentBodyTop - (Math.round(headerRect.bottom) + 2))
+  })
+}
+
+async function scrollAndSettle(page: Page, targetScrollY: number, steps: number): Promise<void> {
+  const startScrollY = await page.evaluate(() => window.scrollY)
+  for (let stepIndex = 1; stepIndex <= steps; stepIndex += 1) {
+    const nextY = Math.round(startScrollY + (targetScrollY - startScrollY) * (stepIndex / steps))
+    await page.evaluate((scrollY) => {
+      window.scrollTo({ top: scrollY, behavior: 'instant' })
+      const testWindow = window as TestWindow
+      testWindow.__foggyControl?.step(1 / 60)
+    }, nextY)
+  }
+  await page.evaluate(() => {
+    const testWindow = window as TestWindow
+    for (let settleIndex = 0; settleIndex < 15; settleIndex += 1) {
+      testWindow.__foggyControl?.step(1 / 60)
+    }
+  })
+}
+
+async function measureStageSafety(page: Page) {
+  return page.evaluate(() => {
+    const testWindow = window as TestWindow
+    const metrics = testWindow.__foggyMetrics
+    const headerRect = document.querySelector('.site-header')?.getBoundingClientRect()
+    const tryAskingRect = document.querySelector('.try-asking-label')?.getBoundingClientRect()
+    const pillRects = Array.from(document.querySelectorAll('.prompt-pill')).map((el) => el.getBoundingClientRect())
+    const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+    if (!metrics || !headerRect || !tryAskingRect) {
+      return {
+        phase: 'missing',
+        goggleAspectRatio: 0,
+        overflowPx,
+        headerClipPx: 999,
+        promptNodeOverlapCount: 999,
+        tuckAlpha: 0,
+        bodyLeftX: 0,
+        frameRight: 0,
+      }
+    }
+    const headerClipPx = metrics.tuckAlpha > 0.02 ? Math.max(0, headerRect.bottom - metrics.bodyTopY) : 0
+    const protectedRects = [tryAskingRect, ...pillRects]
+    const promptNodeOverlapCount =
+      metrics.tuckAlpha <= 0.02
+        ? 0
+        : metrics.perimeterPoints.filter((point) =>
+            protectedRects.some(
+              (rect) =>
+                point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom,
+            ),
+          ).length
+
+    return {
+      phase: metrics.phase,
+      goggleAspectRatio: metrics.goggleAspectRatio,
+      overflowPx,
+      headerClipPx,
+      promptNodeOverlapCount,
+      tuckAlpha: metrics.tuckAlpha,
+      bodyLeftX: metrics.bodyLeftX,
+      frameRight: metrics.frameRight,
+    }
+  })
+}
+
+const browserReady: Promise<Browser> = chromium.launch()
+afterAll(async () => (await browserReady).close())
+
+describe('Foggy 16-node soft-body canvas scroll motion', () => {
+  it('runs with 0 CDP Layout events, <4ms avg frame time, rigid circular goggles, and strict CSP on desktop 1440x900', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      try {
+        const page = await context.newPage()
+        const consoleErrors: string[] = []
+        const pageErrors: string[] = []
+        page.on('console', (message) => {
+          if (message.type() === 'error') consoleErrors.push(message.text())
+        })
+        page.on('pageerror', (error) => pageErrors.push(String(error)))
+        await page.addInitScript(() => {
+          const testWindow = window as TestWindow
+          testWindow.__cspViolations = []
+          document.addEventListener('securitypolicyviolation', (event) => {
+            const current = testWindow.__cspViolations ?? []
+            testWindow.__cspViolations = [...current, event.violatedDirective]
+          })
+        })
+
+        await page.goto(origin + '/', { waitUntil: 'networkidle' })
+        await page.waitForTimeout(150)
+
+        const domAudit = await page.evaluate(() => {
+          const canvas = document.getElementById('foggy-stage-canvas')
+          const inlineStyleCount = document.querySelectorAll('[style]').length
+          const inlineScriptCount = Array.from(document.querySelectorAll('script')).filter((script) => !script.src).length
+          return {
+            hasCanvas: canvas !== null,
+            pointerEvents: canvas ? getComputedStyle(canvas).pointerEvents : '',
+            ariaHidden: canvas?.getAttribute('aria-hidden') ?? '',
+            inlineStyleCount,
+            inlineScriptCount,
+          }
+        })
+        expect(domAudit).toEqual({
+          hasCanvas: true,
+          pointerEvents: 'none',
+          ariaHidden: 'true',
+          inlineStyleCount: 0,
+          inlineScriptCount: 0,
+        })
+
+        const contactScrollY = await getContactScrollY(page)
+        const cdp = await context.newCDPSession(page)
+        await cdp.send('Tracing.start', {
+          categories: 'devtools.timeline,disabled-by-default-devtools.timeline',
+          transferMode: 'ReturnAsStream',
+        })
+
+        const frameTimesMs: number[] = []
+        const maxScrollY = contactScrollY + 260
+        for (let stepIndex = 0; stepIndex <= 60; stepIndex += 1) {
+          const progress = stepIndex <= 30 ? stepIndex / 30 : (60 - stepIndex) / 30
+          const targetY = Math.round(maxScrollY * progress)
+          const frameMs = await page.evaluate((scrollY) => {
+            window.scrollTo({ top: scrollY, behavior: 'instant' })
+            return new Promise<number>((resolveFrame) => {
+              requestAnimationFrame(() => {
+                const testWindow = window as TestWindow
+                resolveFrame(testWindow.__foggyMetrics?.lastFrameMs ?? 0)
+              })
+            })
+          }, targetY)
+          frameTimesMs.push(frameMs)
+        }
+
+        const traceEvents = await new Promise<readonly { readonly name?: string }[]>((resolveTrace) => {
+          cdp.once('Tracing.tracingComplete', async (event) => {
+            const chunks: string[] = []
+            let reachedEnd = false
+            while (!reachedEnd) {
+              const readResult = await cdp.send('IO.read', { handle: event.stream ?? '' })
+              chunks.push(readResult.data)
+              reachedEnd = Boolean(readResult.eof)
+            }
+            await cdp.send('IO.close', { handle: event.stream ?? '' })
+            const parsed = JSON.parse(chunks.join('')) as { traceEvents?: readonly { readonly name?: string }[] }
+            resolveTrace(parsed.traceEvents ?? [])
+          })
+          void cdp.send('Tracing.end')
+        })
+
+        const layoutEventCount = traceEvents.filter((event) => event.name === 'Layout').length
+        const avgFrameMs = frameTimesMs.reduce((sum, value) => sum + value, 0) / frameTimesMs.length
+        expect(layoutEventCount).toBe(0)
+        expect(avgFrameMs).toBeLessThan(4)
+
+        await page.evaluate(() => {
+          const testWindow = window as TestWindow
+          testWindow.__foggyControl?.setManual(true)
+        })
+
+        const beats = [
+          { expectedPhase: 'rest', scrollY: 0 },
+          { expectedPhase: 'anticipate', scrollY: Math.max(0, contactScrollY - 16) },
+          { expectedPhase: 'squish', scrollY: contactScrollY + 38 },
+          { expectedPhase: 'wrap', scrollY: contactScrollY + 92 },
+          { expectedPhase: 'peek', scrollY: contactScrollY + 235 },
+        ] as const
+
+        for (const beat of beats) {
+          await scrollAndSettle(page, beat.scrollY, beat.scrollY === 0 ? 5 : 30)
+          const safety = await measureStageSafety(page)
+          expect(safety.phase).toBe(beat.expectedPhase)
+          expect(safety.goggleAspectRatio).toBe(1)
+          expect(safety.overflowPx).toBe(0)
+          expect(safety.headerClipPx).toBe(0)
+          expect(safety.promptNodeOverlapCount).toBe(0)
+          if (beat.expectedPhase === 'peek') {
+            expect(safety.bodyLeftX).toBeGreaterThanOrEqual(safety.frameRight + 8)
+          }
+        }
+
+        const cspViolations = await page.evaluate(() => (window as TestWindow).__cspViolations ?? [])
+        expect(consoleErrors).toEqual([])
+        expect(pageErrors).toEqual([])
+        expect(cspViolations).toEqual([])
+      } finally {
+        await context.close()
+      }
+    })
+  }, 30_000)
+
+  it('squishes and tucks cleanly with 0px overflow and 0px occlusion on 1024x768 and 390x844', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const narrowViewports = [
+        { width: 1024, height: 768 },
+        { width: 390, height: 844 },
+      ] as const
+
+      for (const viewport of narrowViewports) {
+        const context = await browser.newContext({ viewport })
+        try {
+          const page = await context.newPage()
+          await page.goto(origin + '/', { waitUntil: 'networkidle' })
+          await page.waitForTimeout(150)
+          await page.evaluate(() => {
+            const testWindow = window as TestWindow
+            testWindow.__foggyControl?.setManual(true)
+          })
+
+          const contactScrollY = await getContactScrollY(page)
+          const sampleScrollYs = [0, contactScrollY + 30, contactScrollY + 55, contactScrollY + 120]
+
+          for (const targetY of sampleScrollYs) {
+            await scrollAndSettle(page, targetY, targetY === 0 ? 5 : 25)
+            const safety = await measureStageSafety(page)
+            expect(safety.goggleAspectRatio).toBe(1)
+            expect(safety.overflowPx).toBe(0)
+            expect(safety.headerClipPx).toBe(0)
+            expect(safety.promptNodeOverlapCount).toBe(0)
+            expect(safety.phase).not.toBe('wrap')
+            expect(safety.phase).not.toBe('peek')
+          }
+
+          const finalSafety = await measureStageSafety(page)
+          expect(finalSafety.phase).toBe('tuck')
+          expect(finalSafety.tuckAlpha).toBe(0)
+        } finally {
+          await context.close()
+        }
+      }
+    })
+  }, 30_000)
+
+  it('hides the canvas stage and shows the static mascot image under prefers-reduced-motion: reduce', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: 'reduce',
+      })
+      try {
+        const page = await context.newPage()
+        await page.goto(origin + '/', { waitUntil: 'networkidle' })
+        await page.waitForTimeout(150)
+
+        const reducedState = await page.evaluate(() => {
+          const canvas = document.getElementById('foggy-stage-canvas')
+          const staticMascot = document.querySelector('.hero-mascot')
+          if (!canvas || !staticMascot) {
+            return { canvasDisplay: '', mascotOpacity: 0, mascotDisplay: '', hasActiveClass: true }
+          }
+          const canvasStyle = getComputedStyle(canvas)
+          const mascotStyle = getComputedStyle(staticMascot)
+          return {
+            canvasDisplay: canvasStyle.display,
+            mascotOpacity: parseFloat(mascotStyle.opacity),
+            mascotDisplay: mascotStyle.display,
+            hasActiveClass: document.documentElement.classList.contains('foggy-softbody-active'),
+          }
+        })
+
+        expect(reducedState.canvasDisplay).toBe('none')
+        expect(reducedState.mascotDisplay).toBe('block')
+        expect(reducedState.mascotOpacity).toBe(1)
+        expect(reducedState.hasActiveClass).toBe(false)
+      } finally {
+        await context.close()
+      }
+    })
+  }, 20_000)
+})

@@ -1378,3 +1378,30 @@ html, body { overflow-anchor: none; }
     --foggle-card-panel-margin-top: 0px;
   }
 }
+
+/* Foggy 16-node soft-body canvas stage: strict 'self' CSP, zero inline styles */
+.foggy-stage-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 4;
+  contain: strict;
+}
+
+.foggy-softbody-active .hero-mascot {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foggy-stage-canvas {
+    display: none;
+  }
+
+  .foggy-softbody-active .hero-mascot {
+    opacity: 1;
+  }
+}
