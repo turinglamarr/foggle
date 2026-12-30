@@ -1,0 +1,13 @@
+{
+  "name": "opencode-foggle-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Connect OpenCode to the remote Foggle MCP server, with the use-foggle-analytics skill and Foggle commands.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./server/index.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": ["server", "gui"]
+}
