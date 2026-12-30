@@ -698,8 +698,8 @@ a {
 
 }
 
-/* Tall desktop viewports: keep the hero copy centered below the header while the showcase scrolls past. */
-@media (min-width: 840px) and (min-height: 700px) {
+/* Two-column viewports at least 500px tall: keep the hero copy centered below the header while the showcase scrolls past. */
+@media (min-width: 840px) and (min-height: 500px) {
   .hero-copy {
     position: sticky;
     top: max(
@@ -712,7 +712,7 @@ a {
 }
 
 /* Up to 1130px wide the subtitle wraps to one more line, so the copy block is 24px taller. */
-@media (min-width: 840px) and (max-width: 1130px) and (min-height: 700px) {
+@media (min-width: 840px) and (max-width: 1130px) and (min-height: 500px) {
   .hero-copy {
     --hero-copy-half-height: 176px;
   }

@@ -219,7 +219,7 @@ describe('centered sticky hero', () => {
 
   it.each([
     { width: 839, height: 900 },
-    { width: 1440, height: 699 },
+    { width: 1440, height: 499 },
   ])('scrolls normally at $width x $height', async (viewport) => {
     await withSitePage(viewport, async (page) => {
       const start = await readHeroGeometry(page)
@@ -227,6 +227,28 @@ describe('centered sticky hero', () => {
       const scrolled = await readHeroGeometry(page)
       expect(scrolled.position).toBe('static')
       expect(scrolled.copyTop).toBeCloseTo(start.copyTop - 300, 0)
+    })
+  })
+
+  it('holds the copy centered at 871 x 553, clips nothing, and releases it flush with the showcase', async () => {
+    const viewport = { width: 871, height: 553 }
+    const expectedTop = 132.5
+    await withSitePage(viewport, async (page) => {
+      const start = await readHeroGeometry(page)
+      await scrollPageTo(page, 180)
+      const pinned = await readHeroGeometry(page)
+      expect(pinned.position).toBe('sticky')
+      expect(pinned.copyTop).toBeCloseTo(expectedTop, 0)
+      expect(Math.abs(pinned.copyCenter - (HEADER_HEIGHT + viewport.height) / 2)).toBeLessThanOrEqual(1)
+      expect(pinned.copyTop).toBeGreaterThanOrEqual(HEADER_HEIGHT)
+      expect(pinned.copyBottom).toBeLessThanOrEqual(viewport.height)
+      expect((await readHorizontalOverflow(page)).page).toBe(0)
+
+      await scrollPageTo(page, start.showcaseBottomInPage - pinned.copyBottom)
+      const released = await readHeroGeometry(page)
+      expect(released.copyTop).toBeLessThan(expectedTop)
+      expect(Math.abs(released.showcaseBottom - released.copyBottom)).toBeLessThanOrEqual(0.5)
+      expect((await readHorizontalOverflow(page)).page).toBe(0)
     })
   })
 })

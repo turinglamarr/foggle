@@ -281,13 +281,13 @@ describe('marketing homepage look', () => {
     expect(tokens).toContain('background:var(--foggle-card-primary-action-background,var(--foggle-primary))')
   })
 
-  it('centers the sticky hero copy only on viewports at least 840px wide and 700px tall', () => {
-    const stickyRule = /@media \(min-width: 840px\) and \(min-height: 700px\)\s*{\s*\.hero-copy\s*{([^}]*)}/.exec(css)?.[1] ?? ''
+  it('centers the sticky hero copy only on viewports at least 840px wide and 500px tall', () => {
+    const stickyRule = /@media \(min-width: 840px\) and \(min-height: 500px\)\s*{\s*\.hero-copy\s*{([^}]*)}/.exec(css)?.[1] ?? ''
     expect(stickyRule).toContain('position: sticky;')
     expect(stickyRule).toContain('calc(var(--header-height) + 32px)')
     expect(stickyRule).toContain('calc(var(--header-height) / 2 + 50vh - var(--hero-copy-half-height))')
     expect(css).toContain('--hero-copy-half-height: 164px;')
-    expect(css).toMatch(/@media \(min-width: 840px\) and \(max-width: 1130px\) and \(min-height: 700px\)\s*{\s*\.hero-copy\s*{\s*--hero-copy-half-height: 176px;/)
+    expect(css).toMatch(/@media \(min-width: 840px\) and \(max-width: 1130px\) and \(min-height: 500px\)\s*{\s*\.hero-copy\s*{\s*--hero-copy-half-height: 176px;/)
     expect(css.match(/\.hero-copy\s*{[^}]*position:\s*sticky/g)).toHaveLength(1)
   })
 
