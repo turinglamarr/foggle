@@ -96,7 +96,7 @@ function pageHidden(): boolean {
 export function useContinuousDwell(
   enabled: boolean,
   active: boolean,
-  onFlush: (elapsedMs: number) => void,
+  onFlush: (elapsedMilliseconds: number) => void,
   consentGeneration = 0,
 ): void {
   const flushRef = useRef(onFlush)
@@ -105,17 +105,15 @@ export function useContinuousDwell(
   const accumulated = useRef(0)
   const generationRef = useRef(consentGeneration)
 
-  useEffect(() => {
-    if (generationRef.current !== consentGeneration) {
-      generationRef.current = consentGeneration
-      startedAt.current = undefined
-      accumulated.current = 0
-    }
-  }, [consentGeneration])
+  if (generationRef.current !== consentGeneration) {
+    generationRef.current = consentGeneration
+    startedAt.current = undefined
+    accumulated.current = 0
+  }
 
   useEffect(() => {
     if (!enabled) return
-    const capturedGeneration = consentGeneration
+    const capturedConsentGeneration = consentGeneration
 
     const now = () =>
       typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -138,7 +136,7 @@ export function useContinuousDwell(
       pause()
       const elapsed = accumulated.current
       accumulated.current = 0
-      if (generationRef.current !== capturedGeneration) return
+      if (generationRef.current !== capturedConsentGeneration) return
       if (elapsed > 0) flushRef.current(elapsed)
     }
 

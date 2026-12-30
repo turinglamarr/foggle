@@ -9,7 +9,7 @@ Use this single workflow to wire Foggle telemetry into any web, React, or server
 
 ## Step 1: Scan the codebase
 
-Before editing code, scan the repository for:
+Before editing code, detect the host stack from `package.json` (React, vanilla web, or server/edge) and confirm that one-step plan with the user before making edits. Then scan the repository for:
 
 1. **Key UI flows:** primary routes, onboarding, checkout, search, forms, and conversion buttons. Map each route template (for example `/checkout`, `/settings`) to a plain-English `flow_name`.
 2. **Third-party and internal dependencies:** browser `fetch` / `XMLHttpRequest` calls and server vendor SDKs (Stripe, Supabase, Plaid, OpenAI, internal APIs).
@@ -107,7 +107,7 @@ Keep `FOGGLE_SERVER_WRITE_KEY` strictly in server environment variables or a sec
 
 ## Step 3: Follow the 4 React tracing rules
 
-1. **One provider at the app root:** mount `<FoggleProvider autoTrack={true} owner="..." consent={...}>` once around the application and forward live consent changes.
-2. **Name key surfaces with slots and explicit attributes:** wrap tracked product surfaces in `<FoggleSlot id="..." owner="...">` and tag actions with `data-action` and `data-foggle-label`. Never rely on scraped DOM text.
-3. **Isolate sensitive UI with privacy zones:** wrap auth, payment, OTP, and PII forms in `<FoggleIgnore>` (or `data-foggle-ignore` to suppress all events, `data-foggle-mask` to count structure without labels).
-4. **Keep telemetry free of secrets and PII:** never pass raw emails, user tokens, request/response bodies, or auth headers into manual events or `owner` tags. Browser and server `$dependency_call` capture is header-free by design.
+1. **Wrap interactive primitives when needed:** wrap Radix, MUI, or custom interactive primitives in `<FoggleIgnore>` when their internal clicks or submits would otherwise be auto-tracked and you are recording the interaction manually.
+2. **Mark call sites only:** put `<FoggleIgnore>`, `data-foggle-ignore`, or manual tracking on the call site. Never mark a shared `<Button>` or `<Form>` component, because that would suppress or duplicate tracking everywhere it is reused.
+3. **Place ignore zones inside portal content:** portals escape DOM ancestors, so put `<FoggleIgnore>` inside the portal content itself rather than on an ancestor outside the portal.
+4. **Keep post-await outcomes tracked:** leave post-`await` outcome triggers tracked unless the attempt is also tracked manually. A synchronous manual `track()` during the click or submit claims that DOM event; an async manual call after `await` is a distinct outcome and should remain.

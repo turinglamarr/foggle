@@ -4,7 +4,7 @@ import type { FoggleEventV2, FogglePrimitive } from '@foggle/core'
 const ENVELOPE_FIELDS = new Set(['user', 'userSig', 'anon', 'session'])
 const INVISIBLE_CHARACTERS =
   /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cs}\u0000-\u001F\u007F-\u009F\u2028\u2029\u2800]/gu
-const EMAIL_PATTERN = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
+const EMAIL_PATTERN = /[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,255}\.[a-zA-Z]{2,24}/g
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)?\b/g
 const JWT_HEADER_SEGMENT = /^eyJ[A-Za-z0-9_-]{8,}$/
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi
@@ -15,9 +15,9 @@ const UUID_PATTERN =
 const IPV4_PATTERN =
   /\b(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}\b/g
 const IPV6_PATTERN = /(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}/gi
-const LONG_TOKEN_PATTERN = /\b(?=[A-Za-z0-9_-]{24,}\b)(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{24,}\b/g
+const LONG_TOKEN_PATTERN = /\b(?=[A-Za-z0-9_-]{24,}\b)(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{24,}\b/g
 const LONG_HEX_PATTERN = /\b[0-9a-fA-F]{24,}\b/g
-const CARD_CANDIDATE_PATTERN = /\b(?:\d[ -]?){13,19}\b/g
+const CARD_CANDIDATE_PATTERN = /(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g
 const PHONE_CANDIDATE_PATTERN = /\+?(?:\d[\s().-]*){9,15}\b/g
 const URL_IN_ERROR_PATTERN = /https?:\/\/[^\s'"<>)]+/gi
 const SENSITIVE_PATH_PREFIXES = new Set(['reset', 'invite', 'token', 'verify', 'magic', 'auth', 'confirm'])
@@ -77,7 +77,7 @@ export function scrubSensitiveText(rawValue: string): {
   readonly value: string
   readonly redacted: boolean
 } {
-  const cleaned = stripInvisibleCharacters(rawValue).normalize('NFKC')
+  const cleaned = stripInvisibleCharacters(rawValue.slice(0, 2048)).normalize('NFKC').slice(0, 2048)
   const patterns: readonly RegExp[] = [
     EMAIL_PATTERN,
     JWT_PATTERN,
@@ -129,7 +129,8 @@ export function normalizePagePathForTelemetry(
   const rawSegments = withoutMatrix.split('/').filter((segment) => segment.length > 0)
   const scrubbedSegments = rawSegments.map((rawSegment, index) => {
     const decoded = stripInvisibleCharacters(decodeOnceSafely(rawSegment)).normalize('NFKC')
-    const previous = index > 0 ? rawSegments[index - 1] ?? '' : ''
+    const previousRaw = index > 0 ? rawSegments[index - 1] ?? '' : ''
+    const previous = stripInvisibleCharacters(decodeOnceSafely(previousRaw)).normalize('NFKC')
     if (isSensitivePathSegment(decoded, previous)) return ':identifier'
     return decoded
   })
@@ -154,7 +155,7 @@ function buildAllowlistedQuery(
       return [key, safeValue] as const
     })
   if (kept.length === 0) return ''
-  return `?${new URLSearchParams(kept.map(([k, v]) => [k, v])).toString()}`
+  return `?${new URLSearchParams(kept.map(([parameterName, parameterValue]) => [parameterName, parameterValue])).toString()}`
 }
 
 export function sanitizePageUrl(
@@ -211,7 +212,8 @@ export function sanitizeRuntimeError(input: {
   const rawName = typeof input.name === 'string' ? stripInvisibleCharacters(input.name).trim() : 'Error'
   const errorName = ALLOWED_ERROR_NAMES.has(rawName) ? rawName : 'Error'
   const rawMessage = typeof input.message === 'string' ? input.message : 'Runtime error'
-  const urlsReduced = rawMessage.replace(URL_IN_ERROR_PATTERN, reduceErrorUrlToOrigin)
+  const normalizedMessage = stripInvisibleCharacters(rawMessage).normalize('NFKC').slice(0, 2048)
+  const urlsReduced = normalizedMessage.replace(URL_IN_ERROR_PATTERN, reduceErrorUrlToOrigin)
   const scrubbed = scrubSensitiveText(urlsReduced)
   const errorMessage = clipUtf8Bytes(scrubbed.value.trim() || 'Runtime error', 120)
   const sourceFile = typeof input.filename === 'string' ? sanitizePageUrl(input.filename) : undefined

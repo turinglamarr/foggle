@@ -115,6 +115,8 @@ export function createFoggleClient(options: FoggleClientOptions): FoggleClient {
       return client
     },
     track(event: string, properties?: Record<string, FogglePrimitive>): void {
+      const suppress = (globalThis as Record<symbol, unknown>)[Symbol.for('foggle.suppressActiveInteraction')]
+      if (typeof suppress === 'function') suppress()
       emitTracked(event, properties)
     },
     flush(): Promise<void> {

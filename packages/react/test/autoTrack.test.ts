@@ -194,8 +194,6 @@ describe('describeCoarseEnvironment (F02) & buckets (F08)', () => {
       operating_system_family: 'macos',
       browser_family: 'chrome',
       viewport_bucket: 'xl',
-      viewport_width: 1510,
-      viewport_height: 820,
       locale: 'en-US',
       timezone: 'America/Chicago',
       page_url: 'https://app.example.com/users/:identifier/orders',

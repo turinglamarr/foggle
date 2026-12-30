@@ -1,10 +1,21 @@
-import { createWebAutoTracker, markManualInteractionForEvent } from '../src/autoTrack.js'
+import { createWebAutoTracker, markManualInteractionForEvent, suppressActiveInteraction } from '../src/autoTrack.js'
 import type { WebAutoTrackInteractionPayload } from '../src/autoTrack.js'
 
 const recorded: WebAutoTrackInteractionPayload[] = []
+const listenerCounts = { document: 0, window: 0 }
 const state = { consent: true, generation: 0 }
 
-function mountTracker(owner = 'commerce/platform') {
+function recordManual(name: string): void {
+  suppressActiveInteraction()
+  recorded.push({
+    eventType: name,
+    isEngagement: true,
+    properties: { source: 'manual' },
+    redacted: [],
+  })
+}
+
+function mountTracker(owner = 'commerce/platform', consent = state.consent) {
   return createWebAutoTracker(
     {
       emitInteraction: (payload) => {
@@ -17,13 +28,16 @@ function mountTracker(owner = 'commerce/platform') {
       readIdentityGeneration: () => state.generation,
       readRoute: () => location.pathname,
     },
-    { autoTrack: true, owner, consent: () => state.consent },
+    { autoTrack: true, owner, consent: () => consent && state.consent },
   )
 }
 
 const dedupKit = {
   mountTracker,
   markManualInteractionForEvent,
+  recordManual,
+  suppressActiveInteraction,
+  listenerCounts,
   events: () => [...recorded],
   clear: () => {
     recorded.length = 0

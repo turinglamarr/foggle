@@ -92,8 +92,6 @@ describe('resolveAutoTrack, F02 coarse environment, F05 masking, and F08 buckets
       operating_system_family: 'ios',
       browser_family: 'safari',
       viewport_bucket: 'xs',
-      viewport_width: 390,
-      viewport_height: 850,
       locale: 'en-US',
       timezone: 'America/Chicago',
       page_url: 'https://app.example.com/home',
@@ -114,5 +112,31 @@ describe('resolveAutoTrack, F02 coarse environment, F05 masking, and F08 buckets
     })
     expect(classifyDwellDurationBucket(45_000)).toBe('30_to_120s')
     expect(classifyScrollDepthBucket(55)).toBe(50)
+  })
+})
+
+
+describe('Pass 2 redaction regressions', () => {
+  it('normalizes an encoded sensitive prefix so /%72eset/Ab12Cd34 becomes /reset/:identifier', () => {
+    expect(normalizePagePathForTelemetry('/%72eset/Ab12Cd34')).toBe('/reset/:identifier')
+  })
+
+  it('finishes scrubbing a 20k-character input quickly', () => {
+    const startedAt = performance.now()
+    const scrubbed = scrubSensitiveText('a'.repeat(20_000) + '@' + 'b'.repeat(20_000))
+    const elapsedMilliseconds = performance.now() - startedAt
+    expect(elapsedMilliseconds).toBeLessThan(250)
+    expect(scrubbed.value.length).toBeLessThanOrEqual(2048)
+  })
+
+  it('strips zero-width and NFKC disguises before reducing URLs in runtime errors', () => {
+    const disguised = 'failed \u200bhttps://user:secret@api.example.com/v1/reset?token=abc'
+    const fullwidth = 'failed ｈｔｔｐｓ：／／user:secret@api.example.com/private?token=abc'
+    const disguisedResult = sanitizeRuntimeError({ name: 'Error', message: disguised })
+    const fullwidthResult = sanitizeRuntimeError({ name: 'Error', message: fullwidth })
+    expect(disguisedResult.error_message).not.toContain('secret')
+    expect(disguisedResult.error_message).not.toContain('token=abc')
+    expect(fullwidthResult.error_message).not.toContain('secret')
+    expect(fullwidthResult.error_message).not.toContain('token=abc')
   })
 })

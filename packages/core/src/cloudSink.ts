@@ -147,7 +147,7 @@ function serializePayload(writeKey: string, events: readonly FoggleEvent[]): str
 }
 
 function isLocalHttpHost(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1'
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
 }
 
 function parseEndpoint(endpoint: string): URL {

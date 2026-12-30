@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { normalizeEventOwner, resolveOwner } from '@foggle/core'
 import type { EventOwner } from '@foggle/core'
 import { classifyDwellDurationBucket } from '@foggle/web'
 import type { LoadMode, Profile, WidgetConfig } from '@foggle/web'
 import { FoggleContext, FoggleOwnerContext, useFoggleOwner, useFoggleRuntime } from './context.js'
+import { useFoggleIgnore } from './ignore.js'
 import type { FoggleRuntime } from './context.js'
 import { useContinuousDwell, useDwell, useInView, useLiveInView } from './hooks.js'
 
@@ -28,6 +29,8 @@ export interface FoggleSlotProps {
   fallback?: ReactNode
   when?: (profile: Profile) => boolean
   className?: string
+  /** When false, marks this slot as an ignore zone so automatic capture skips it. */
+  autoTrack?: boolean
 }
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
@@ -194,6 +197,12 @@ function SlotItem(props: SlotItemProps): ReactNode {
   }, [component, children])
 
   const ref = useRef<HTMLDivElement>(null)
+  const ignoredByContext = useFoggleIgnore()
+  const [ignoredByAncestor, setIgnoredByAncestor] = useState(false)
+  useLayoutEffect(() => {
+    setIgnoredByAncestor(ref.current?.closest('[data-foggle-ignore]') != null)
+  }, [props.autoTrack, ignoredByContext])
+  const suppressAutomaticSlotCapture = ignoredByContext || ignoredByAncestor || props.autoTrack === false
   const [intent, setIntent] = useState(false)
   const [idle, setIdle] = useState(false)
   const inView = useInView(ref, allowed)
@@ -231,20 +240,20 @@ function SlotItem(props: SlotItemProps): ReactNode {
     resolvedOwner,
   )
 
-  useDwell(allowed && inView && status === 'ready', 1000, () => {
+  useDwell(allowed && inView && status === 'ready' && !suppressAutomaticSlotCapture, 1000, () => {
     runtimeRef.current.recordImpression(id, position, resolvedOwner)
   })
 
-  const dwellActive = allowed && liveInView && status === 'ready'
+  const dwellActive = allowed && liveInView && status === 'ready' && !suppressAutomaticSlotCapture
   useContinuousDwell(
     runtime.autoTrack.dwell,
     dwellActive,
-    (elapsedMs) => {
+    (elapsedMilliseconds) => {
       runtimeRef.current.recordSignal(
         id,
         'dwell',
-        elapsedMs,
-        { dwell_duration_bucket: classifyDwellDurationBucket(elapsedMs) },
+        elapsedMilliseconds,
+        { dwell_duration_bucket: classifyDwellDurationBucket(elapsedMilliseconds) },
         resolvedOwner,
       )
     },
@@ -275,6 +284,7 @@ function SlotItem(props: SlotItemProps): ReactNode {
       data-foggle-position={position}
       data-foggle-load={loadMode}
       data-foggle-status={status}
+      {...(props.autoTrack === false ? { 'data-foggle-ignore': '' } : {})}
       {...(explicitSlotOwner ? { 'data-foggle-owner': explicitSlotOwner } : {})}
       onPointerEnter={() => setIntent(true)}
       onFocusCapture={() => setIntent(true)}

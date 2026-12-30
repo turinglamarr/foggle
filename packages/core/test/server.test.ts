@@ -16,6 +16,12 @@ describe('@foggle/core/server', () => {
     expect(validateServerIngestEndpoint('http://127.0.0.1:8787/v2/events')).toBe(
       'http://127.0.0.1:8787/v2/events',
     )
+    expect(validateServerIngestEndpoint('http://[::1]:8787/v2/events')).toBe(
+      'http://[::1]:8787/v2/events',
+    )
+    expect(validateServerIngestEndpoint('http://localhost:8787/v2/events')).toBe(
+      'http://localhost:8787/v2/events',
+    )
     expect(() => validateServerIngestEndpoint('http://169.254.169.254/latest/meta-data')).toThrow()
     expect(() => validateServerIngestEndpoint('https://user:pass@ingest.example.com/v2/events')).toThrow()
     expect(() => validateServerIngestEndpoint('https://ingest.example.com/v2/events?key=secret')).toThrow()
@@ -135,6 +141,47 @@ describe('@foggle/core/server', () => {
     expect(classifyDependencyErrorCode(418)).toBe('other_client_error')
     expect(classifyDependencyErrorCode(503)).toBe('server_error')
     expect(classifyDependencyErrorCode(undefined, Object.assign(new Error('x'), { name: 'AbortError' }))).toBe('aborted')
+  })
+
+  it('strips URL credentials, query, and hash from dependency operation names and caps long paths', async () => {
+    const sink = memorySink()
+    const client = createServerFoggleClient({
+      endpoint: 'https://ingest.example.com/v2/events',
+      writeKey: 'wk_server_secret',
+      sinks: [sink],
+      fetch: async () => new Response(null, { status: 202 }),
+    })
+    await client.measureDependencyCall(
+      {
+        dependencyName: 'customers',
+        operationName: 'https://user:pass@api.example.com/v1/customers/cus_123?secret=tok#frag',
+      },
+      async () => 'ok',
+    )
+    const longPath = `/v1/${'segment'.repeat(20)}`
+    await client.measureDependencyCall(
+      { dependencyName: 'customers', operationName: longPath },
+      async () => 'ok',
+    )
+    await client.flush()
+    const operations = sink.events.map((event) => String(event.properties?.dependency_operation ?? ''))
+    expect(operations[0]).not.toMatch(/user|pass|secret|tok|frag|api\.example/)
+    expect(operations[0]).toContain('/v1/customers/')
+    expect(new TextEncoder().encode(operations[1] ?? '').length).toBeLessThanOrEqual(64)
+  })
+
+  it('accepts an http://[::1] ingest endpoint through the server client', async () => {
+    const sink = memorySink()
+    const client = createServerFoggleClient({
+      endpoint: 'http://[::1]:8787/v2/events',
+      writeKey: 'wk_server_secret',
+      sinks: [sink],
+      fetch: async () => new Response(null, { status: 202 }),
+    })
+    await client.measureDependencyCall({ dependencyName: 'stripe', operationName: 'charges.create' }, async () => 'ok')
+    await client.flush()
+    expect(sink.events).toHaveLength(1)
+    client.dispose()
   })
 
   it('keeps @foggle/core/server excluded from browser bundles via package.json exports and index.ts', () => {

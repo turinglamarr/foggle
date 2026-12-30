@@ -546,10 +546,6 @@ function classifyViewportBucket(width: number): string {
   return 'xl'
 }
 
-function roundToTenPixels(pixels: number): number {
-  return Math.max(0, Math.round(pixels / 10) * 10)
-}
-
 function normalizePrimaryLocale(language: string): string | undefined {
   const cleaned = stripInvisibleCharacters(language).trim()
   if (cleaned.length === 0) return undefined
@@ -596,13 +592,7 @@ export function describeCoarseEnvironment(
       ? { operating_system_family: classifyOperatingSystemFamily(userAgent, platform) }
       : {}),
     ...(includeBrowser && userAgent ? { browser_family: classifyBrowserFamily(userAgent) } : {}),
-    ...(includeViewport
-      ? {
-          viewport_bucket: classifyViewportBucket(viewportWidth),
-          viewport_width: roundToTenPixels(viewportWidth),
-          viewport_height: roundToTenPixels(viewportHeight),
-        }
-      : {}),
+    ...(includeViewport ? { viewport_bucket: classifyViewportBucket(viewportWidth) } : {}),
     ...(locale ? { locale } : {}),
     ...(timezone ? { timezone } : {}),
     ...(pageUrl ? { page_url: pageUrl } : {}),
@@ -741,6 +731,90 @@ function createSuppressedClaim(trackerId: symbol): ClaimedDomEvent {
   }
 }
 
+const registeredActiveInteractionSuppressors: { current: readonly (() => void)[] } = { current: [] }
+const activeDispatchStacks: { current: readonly { events: readonly Event[] }[] } = { current: [] }
+
+function releaseActiveDispatch(event: Event): void {
+  if (event.eventPhase === Event.CAPTURING_PHASE) return
+  for (const stack of activeDispatchStacks.current) {
+    stack.events = stack.events.filter((activeEvent) => activeEvent !== event)
+  }
+}
+
+function scheduleReleaseAfterCurrentListener(event: Event): void {
+  queueMicrotask(() => releaseActiveDispatch(event))
+}
+
+const wrappedListeners = new WeakMap<object, EventListener>()
+
+function wrapEventListener(listener: EventListenerOrEventListenerObject): EventListener {
+  const existing = wrappedListeners.get(listener)
+  if (existing) return existing
+  const wrapped: EventListener = function wrappedListener(this: unknown, event: Event): void {
+    scheduleReleaseAfterCurrentListener(event)
+    if (typeof listener === 'function') {
+      listener.call(this, event)
+      return
+    }
+    listener.handleEvent(event)
+  }
+  wrappedListeners.set(listener, wrapped)
+  return wrapped
+}
+
+const originalAddEventListener = typeof EventTarget === 'undefined' ? undefined : EventTarget.prototype.addEventListener
+const originalRemoveEventListener = typeof EventTarget === 'undefined' ? undefined : EventTarget.prototype.removeEventListener
+const INTERNAL_LISTENER = Symbol('foggle.internalListener')
+
+function addInternalEventListener(
+  target: EventTarget,
+  type: string,
+  listener: EventListenerOrEventListenerObject,
+  options?: boolean | AddEventListenerOptions,
+): void {
+  const listenerOptions = typeof options === 'boolean' ? { capture: options } : { ...(options ?? {}) }
+  target.addEventListener(type, listener, { ...listenerOptions, [INTERNAL_LISTENER]: true } as AddEventListenerOptions)
+}
+
+function installListenerReleaseHook(): void {
+  if (typeof EventTarget === 'undefined' || !originalAddEventListener || !originalRemoveEventListener) return
+  const originalAdd = originalAddEventListener
+  const originalRemove = originalRemoveEventListener
+  EventTarget.prototype.addEventListener = function (
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ): void {
+    const internal = typeof options === 'object' && options !== null && INTERNAL_LISTENER in options
+    if (listener === null || internal) {
+      originalAdd.call(this, type, listener, options)
+      return
+    }
+    originalAdd.call(this, type, wrapEventListener(listener), options)
+  }
+  EventTarget.prototype.removeEventListener = function (
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
+  ): void {
+    const wrapped = listener === null ? null : wrappedListeners.get(listener) ?? listener
+    originalRemove.call(this, type, wrapped, options)
+  }
+}
+
+installListenerReleaseHook()
+const SUPPRESS_ACTIVE_INTERACTION_KEY = Symbol.for('foggle.suppressActiveInteraction')
+
+/** Claims the DOM event currently being dispatched so a synchronous manual call is not also auto-tracked. */
+export function suppressActiveInteraction(): void {
+  registeredActiveInteractionSuppressors.current.forEach((suppress) => suppress())
+}
+
+Object.defineProperty(globalThis, SUPPRESS_ACTIVE_INTERACTION_KEY, {
+  value: suppressActiveInteraction,
+  configurable: true,
+})
+
 /** Marks a DOM event as already handled by manual instrumentation so autoTrack never double-emits. */
 export function markManualInteractionForEvent(event: Event): void {
   const existing = claimedDomEvents.get(event)
@@ -790,16 +864,17 @@ export interface WebAutoTracker {
   update(configuration: WebAutoTrackConfiguration): void
   revokeConsent(): void
   destroy(): void
+  suppressActiveInteraction(): void
 }
 
 function readBrowserEnvironment(): EnvironmentInput {
   if (typeof navigator === 'undefined') return {}
-  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
+  const browserNavigator = navigator as Navigator & { userAgentData?: { platform?: string } }
   const timezone = attemptSafely(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
   return {
-    userAgent: nav.userAgent,
-    platform: nav.userAgentData?.platform ?? nav.platform,
-    language: nav.language,
+    userAgent: browserNavigator.userAgent,
+    platform: browserNavigator.userAgentData?.platform ?? browserNavigator.platform,
+    language: browserNavigator.language,
     ...(timezone ? { timezone } : {}),
     ...(typeof window !== 'undefined'
       ? {
@@ -871,16 +946,25 @@ export function createWebAutoTracker(
     dwellGeneration: 0,
     dwellRoute: '',
     cleanup: (() => undefined) as () => void,
+    installed: false,
   }
+  const activeDispatchStack: { events: readonly Event[] } = { events: [] }
+  activeDispatchStacks.current = [...activeDispatchStacks.current, activeDispatchStack]
   const pendingClaims = new Set<ClaimedDomEvent>()
+
+  const configuredConsentGranted = (): boolean => {
+    const configured = state.configuration.consent
+    if (typeof configured === 'function') return configured()
+    return configured !== false
+  }
 
   const hasConsent = (): boolean => {
     if (state.destroyed || state.revoked) return false
-    const configured = state.configuration.consent
-    if (typeof configured === 'function' && !configured()) return false
-    if (configured === false) return false
+    if (!configuredConsentGranted()) return false
     return runtime.readEventConsent()
   }
+
+  const consentDenied = (): boolean => !configuredConsentGranted() || !runtime.readEventConsent()
 
   const dropPendingClaims = (): void => {
     const snapshot = [...pendingClaims]
@@ -902,17 +986,17 @@ export function createWebAutoTracker(
     const resolved = state.resolved
     if (!resolved.dwellTiming.enabled || state.dwellStartedAt === undefined) return
     const startedAt = state.dwellStartedAt
-    const startedGen = state.dwellGeneration
+    const startedDwellGeneration = state.dwellGeneration
     state.dwellStartedAt = undefined
-    if (startedGen !== state.consentGeneration || !hasConsent()) return
-    const elapsedMs = Date.now() - startedAt
-    if (elapsedMs < resolved.dwellTiming.minimumVisibleMilliseconds) return
+    if (startedDwellGeneration !== state.consentGeneration || !hasConsent()) return
+    const elapsedMilliseconds = Date.now() - startedAt
+    if (elapsedMilliseconds < resolved.dwellTiming.minimumVisibleMilliseconds) return
     const normalizedRoute = normalizePagePathForTelemetry(routeForFlush, resolved.registeredRouteTemplates)
     runtime.emitEvent(
       '$interaction',
       {
         interaction_type: 'dwell',
-        dwell_duration_bucket: classifyDwellDurationBucket(elapsedMs),
+        dwell_duration_bucket: classifyDwellDurationBucket(elapsedMilliseconds),
         route: normalizedRoute,
       },
       { ...(state.configuration.owner ? { owner: normalizeEventOwner(state.configuration.owner) } : {}) },
@@ -966,8 +1050,8 @@ export function createWebAutoTracker(
     }
   }
 
-  const emitInteractionPayload = (payload: WebAutoTrackInteractionPayload, capturedGen: number): void => {
-    if (capturedGen !== state.consentGeneration || !hasConsent()) return
+  const emitInteractionPayload = (payload: WebAutoTrackInteractionPayload, capturedConsentGeneration: number): void => {
+    if (capturedConsentGeneration !== state.consentGeneration || !hasConsent()) return
     noteNetworkInteraction(payload.owner)
     if (runtime.emitInteraction) {
       runtime.emitInteraction(payload)
@@ -996,12 +1080,14 @@ export function createWebAutoTracker(
 
   const installCapture = (): (() => void) => {
     const resolved = state.resolved
-    if (!resolved.enabled || typeof window === 'undefined' || typeof document === 'undefined') {
+    if (!resolved.enabled || typeof window === 'undefined' || typeof document === 'undefined' || !hasConsent()) {
+      state.installed = false
       return () => undefined
     }
+    state.installed = true
     const cleanupList = { items: [] as readonly (() => void)[] }
-    const addCleanup = (fn: () => void): void => {
-      cleanupList.items = [...cleanupList.items, fn]
+    const addCleanup = (cleanup: () => void): void => {
+      cleanupList.items = [...cleanupList.items, cleanup]
     }
     const controller = new AbortController()
     const signal = controller.signal
@@ -1009,6 +1095,7 @@ export function createWebAutoTracker(
     // Two-layer deterministic DOM capture: document capture WeakMap<Event> + window bubble + setTimeout(0) + pagehide
     resolved.events.forEach((eventType) => {
       const captureListener = (event: Event): void => {
+        activeDispatchStack.events = [...activeDispatchStack.events, event]
         if (!hasConsent()) return
         if (claimedDomEvents.has(event)) return
         const target = event.target
@@ -1018,7 +1105,7 @@ export function createWebAutoTracker(
           return
         }
         if (eventType === 'keydown' && shouldSkipKeydown(event)) return
-        const capturedGen = state.consentGeneration
+        const capturedConsentGeneration = state.consentGeneration
         const payload = buildPayload(event, eventType, target)
         const claimState = {
           status: 'pending' as 'pending' | 'flushed' | 'suppressed',
@@ -1031,7 +1118,7 @@ export function createWebAutoTracker(
             claimState.status = 'flushed'
             if (claimState.timerId !== undefined) clearTimeout(claimState.timerId)
             pendingClaims.delete(claim)
-            emitInteractionPayload(payload, capturedGen)
+            emitInteractionPayload(payload, capturedConsentGeneration)
           },
           suppress: () => {
             if (claimState.status !== 'pending') return
@@ -1046,17 +1133,18 @@ export function createWebAutoTracker(
       }
 
       const bubbleListener = (event: Event): void => {
+        activeDispatchStack.events = activeDispatchStack.events.filter((activeEvent) => activeEvent !== event)
         const claim = claimedDomEvents.get(event)
         if (!claim || claim.trackerId !== trackerId) return
         claim.flush()
       }
 
-      document.addEventListener(eventType, captureListener, {
+      addInternalEventListener(document, eventType, captureListener, {
         capture: true,
         passive: PASSIVE_EVENTS.has(eventType),
         signal,
       })
-      window.addEventListener(eventType, bubbleListener, {
+      addInternalEventListener(window, eventType, bubbleListener, {
         capture: false,
         passive: PASSIVE_EVENTS.has(eventType),
         signal,
@@ -1064,7 +1152,7 @@ export function createWebAutoTracker(
     })
 
     // Pagehide flushes any pending capture claims (e.g. stopPropagation before navigation) + dwell + scroll
-    window.addEventListener(
+    addInternalEventListener(window, 
       'pagehide',
       () => {
         flushPendingClaims()
@@ -1078,7 +1166,7 @@ export function createWebAutoTracker(
     // Scroll depth tracking
     if (resolved.navigationContext.scrollDepthBucket) {
       state.maxScrollPercent = currentScrollDepthPercent()
-      window.addEventListener(
+      addInternalEventListener(window, 
         'scroll',
         () => {
           const depth = currentScrollDepthPercent()
@@ -1093,7 +1181,7 @@ export function createWebAutoTracker(
       state.dwellRoute = runtime.readRoute()
       state.dwellStartedAt = document.visibilityState === 'visible' ? Date.now() : undefined
       state.dwellGeneration = state.consentGeneration
-      document.addEventListener(
+      addInternalEventListener(document, 
         'visibilitychange',
         () => {
           if (document.visibilityState === 'hidden') {
@@ -1139,17 +1227,18 @@ export function createWebAutoTracker(
 
     // Runtime errors & unhandled promise rejections (F06 scrubbed)
     if (resolved.runtimeErrors.uncaughtErrors) {
-      window.addEventListener(
+      addInternalEventListener(window, 
         'error',
-        (event: ErrorEvent) => {
+        (event: Event) => {
+          const errorEvent = event as ErrorEvent
           if (!hasConsent() || state.errorCount >= resolved.runtimeErrors.maximumErrorsPerSession) return
           state.errorCount += 1
           const sanitized = sanitizeRuntimeError({
-            name: event.error instanceof Error ? event.error.name : 'Error',
-            message: event.error instanceof Error ? event.error.message : event.message,
-            filename: event.filename,
-            lineNumber: event.lineno,
-            columnNumber: event.colno,
+            name: errorEvent.error instanceof Error ? errorEvent.error.name : 'Error',
+            message: errorEvent.error instanceof Error ? errorEvent.error.message : errorEvent.message,
+            filename: errorEvent.filename,
+            lineNumber: errorEvent.lineno,
+            columnNumber: errorEvent.colno,
           })
           runtime.emitEvent(
             '$error',
@@ -1165,12 +1254,13 @@ export function createWebAutoTracker(
     }
 
     if (resolved.runtimeErrors.unhandledRejections) {
-      window.addEventListener(
+      addInternalEventListener(window, 
         'unhandledrejection',
-        (event: PromiseRejectionEvent) => {
+        (event: Event) => {
+          const rejectionEvent = event as PromiseRejectionEvent
           if (!hasConsent() || state.errorCount >= resolved.runtimeErrors.maximumErrorsPerSession) return
           state.errorCount += 1
-          const reason = event.reason
+          const reason = rejectionEvent.reason
           const sanitized = sanitizeRuntimeError({
             name: reason instanceof Error ? reason.name : 'Error',
             message: reason instanceof Error ? reason.message : 'Unhandled promise rejection',
@@ -1226,9 +1316,31 @@ export function createWebAutoTracker(
 
     return () => {
       controller.abort()
-      cleanupList.items.forEach((off) => attemptSafely(off))
+      cleanupList.items.forEach((cleanup) => attemptSafely(cleanup))
     }
   }
+
+  const uninstallCapture = (): void => {
+    state.cleanup()
+    state.cleanup = () => undefined
+    state.installed = false
+  }
+
+  const suppressActiveInteractionForTracker = (): void => {
+    const activeEvent = activeDispatchStack.events[activeDispatchStack.events.length - 1]
+    if (activeEvent === undefined) return
+    const claim = claimedDomEvents.get(activeEvent)
+    if (claim === undefined) {
+      claimedDomEvents.set(activeEvent, createSuppressedClaim(trackerId))
+      return
+    }
+    claim.suppress()
+  }
+
+  registeredActiveInteractionSuppressors.current = [
+    ...registeredActiveInteractionSuppressors.current,
+    suppressActiveInteractionForTracker,
+  ]
 
   state.cleanup = installCapture()
 
@@ -1237,12 +1349,18 @@ export function createWebAutoTracker(
       if (state.destroyed) return
       const nextResolved = resolveAutoTrack(nextConfiguration.autoTrack)
       state.configuration = nextConfiguration
+      if (consentDenied()) {
+        uninstallCapture()
+        dropPendingClaims()
+        state.resolved = nextResolved
+        return
+      }
       state.revoked = false
-      if (JSON.stringify(nextResolved) === JSON.stringify(state.resolved)) return
-      state.cleanup()
-      dropPendingClaims()
+      const resolvedChanged = JSON.stringify(nextResolved) !== JSON.stringify(state.resolved)
+      if (resolvedChanged && state.installed) uninstallCapture()
+      if (resolvedChanged) dropPendingClaims()
       state.resolved = nextResolved
-      state.cleanup = installCapture()
+      if (!state.installed) state.cleanup = installCapture()
     },
     revokeConsent(): void {
       state.revoked = true
@@ -1250,8 +1368,7 @@ export function createWebAutoTracker(
       dropPendingClaims()
       resetDwellAccumulator()
       clearNetworkInteraction()
-      state.cleanup()
-      state.cleanup = () => undefined
+      uninstallCapture()
       runtime.onConsentRevoked?.()
     },
     destroy(): void {
@@ -1259,8 +1376,12 @@ export function createWebAutoTracker(
       state.destroyed = true
       dropPendingClaims()
       resetDwellAccumulator()
-      state.cleanup()
-      state.cleanup = () => undefined
+      uninstallCapture()
+      registeredActiveInteractionSuppressors.current = registeredActiveInteractionSuppressors.current.filter(
+        (suppress) => suppress !== suppressActiveInteractionForTracker,
+      )
+      activeDispatchStacks.current = activeDispatchStacks.current.filter((stack) => stack !== activeDispatchStack)
     },
+    suppressActiveInteraction: suppressActiveInteractionForTracker,
   }
 }

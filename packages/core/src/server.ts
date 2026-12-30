@@ -35,7 +35,34 @@ export function classifyDependencyErrorCode(statusCode: number | undefined, thro
   return 'unknown_error'
 }
 
-const cleanToken = (value: string, fallback: string): string => value.replace(/[^a-zA-Z0-9._:/ -]/g, '').trim().slice(0, 64) || fallback
+function clipUtf8Bytes(value: string, maximumBytes: number): string {
+  const encoded = new TextEncoder().encode(value)
+  if (encoded.length <= maximumBytes) return value
+  const clipped = new TextDecoder().decode(encoded.slice(0, maximumBytes))
+  return clipped.endsWith('\uFFFD') ? clipped.slice(0, -1) : clipped
+}
+
+function stripUrlDecorations(value: string): string {
+  const withoutQueryOrHash = value.split(/[?#]/, 1)[0] ?? ''
+  const withoutScheme = withoutQueryOrHash.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '')
+  const userinfoEnd = withoutScheme.lastIndexOf('@')
+  const withoutUserinfo = userinfoEnd >= 0 ? withoutScheme.slice(userinfoEnd + 1) : withoutScheme
+  const pathStart = withoutUserinfo.indexOf('/')
+  const looksLikeHost = /^[A-Za-z0-9.-]+(?::\d+)?$/.test(withoutUserinfo) || withoutUserinfo.startsWith('[')
+  if (pathStart < 0) return looksLikeHost && withoutScheme !== withoutQueryOrHash ? '/' : withoutUserinfo
+  const host = withoutUserinfo.slice(0, pathStart)
+  const hostLooksLikeOrigin = host.includes('.') || host.startsWith('[') || host === 'localhost' || /^[A-Za-z0-9.-]+:\d+$/.test(host)
+  if (withoutScheme !== withoutQueryOrHash || userinfoEnd >= 0 || hostLooksLikeOrigin) return withoutUserinfo.slice(pathStart)
+  return withoutUserinfo
+}
+
+const cleanToken = (value: string, fallback: string): string => clipUtf8Bytes(value.replace(/[^a-zA-Z0-9._:/ -]/g, '').trim(), 64) || fallback
+
+function cleanDependencyToken(value: string, fallback: string): string {
+  const pathOnly = stripUrlDecorations(value)
+  const normalized = pathOnly.includes('/') ? normalizeDependencyPathTemplate(pathOnly) : pathOnly
+  return cleanToken(normalized, fallback)
+}
 
 function responseStatus(value: unknown): number | undefined {
   if (typeof Response === 'undefined' || !(value instanceof Response) || value.type === 'opaque' || value.type === 'opaqueredirect') return undefined
@@ -63,13 +90,13 @@ export function createServerFoggleClient(options: ServerFoggleClientOptions): Se
       if (state.generation !== generation || !readEventConsent(emitter)) return
       const elapsed = Math.round(Math.max(0, now() - startedAt))
       const owner = normalizeEventOwner(context.owner) ?? normalizeEventOwner(options.owner)
-      const route = typeof context.route === 'string' && context.route.trim() ? normalizeDependencyPathTemplate(context.route.split(/[?#]/, 1)[0]!) : undefined
+      const route = typeof context.route === 'string' && context.route.trim() ? normalizeDependencyPathTemplate(stripUrlDecorations(context.route)) : undefined
       const flowName = context.flowName ? cleanToken(context.flowName, '') : ''
       emitter.emit({
         event: DEPENDENCY_CALL_EVENT,
         properties: {
-          dependency_name: cleanToken(context.dependencyName, 'unknown'),
-          dependency_operation: cleanToken(context.operationName, 'call'),
+          dependency_name: cleanDependencyToken(context.dependencyName, 'unknown'),
+          dependency_operation: cleanDependencyToken(context.operationName, 'call'),
           dependency_boundary: 'server',
           dependency_duration_milliseconds: Number.isFinite(elapsed) ? Math.min(elapsed, 600_000) : 0,
           ...(statusCode !== undefined ? { dependency_status_code: statusCode } : {}),

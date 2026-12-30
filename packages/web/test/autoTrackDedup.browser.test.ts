@@ -176,4 +176,94 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
     const events = await page.evaluate(() => window.dedupKit.events())
     expect(events).toEqual([])
   })
+
+
+  it('claims a synchronous manual track() inside a click handler so exactly one event is recorded', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      document.getElementById('normal-btn')?.addEventListener('click', (event) => {
+        window.dedupKit.recordManual('manual_sync')
+      })
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toHaveLength(1)
+    expect(events[0]?.properties.source).toBe('manual')
+  })
+
+  it('keeps a post-await manual track() as a distinct outcome beside the click attempt', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      document.getElementById('normal-btn')?.addEventListener('click', async (event) => {
+        await Promise.resolve()
+        window.dedupKit.recordManual('manual_outcome')
+      })
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(events).toHaveLength(2)
+  })
+
+  it('installs zero listeners and records zero events when mounted without consent', async () => {
+    const page = state.page!
+    const installed = await page.evaluate(() => {
+      const originalDocumentAdd = document.addEventListener.bind(document)
+      const originalWindowAdd = window.addEventListener.bind(window)
+      const counts = { document: 0, window: 0 }
+      document.addEventListener = ((...args: Parameters<typeof document.addEventListener>) => {
+        counts.document += 1
+        return originalDocumentAdd(...args)
+      }) as typeof document.addEventListener
+      window.addEventListener = ((...args: Parameters<typeof window.addEventListener>) => {
+        counts.window += 1
+        return originalWindowAdd(...args)
+      }) as typeof window.addEventListener
+      window.dedupKit.setConsent(false)
+      window.dedupKit.mountTracker('commerce/platform', false)
+      return counts
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const events = await page.evaluate(() => window.dedupKit.events())
+    expect(installed.document).toBe(0)
+    expect(installed.window).toBe(0)
+    expect(events).toEqual([])
+  })
+
+  it('follows a true -> false -> true consent toggle without capturing while consent is denied', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      const tracker = window.dedupKit.mountTracker()
+      ;(window as Window & { consentTracker?: typeof tracker }).consentTracker = tracker
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const afterGrant = await page.evaluate(() => window.dedupKit.events().length)
+
+    await page.evaluate(() => {
+      window.dedupKit.setConsent(false)
+      const tracker = (window as Window & { consentTracker?: { update: (configuration: { autoTrack: boolean; consent: () => boolean }) => void } }).consentTracker
+      tracker?.update({ autoTrack: true, consent: () => false })
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const afterDeny = await page.evaluate(() => window.dedupKit.events().length)
+
+    await page.evaluate(() => {
+      window.dedupKit.setConsent(true)
+      const tracker = (window as Window & { consentTracker?: { update: (configuration: { autoTrack: boolean; consent: () => boolean }) => void } }).consentTracker
+      tracker?.update({ autoTrack: true, consent: () => true })
+    })
+    await page.click('#normal-btn')
+    await page.waitForTimeout(40)
+    const afterRegrant = await page.evaluate(() => window.dedupKit.events().length)
+
+    expect(afterGrant).toBe(1)
+    expect(afterDeny).toBe(1)
+    expect(afterRegrant).toBe(2)
+  })
 })

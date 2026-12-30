@@ -38,6 +38,7 @@ import {
   createSource,
   historySource,
   resolveCadence,
+  suppressActiveInteraction,
   resolveProfile,
   createWebAutoTracker,
   describeWidget,
@@ -772,7 +773,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     if (resetting.current) return
     resetting.current = true
     identityGeneration.current += 1
-    setConsentGeneration((gen) => gen + 1)
+    setConsentGeneration((previousGeneration) => previousGeneration + 1)
     webAutoTrackerRef.current?.revokeConsent()
     suppressSignedIn.current = true
     suppressOptInUser.current = true
@@ -966,7 +967,10 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       position?: number,
       meta?: Record<string, unknown>,
       ownerOverride?: EventOwner,
-    ) => emitInteraction(id, type, position, meta, true, ownerOverride),
+    ) => {
+      suppressActiveInteraction()
+      emitInteraction(id, type, position, meta, true, ownerOverride)
+    },
     [emitInteraction],
   )
 
@@ -989,6 +993,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       meta?: Record<string, unknown>,
       ownerOverride?: EventOwner,
     ) => {
+      suppressActiveInteraction()
       const widget = config.widgets.find((w) => w.id === id)
       setStats((current) => applySignal(current, id, signal, { value, now: nowFn() }))
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
