@@ -334,16 +334,17 @@ describe('marketing homepage look', () => {
   })
 
   it('keeps scripts and styles external for the strict content policy', () => {
-    expect(html).not.toMatch(/<script\b(?![^>]*\ssrc=)[^>]*>/i)
+    expect(html).not.toMatch(/<script\b(?![^>]*\ssrc=)(?![^>]*\stype=["']application\/ld\+json["'])[^>]*>/i)
     expect(html).not.toMatch(/\sstyle\s*=/i)
     expect(html).not.toMatch(/<style\b/i)
   })
 
   it('detects inline scripts and styles, and allows external scripts', () => {
-    const inlineScript = /<script\b(?![^>]*\ssrc=)[^>]*>/i
+    const inlineScript = /<script\b(?![^>]*\ssrc=)(?![^>]*\stype=["']application\/ld\+json["'])[^>]*>/i
     const inlineStyle = /<style\b/i
     expect('<script>alert(1)</script>').toMatch(inlineScript)
     expect('<style>body{}</style>').toMatch(inlineStyle)
     expect('<script src="chat-showcase.js"></script>').not.toMatch(inlineScript)
+    expect('<script type="application/ld+json">{"@type":"FAQPage"}</script>').not.toMatch(inlineScript)
   })
 })
