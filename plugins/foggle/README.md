@@ -1,6 +1,6 @@
 # Foggle plugin
 
-Ask your AI how your app is doing. This plugin connects Cursor, Grok Build, Grok Bot, Claude, ChatGPT, and Codex to the remote Foggle MCP server at `https://mcp.foggle.turinglamarr.xyz/mcp`.
+Ask your AI how your app is doing. This plugin connects Cursor, Grok Build, Grok Bot, Claude, ChatGPT, Codex, and OpenCode to the remote Foggle MCP server at `https://mcp.foggle.turinglamarr.xyz/mcp`.
 
 After you connect and sign in with OAuth 2.1, your AI can read your Foggle event catalog, daily rollups, budgeted queries, and product health overview, then explain the results in plain English. No API key is needed.
 
@@ -10,6 +10,7 @@ After you connect and sign in with OAuth 2.1, your AI can read your Foggle event
 - `.mcp.json` declares the same remote server for Claude.
 - `skills/use-foggle-analytics/SKILL.md` teaches the assistant which Foggle tool answers which question.
 - `server.json` is the Official MCP Registry entry `xyz.turinglamarr/foggle`.
+- `opencode/` is the native OpenCode v2 plugin. It defaults to the production MCP URL and can be pointed at another HTTPS server with the `foggleMcpServerUrl` plugin option or `FOGGLE_MCP_SERVER_URL`.
 
 ## Support
 

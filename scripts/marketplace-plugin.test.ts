@@ -148,6 +148,16 @@ describe('plugin manifests', () => {
     expect(checkPluginManifests(root).join('\n')).toContain('mcp.dev.')
   })
 
+  it('reports a development host committed in an OpenCode TypeScript file', () => {
+    const root = temporaryRepoWithPlugin()
+    const serverPluginPath = join(root, 'plugins', 'foggle', 'opencode', 'server', 'index.ts')
+    writeFileSync(
+      serverPluginPath,
+      `${readFileSync(serverPluginPath, 'utf8')}\nconst leakedHost = 'mcp.dev.foggle.turinglamarr.xyz'\n`,
+    )
+    expect(checkPluginManifests(root).join('\n')).toContain('opencode/server/index.ts: contains the development host')
+  })
+
   it('reports a held legal page link and a second skill copy', () => {
     const root = temporaryRepoWithPlugin()
     const readmePath = join(root, 'plugins', 'foggle', 'README.md')
@@ -156,7 +166,7 @@ describe('plugin manifests', () => {
     writeFileSync(join(root, 'plugins', 'foggle', 'skills', 'another-skill', 'SKILL.md'), '---\nname: another-skill\n---\n')
     const problems = checkPluginManifests(root).join('\n')
     expect(problems).toContain('held /privacy/')
-    expect(problems).toContain('exactly one skill')
+    expect(problems).toContain('unexpected skill file')
   })
 
   it('reports invalid JSON and a missing manifest', () => {

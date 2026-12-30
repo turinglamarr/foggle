@@ -5,8 +5,14 @@ import { fileURLToPath } from 'node:url'
 export const PLUGIN_DIRECTORY = 'plugins/foggle'
 export const PRODUCTION_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
 export const DEVELOPMENT_MCP_HOST_MARKER = 'mcp.dev.'
+export const DEVELOPMENT_FOGGLE_HOST_MARKER = 'dev.foggle.turinglamarr.xyz'
 export const SHARED_SKILL_PATH = 'skills/use-foggle-analytics/SKILL.md'
+export const BUNDLED_OPENCODE_SKILL_PATH = 'opencode/skills/use-foggle-analytics/SKILL.md'
+export const OPENCODE_PLUGIN_LICENSE_PATH = 'opencode/LICENSE'
 export const HELD_LEGAL_PAGE_PATTERN = /foggle\.turinglamarr\.xyz\/(?:privacy|terms|support)\b/
+
+const DEVELOPMENT_HOST_MARKERS = [DEVELOPMENT_MCP_HOST_MARKER, DEVELOPMENT_FOGGLE_HOST_MARKER]
+const DEVELOPMENT_HOST_FILE_PATTERN = /\.(?:json|md|ts|js|toml)$/
 
 const MANIFEST_FILES = [
   '.cursor-plugin/plugin.json',
@@ -20,8 +26,16 @@ const MANIFEST_FILES = [
 const REQUIRED_PLUGIN_FILES = [
   ...MANIFEST_FILES,
   SHARED_SKILL_PATH,
+  BUNDLED_OPENCODE_SKILL_PATH,
   'LICENSE',
+  OPENCODE_PLUGIN_LICENSE_PATH,
   'README.md',
+  'opencode/README.md',
+  'opencode/package.json',
+  'opencode/server/index.ts',
+  'opencode/gui/init.ts',
+  'opencode/gui/connection.ts',
+  'opencode/gui/plugin.toml',
   'assets/foggle-logo.svg',
   'assets/foggle-logo.png',
   'assets/foggle-composer-icon.png',
@@ -228,9 +242,13 @@ function oauthProblems(sharedMcp) {
 
 function developmentHostProblems(pluginRoot, pluginFiles) {
   return pluginFiles
-    .filter((relativePath) => /\.(?:json|md)$/.test(relativePath))
-    .filter((relativePath) => readPluginFile(pluginRoot, relativePath).includes(DEVELOPMENT_MCP_HOST_MARKER))
-    .map((relativePath) => `${relativePath}: contains the development host ${DEVELOPMENT_MCP_HOST_MARKER}`)
+    .filter((relativePath) => DEVELOPMENT_HOST_FILE_PATTERN.test(relativePath))
+    .flatMap((relativePath) => {
+      const fileText = readPluginFile(pluginRoot, relativePath)
+      return DEVELOPMENT_HOST_MARKERS.filter((marker) => fileText.includes(marker)).map(
+        (marker) => `${relativePath}: contains the development host ${marker}`,
+      )
+    })
 }
 
 function heldLegalPageProblems(pluginRoot, pluginFiles) {
@@ -240,13 +258,30 @@ function heldLegalPageProblems(pluginRoot, pluginFiles) {
     .map((relativePath) => `${relativePath}: links a held /privacy/, /terms/, or /support/ page`)
 }
 
-function skillProblems(pluginFiles) {
+function bundledSkillSyncProblems(pluginRoot, skillFiles) {
+  if (!skillFiles.includes(SHARED_SKILL_PATH) || !skillFiles.includes(BUNDLED_OPENCODE_SKILL_PATH)) return []
+  const sharedSkillText = readPluginFile(pluginRoot, SHARED_SKILL_PATH)
+  const bundledSkillText = readPluginFile(pluginRoot, BUNDLED_OPENCODE_SKILL_PATH)
+  if (sharedSkillText === bundledSkillText) return []
+  return [`${BUNDLED_OPENCODE_SKILL_PATH}: bundled skill does not match ${SHARED_SKILL_PATH}`]
+}
+
+function skillProblems(pluginRoot, pluginFiles) {
   const skillFiles = pluginFiles.filter((relativePath) => relativePath.endsWith('SKILL.md'))
-  const onlySharedSkill = skillFiles.length === 1 && skillFiles[0] === SHARED_SKILL_PATH
-  const duplicateProblem = onlySharedSkill
-    ? []
-    : [`expected exactly one skill at ${SHARED_SKILL_PATH}, found: ${skillFiles.join(', ') || 'none'}`]
-  return duplicateProblem
+  const allowedSkillFiles = [SHARED_SKILL_PATH, BUNDLED_OPENCODE_SKILL_PATH]
+  const missingSkillProblems = allowedSkillFiles
+    .filter((relativePath) => !skillFiles.includes(relativePath))
+    .map((relativePath) => `missing skill at ${relativePath}`)
+  const unexpectedSkillProblems = skillFiles
+    .filter((relativePath) => !allowedSkillFiles.includes(relativePath))
+    .map((relativePath) => `unexpected skill file: ${relativePath}`)
+  return [...missingSkillProblems, ...unexpectedSkillProblems, ...bundledSkillSyncProblems(pluginRoot, skillFiles)]
+}
+
+function openCodeLicenseProblems(pluginRoot, pluginLicense) {
+  const openCodeLicense = readPluginFile(pluginRoot, OPENCODE_PLUGIN_LICENSE_PATH)
+  if (openCodeLicense === pluginLicense) return []
+  return [`${OPENCODE_PLUGIN_LICENSE_PATH}: must match plugins/foggle/LICENSE`]
 }
 
 function licenseProblems(pluginRoot) {
@@ -258,7 +293,7 @@ function licenseProblems(pluginRoot) {
     const manifest = JSON.parse(readPluginFile(pluginRoot, relativePath))
     return manifest.license !== 'MIT'
   }).map(([relativePath]) => `${relativePath}: license field is not MIT`)
-  return [...pluginLicenseProblems, ...fieldProblems]
+  return [...pluginLicenseProblems, ...openCodeLicenseProblems(pluginRoot, pluginLicense), ...fieldProblems]
 }
 
 function readmeProblems(pluginRoot) {
@@ -300,7 +335,7 @@ export function checkPluginManifests(repoRoot) {
     ...oauthProblems(manifests['mcp.json']),
     ...developmentHostProblems(pluginRoot, pluginFiles),
     ...heldLegalPageProblems(pluginRoot, pluginFiles),
-    ...skillProblems(pluginFiles),
+    ...skillProblems(pluginRoot, pluginFiles),
     ...licenseProblems(pluginRoot),
     ...readmeProblems(pluginRoot),
     ...registryProblems(pluginRoot),

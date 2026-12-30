@@ -1,13 +1,14 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const DEVELOPMENT_FOGGLE_MCP_SERVER_URL = 'https://mcp.dev.foggle.turinglamarr.xyz/mcp'
+export const PRODUCTION_FOGGLE_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
 export const FOGGLE_MCP_SERVER_URL_OPTION = 'foggleMcpServerUrl'
 export const FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE = 'FOGGLE_MCP_SERVER_URL'
 export const FOGGLE_MCP_SERVER_NAME = 'foggle'
 export const FOGGLE_ANALYTICS_SKILL_ID = 'use-foggle-analytics'
 export const FOGGLE_OVERVIEW_COMMAND_NAME = 'foggle-overview'
 
+const BUNDLED_SKILL_FILE_URL = new URL('../skills/use-foggle-analytics/SKILL.md', import.meta.url)
 const SHARED_SKILL_FILE_URL = new URL('../../skills/use-foggle-analytics/SKILL.md', import.meta.url)
 const FRONTMATTER_PATTERN = /^---\n([\s\S]*?)\n---\n*/
 
@@ -26,7 +27,14 @@ export interface FoggleAnalyticsSkill {
   readonly content: string
 }
 
+export interface McpServerConfig {
+  readonly type?: string
+  readonly url?: string
+  readonly disabled?: boolean
+}
+
 interface McpServerEditor {
+  get(name: string): McpServerConfig | undefined
   set(name: string, config: { readonly type: 'remote'; readonly url: string }): void
 }
 
@@ -85,7 +93,7 @@ export function resolveFoggleMcpServerUrl({
   const requestedUrl =
     nonEmptyText(pluginOptions[FOGGLE_MCP_SERVER_URL_OPTION]) ??
     nonEmptyText(environmentVariables[FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE]) ??
-    DEVELOPMENT_FOGGLE_MCP_SERVER_URL
+    PRODUCTION_FOGGLE_MCP_SERVER_URL
   if (isHttpsUrl(requestedUrl)) return requestedUrl
   throw new Error(
     `Foggle MCP server URL must be an https URL, received "${requestedUrl}". Set the plugin option "${FOGGLE_MCP_SERVER_URL_OPTION}" or ${FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE}.`,
@@ -109,8 +117,23 @@ export function readFoggleAnalyticsSkill(skillFilePath: string, skillFileText: s
   }
 }
 
-function loadSharedFoggleAnalyticsSkill(): FoggleAnalyticsSkill {
-  const skillFilePath = fileURLToPath(SHARED_SKILL_FILE_URL)
+export function foggleAnalyticsSkillCandidatePaths(): readonly string[] {
+  return [fileURLToPath(BUNDLED_SKILL_FILE_URL), fileURLToPath(SHARED_SKILL_FILE_URL)]
+}
+
+export function firstExistingSkillPath(
+  candidatePaths: readonly string[],
+  pathExists: (candidatePath: string) => boolean,
+): string {
+  const existingPath = candidatePaths.find((candidatePath) => pathExists(candidatePath))
+  if (existingPath !== undefined) return existingPath
+  throw new Error(
+    'Foggle analytics skill file is missing from the OpenCode plugin package and the shared plugin folder.',
+  )
+}
+
+export function loadFoggleAnalyticsSkill(): FoggleAnalyticsSkill {
+  const skillFilePath = firstExistingSkillPath(foggleAnalyticsSkillCandidatePaths(), existsSync)
   return readFoggleAnalyticsSkill(skillFilePath, readFileSync(skillFilePath, 'utf8'))
 }
 
@@ -128,14 +151,19 @@ async function askFoggleOverview(context: OpenCodeServerContext, invocation: Com
   })
 }
 
+function registerFoggleMcpServer(editor: McpServerEditor, foggleMcpServerUrl: string): void {
+  if (editor.get(FOGGLE_MCP_SERVER_NAME) !== undefined) return
+  editor.set(FOGGLE_MCP_SERVER_NAME, { type: 'remote', url: foggleMcpServerUrl })
+}
+
 async function setupFogglePlugin(context: OpenCodeServerContext): Promise<void> {
   const foggleMcpServerUrl = resolveFoggleMcpServerUrl({
     pluginOptions: context.options,
     environmentVariables: process.env,
   })
-  const foggleAnalyticsSkill = loadSharedFoggleAnalyticsSkill()
+  const foggleAnalyticsSkill = loadFoggleAnalyticsSkill()
   await context.mcp.transform((editor) => {
-    editor.set(FOGGLE_MCP_SERVER_NAME, { type: 'remote', url: foggleMcpServerUrl })
+    registerFoggleMcpServer(editor, foggleMcpServerUrl)
   })
   await context.skill.transform((editor) => {
     editor.add(foggleAnalyticsSkill)

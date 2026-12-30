@@ -9,5 +9,12 @@
     ".": "./server/index.ts",
     "./gui-experimental": "./gui/plugin.toml"
   },
-  "files": ["server", "gui"]
+  "files": [
+    "LICENSE",
+    "README.md",
+    "package.json",
+    "server",
+    "gui",
+    "skills"
+  ]
 }

@@ -12,6 +12,7 @@ const SOURCE_ROOTS = [
   'demo/src',
   'dashboard/src',
   'scripts',
+  'plugins/foggle/opencode',
 ]
 
 const SOURCE_EXTENSIONS = /\.(?:ts|tsx|mjs)$/
