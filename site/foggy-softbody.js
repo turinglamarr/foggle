@@ -44,6 +44,21 @@
   const DIVE_SUBMERGED_CLEARANCE_PX = 48;
   const DIVE_PEEK_OFFSET_BELOW_HEADER = 118;
   const DIVE_PEAK_PITCH_DEGREES = 145;
+  const CTA_SWIM_OUT_START_VIEWPORT_FRACTION = 0.98;
+  const CTA_SWIM_OUT_END_VIEWPORT_FRACTION = 0.6;
+  const CTA_SWIM_OUT_START_PITCH_DEGREES = 168;
+  const CTA_FLOAT_REST_TILT_DEGREES = -4;
+  const CTA_FLOAT_SWAY_DEGREES = 5;
+  const CTA_FLOAT_SWAY_ANGULAR_FREQUENCY = 2.3;
+  const CTA_FLOAT_BOB_PIXELS = 3.5;
+  const CTA_WAVE_ANGULAR_FREQUENCY = 7.2;
+  const CTA_BODY_HALF_WIDTH_UNITS = 196;
+  const CTA_RAISED_ARM_REACH_UNITS = 250;
+  const CTA_BODY_HALF_HEIGHT_UNITS = 184;
+  const CTA_CONTENT_CLEARANCE_PIXELS = 18;
+  const CTA_VIEWPORT_EDGE_MARGIN_PIXELS = 10;
+  const CTA_BORDER_CLEARANCE_PIXELS = 8;
+  const CTA_SECTION_BOTTOM_CLEARANCE_PIXELS = 12;
   const DIVE_GOGGLE_ROTATION_STIFFNESS = 340;
   const DIVE_GOGGLE_ROTATION_DAMPING = 36;
   const CONSTRAINT_SOLVER_ITERATIONS = 4;
@@ -356,6 +371,9 @@
     headerBottom: sharedGeometry.headerBottom,
     headerGap: sharedGeometry.headerGap,
     dividerViewportY: sharedGeometry.dividerViewportY,
+    ctaDividerViewportY: sharedGeometry.ctaDividerViewportY,
+    waveFactor: 0,
+    elapsedTimeSeconds: sharedGeometry.elapsedTimeSeconds,
     hasDesktopGutter: sharedGeometry.hasDesktopGutter,
     canvasOriginX: sharedGeometry.canvasOriginX,
     canvasOriginY: sharedGeometry.canvasOriginY,
@@ -600,6 +618,106 @@
     );
   };
 
+  const isCtaChoreographyPhase = (phase) => phase === 'ctaSwimOut' || phase === 'ctaWave';
+
+  const computeCtaSwimOutProgress = (ctaDividerViewportY, viewportHeight) => {
+    if (!Number.isFinite(ctaDividerViewportY)) return 0;
+    const startDividerY = viewportHeight * CTA_SWIM_OUT_START_VIEWPORT_FRACTION;
+    const endDividerY = viewportHeight * CTA_SWIM_OUT_END_VIEWPORT_FRACTION;
+    return smoothStep(startDividerY, endDividerY, ctaDividerViewportY);
+  };
+
+  const computeCtaFloatScale = (layout, sharedGeometry) => {
+    const rightBreathingRoom = layout.viewportWidth - layout.ctaContentRight;
+    const widthFittedScale =
+      (rightBreathingRoom - CTA_CONTENT_CLEARANCE_PIXELS - CTA_VIEWPORT_EDGE_MARGIN_PIXELS) /
+      (CTA_BODY_HALF_WIDTH_UNITS * 2);
+    const heightFittedScale =
+      (layout.ctaSectionHeight - CTA_BORDER_CLEARANCE_PIXELS - CTA_SECTION_BOTTOM_CLEARANCE_PIXELS) /
+      (CTA_RAISED_ARM_REACH_UNITS + CTA_BODY_HALF_HEIGHT_UNITS);
+    return Math.max(0.12, Math.min(sharedGeometry.baseScale * 0.92, widthFittedScale, heightFittedScale));
+  };
+
+  const computeCtaFloatPlacement = (layout, sharedGeometry, ctaScale) => {
+    const halfDrawnWidth = CTA_BODY_HALF_WIDTH_UNITS * ctaScale;
+    const minimumCenterX = layout.ctaContentRight + CTA_CONTENT_CLEARANCE_PIXELS + halfDrawnWidth;
+    const maximumCenterX = layout.viewportWidth - CTA_VIEWPORT_EDGE_MARGIN_PIXELS - halfDrawnWidth;
+    const breathingRoomCenterX = (layout.ctaContentRight + layout.viewportWidth) / 2;
+    const floatCenterX = clampNumber(
+      breathingRoomCenterX,
+      Math.min(minimumCenterX, maximumCenterX),
+      Math.max(minimumCenterX, maximumCenterX)
+    );
+
+    const ctaDividerViewportY = sharedGeometry.ctaDividerViewportY;
+    const minimumCenterY =
+      ctaDividerViewportY + CTA_BORDER_CLEARANCE_PIXELS + CTA_RAISED_ARM_REACH_UNITS * ctaScale;
+    const maximumCenterY =
+      ctaDividerViewportY +
+      layout.ctaSectionHeight -
+      CTA_SECTION_BOTTOM_CLEARANCE_PIXELS -
+      CTA_BODY_HALF_HEIGHT_UNITS * ctaScale;
+    const rowCenterY = ctaDividerViewportY + layout.ctaSectionHeight * 0.5;
+    const floatCenterY = clampNumber(
+      rowCenterY,
+      Math.min(minimumCenterY, maximumCenterY),
+      Math.max(minimumCenterY, maximumCenterY)
+    );
+    return { floatCenterX, floatCenterY };
+  };
+
+  const computeQuadraticBezierValue = (startValue, controlValue, endValue, progress) => {
+    const inverse = 1 - progress;
+    return inverse * inverse * startValue + 2 * inverse * progress * controlValue + progress * progress * endValue;
+  };
+
+  const computeCtaSwimWavePose = (swimOutProgress, layout, sharedGeometry, elapsedTimeSeconds) => {
+    const ctaScale = computeCtaFloatScale(layout, sharedGeometry);
+    const placement = computeCtaFloatPlacement(layout, sharedGeometry, ctaScale);
+    const ctaDividerViewportY = sharedGeometry.ctaDividerViewportY;
+    const hiddenCenterY = ctaDividerViewportY - (CTA_BODY_HALF_HEIGHT_UNITS + 30) * ctaScale;
+    const emergeProgress = smoothStep(0, 0.86, swimOutProgress);
+    const uprightProgress = smoothStep(0.3, 0.92, swimOutProgress);
+    const streamlineFactor = 1 - smoothStep(0.22, 0.8, swimOutProgress);
+    const waveFactor = smoothStep(0.8, 1, swimOutProgress);
+
+    const swimArcControlX = placement.floatCenterX + 26 * ctaScale;
+    const swimArcControlY = ctaDividerViewportY + 40 * ctaScale;
+    const buoyantBobY =
+      Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY) * CTA_FLOAT_BOB_PIXELS * waveFactor;
+    const joyfulSwayDegrees =
+      Math.sin(elapsedTimeSeconds * CTA_FLOAT_SWAY_ANGULAR_FREQUENCY) * CTA_FLOAT_SWAY_DEGREES * waveFactor;
+    const swimPitchDegrees = linearInterpolate(
+      CTA_SWIM_OUT_START_PITCH_DEGREES,
+      CTA_FLOAT_REST_TILT_DEGREES,
+      uprightProgress
+    );
+
+    return buildPoseResult(
+      {
+        phase: swimOutProgress >= 1 ? 'ctaWave' : 'ctaSwimOut',
+        streamlineFactor,
+        waveFactor,
+        panicFactor: 0,
+        squishFactor: 0,
+        targetScale: ctaScale,
+        targetCenterX: computeQuadraticBezierValue(
+          placement.floatCenterX,
+          swimArcControlX,
+          placement.floatCenterX,
+          emergeProgress
+        ),
+        targetCenterY:
+          computeQuadraticBezierValue(hiddenCenterY, swimArcControlY, placement.floatCenterY, emergeProgress) +
+          buoyantBobY,
+        targetRotationRadians: (swimPitchDegrees + joyfulSwayDegrees) * RADIANS_PER_DEGREE,
+        eyeTargetX: linearInterpolate(0, -6, waveFactor),
+        eyeTargetY: linearInterpolate(-16, 0, uprightProgress),
+      },
+      sharedGeometry
+    );
+  };
+
   const computeTargetPose = (layout, scrollOffsetY, elapsedTimeSeconds) => {
     const effectiveScrollOffsetY = layout.isAnchoredMobileMode ? Math.max(0, scrollOffsetY) : scrollOffsetY;
     const canvasOriginX = layout.isAnchoredMobileMode ? layout.documentCanvasLeft : 0;
@@ -624,6 +742,9 @@
     const dividerViewportY = Number.isFinite(layout.documentDividerTop)
       ? layout.documentDividerTop - effectiveScrollOffsetY - canvasOriginY
       : Infinity;
+    const ctaDividerViewportY = Number.isFinite(layout.documentCtaDividerTop)
+      ? layout.documentCtaDividerTop - effectiveScrollOffsetY - canvasOriginY
+      : Infinity;
     const breathingWave = Math.sin(elapsedTimeSeconds * BREATHING_ANGULAR_FREQUENCY);
     const hasDesktopGutter =
       layout.viewportWidth >= DESKTOP_BREAKPOINT_PIXELS && layout.rightGutter >= MIN_DESKTOP_GUTTER_PIXELS;
@@ -638,6 +759,9 @@
       headerBottom,
       headerGap,
       dividerViewportY,
+      ctaDividerViewportY,
+      viewportHeight: layout.viewportHeight,
+      elapsedTimeSeconds,
       hasDesktopGutter,
       canvasOriginX,
       canvasOriginY,
@@ -670,6 +794,14 @@
         },
         sharedGeometry
       );
+    }
+
+    const isDesktopWidth = layout.viewportWidth >= DESKTOP_BREAKPOINT_PIXELS;
+    const ctaSwimOutProgress = isDesktopWidth
+      ? computeCtaSwimOutProgress(ctaDividerViewportY, layout.viewportHeight)
+      : 0;
+    if (ctaSwimOutProgress > 0) {
+      return computeCtaSwimWavePose(ctaSwimOutProgress, layout, sharedGeometry, elapsedTimeSeconds);
     }
 
     if (!sharedGeometry.hasDesktopGutter) {
@@ -1146,7 +1278,8 @@
     const solvedNodes = solvePerimeterConstraints(integratedNodes, targetPose, layout);
     const bodyBounds = measureBodyBounds(solvedNodes);
 
-    const isDividerDivePhase = targetPose.phase === 'dive' || targetPose.phase === 'submerged';
+    const isDividerDivePhase =
+      targetPose.phase === 'dive' || targetPose.phase === 'submerged' || isCtaChoreographyPhase(targetPose.phase);
     const restHeight = MASCOT_BODY_REST_HEIGHT * targetPose.targetScale;
     const measuredSqueeze = isDividerDivePhase
       ? 0
@@ -1625,6 +1758,12 @@
       return;
     }
 
+    if (phase === 'ctaWave') {
+      canvasContext.moveTo(-36, mouthY - 2);
+      canvasContext.bezierCurveTo(-24, mouthY + 26, 24, mouthY + 26, 36, mouthY - 2);
+      return;
+    }
+
     if (phase === 'peek' || phase === 'pop') {
       canvasContext.moveTo(-30, mouthY + 2);
       canvasContext.bezierCurveTo(-18, mouthY + 22, 8, mouthY + 24, 34, mouthY - 4);
@@ -2084,7 +2223,27 @@
     return { isVisible: true, clipTop, clipBottom };
   };
 
+  const applyDesktopCtaBorderClip = (canvasContext, layout, targetPose, bodyBounds) => {
+    const clipTop = clampNumber(targetPose.ctaDividerViewportY + 1, 0, layout.canvasHeight);
+    const clipBottom = layout.canvasHeight;
+    const clipHeight = Math.max(0, clipBottom - clipTop);
+    const isHiddenAboveCtaBorder =
+      bodyBounds.maximumY + DIVE_SUBMERGED_CLEARANCE_PX * targetPose.targetScale <= clipTop;
+    if (clipHeight <= 0 || isHiddenAboveCtaBorder) {
+      return { isVisible: false, clipTop, clipBottom };
+    }
+
+    canvasContext.beginPath();
+    canvasContext.rect(0, clipTop, layout.canvasWidth, clipHeight);
+    canvasContext.clip();
+    return { isVisible: true, clipTop, clipBottom };
+  };
+
   const applyNarrowViewportClip = (canvasContext, layout, targetPose, bodyBounds) => {
+    if (isCtaChoreographyPhase(targetPose.phase) && Number.isFinite(targetPose.ctaDividerViewportY)) {
+      return applyDesktopCtaBorderClip(canvasContext, layout, targetPose, bodyBounds);
+    }
+
     if (targetPose.hasDesktopGutter) {
       return applyDesktopDividerClip(canvasContext, layout, targetPose, bodyBounds);
     }
@@ -2147,6 +2306,15 @@
     ];
 
     const streamlineFactor = targetPose.streamlineFactor || 0;
+    const waveFactor = targetPose.waveFactor || 0;
+    if (waveFactor > 0.001) {
+      return [
+        defaultLimbs[0],
+        defaultLimbs[1],
+        defaultLimbs[2],
+        computeShoulderPivotingWaveArm(defaultLimbs[3], rightArmNode, bodyBounds, targetPose),
+      ];
+    }
     if (streamlineFactor <= 0.001) return defaultLimbs;
 
     const theta = simulationState.goggleRotationRadians;
@@ -2194,6 +2362,31 @@
         angleRadians: linearInterpolate(equivalentRightRestAngle, theta - 0.22, streamlineFactor),
       },
     ];
+  };
+
+  // Pivot Foggy's normal right arm around his shoulder, preserving its original stubby rounded shape.
+  const computeShoulderPivotingWaveArm = (restingArm, shoulderNode, bodyBounds, targetPose) => {
+    const waveFactor = targetPose.waveFactor;
+    const waveSwing = Math.sin(targetPose.elapsedTimeSeconds * CTA_WAVE_ANGULAR_FREQUENCY);
+    const bodyOutwardAngle = Math.atan2(
+      shoulderNode.y - bodyBounds.bodyCenterY,
+      shoulderNode.x - bodyBounds.bodyCenterX
+    );
+    const raisedAngle = bodyOutwardAngle - 0.65 + waveSwing * 0.55;
+    const shoulderOffsetDistance = 30 * targetPose.targetScale;
+    const restingAngle = Math.atan2(restingArm.y - shoulderNode.y, restingArm.x - shoulderNode.x);
+    const orbitAngle = linearInterpolate(restingAngle, raisedAngle, waveFactor);
+    const orbitDistance = linearInterpolate(
+      Math.hypot(restingArm.x - shoulderNode.x, restingArm.y - shoulderNode.y),
+      shoulderOffsetDistance,
+      waveFactor
+    );
+    return {
+      ...restingArm,
+      x: shoulderNode.x + Math.cos(orbitAngle) * orbitDistance,
+      y: shoulderNode.y + Math.sin(orbitAngle) * orbitDistance,
+      angleRadians: linearInterpolate(restingArm.angleRadians, raisedAngle, waveFactor),
+    };
   };
 
   const renderSoftBodyFrame = (canvasContext, layout, simulationStep) => {
@@ -2318,6 +2511,11 @@
       dividerViewportY: Number.isFinite(targetPose.dividerViewportY)
         ? Number((targetPose.dividerViewportY + originY).toFixed(2))
         : null,
+      ctaDividerViewportY: Number.isFinite(targetPose.ctaDividerViewportY)
+        ? Number((targetPose.ctaDividerViewportY + originY).toFixed(2))
+        : null,
+      waveFactor: Number((targetPose.waveFactor || 0).toFixed(3)),
+      rightArmAngleDeg: Number((simulationState.rightArmAngleRadians / RADIANS_PER_DEGREE).toFixed(2)),
       isVisible: renderStats.isVisible,
       isRafIdle: Boolean(runtimeStats && runtimeStats.isRafIdle),
       rafTicks: runtimeStats ? runtimeStats.rafTicks : 0,
@@ -2337,7 +2535,8 @@
     headerElement,
     chatFrameElement,
     tryAskingElement,
-    dividerElement
+    dividerElement,
+    closingSectionElement
   ) => {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
@@ -2357,6 +2556,13 @@
     const chatFrameRect = chatFrameElement.getBoundingClientRect();
     const tryAskingRect = tryAskingElement ? tryAskingElement.getBoundingClientRect() : null;
     const dividerRect = dividerElement ? dividerElement.getBoundingClientRect() : null;
+    const closingRect = closingSectionElement ? closingSectionElement.getBoundingClientRect() : null;
+    const ctaContentRightEdges = closingSectionElement
+      ? ['.closing-title', '.closing-subline', '.closing-inner a']
+          .map((selector) => closingSectionElement.querySelector(selector))
+          .filter(Boolean)
+          .map((element) => element.getBoundingClientRect().right)
+      : [];
     const computedRadius = parseFloat(window.getComputedStyle(chatFrameElement).borderTopRightRadius) || 20;
 
     return {
@@ -2380,6 +2586,9 @@
         ? tryAskingRect.top + scrollOffsetY
         : chatFrameRect.top + scrollOffsetY + 96,
       documentDividerTop: dividerRect ? dividerRect.top + scrollOffsetY : Infinity,
+      documentCtaDividerTop: closingRect ? closingRect.top + scrollOffsetY : Infinity,
+      ctaSectionHeight: closingRect ? closingRect.height : 0,
+      ctaContentRight: ctaContentRightEdges.length > 0 ? Math.max(...ctaContentRightEdges) : viewportWidth,
       rightGutter: viewportWidth - chatFrameRect.right,
       frameRadius: computedRadius,
     };
@@ -2393,6 +2602,7 @@
     const headerElement = document.querySelector('.site-header');
     const tryAskingElement = document.querySelector('.try-asking');
     const dividerElement = document.getElementById('how-it-works');
+    const closingSectionElement = document.getElementById('pricing');
     if (!desktopCanvasElement || !anchorElement || !chatFrameElement) return;
 
     const desktopContext = desktopCanvasElement.getContext('2d');
@@ -2411,7 +2621,8 @@
       headerElement,
       chatFrameElement,
       tryAskingElement,
-      dividerElement
+      dividerElement,
+      closingSectionElement
     );
     let currentSimulationState = createInitialSimulationState(window.scrollY);
     let isManualSteppingEnabled = false;
@@ -2481,7 +2692,8 @@
         headerElement,
         chatFrameElement,
         tryAskingElement,
-        dividerElement
+        dividerElement,
+        closingSectionElement
       );
       clearInactiveCanvas(currentLayout);
       if (previousIsAnchoredMobileMode !== currentLayout.isAnchoredMobileMode) {
@@ -2509,15 +2721,52 @@
       requestAnimationFrame(animationFrameLoop);
     };
 
-    const wakeFromSubmergedOnScroll = () => {
-      if (!isIdleSubmerged || isManualSteppingEnabled || isStageStopped) return;
-      if (!Number.isFinite(currentLayout.documentDividerTop)) return;
+    const anchorHiddenAboveCtaBorder = (scrollOffsetY) => {
+      const targetPose = computeTargetPose(currentLayout, scrollOffsetY, currentSimulationState.elapsedTimeSeconds);
+      const hiddenCenterY = Number.isFinite(targetPose.ctaDividerViewportY)
+        ? targetPose.ctaDividerViewportY - (CTA_BODY_HALF_HEIGHT_UNITS + 30) * targetPose.targetScale
+        : targetPose.targetCenterY;
+      const hiddenPose = {
+        ...targetPose,
+        targetCenterY: hiddenCenterY,
+        targetRotationRadians: CTA_SWIM_OUT_START_PITCH_DEGREES * RADIANS_PER_DEGREE,
+      };
+      return {
+        ...currentSimulationState,
+        lastScrollOffsetY: scrollOffsetY,
+        perimeterNodes: createInitialNodes(hiddenPose),
+        goggleCenterX: hiddenPose.targetCenterX,
+        goggleCenterY: hiddenCenterY,
+        goggleVelocityX: 0,
+        goggleVelocityY: 0,
+        goggleRotationRadians: hiddenPose.targetRotationRadians,
+        goggleAngularVelocity: 0,
+      };
+    };
+
+    const shouldWakeForCtaSwimOut = () => {
+      if (currentLayout.viewportWidth < DESKTOP_BREAKPOINT_PIXELS) return false;
+      if (!Number.isFinite(currentLayout.documentCtaDividerTop)) return false;
+      const ctaDividerViewportY = currentLayout.documentCtaDividerTop - window.scrollY;
+      return computeCtaSwimOutProgress(ctaDividerViewportY, currentLayout.viewportHeight) > 0;
+    };
+
+    const shouldWakeForDividerPopOut = () => {
+      if (!Number.isFinite(currentLayout.documentDividerTop)) return false;
       const dividerViewportY = currentLayout.documentDividerTop - window.scrollY;
       const desiredPeekY = currentLayout.headerBottom + DIVE_PEEK_OFFSET_BELOW_HEADER;
-      if (dividerViewportY - desiredPeekY <= DIVE_END_DIVIDER_GAP) return;
+      return dividerViewportY - desiredPeekY > DIVE_END_DIVIDER_GAP;
+    };
+
+    const wakeFromSubmergedOnScroll = () => {
+      if (!isIdleSubmerged || isManualSteppingEnabled || isStageStopped) return;
+      const wakeForCtaSwimOut = shouldWakeForCtaSwimOut();
+      if (!wakeForCtaSwimOut && !shouldWakeForDividerPopOut()) return;
 
       isIdleSubmerged = false;
-      currentSimulationState = anchorSubmergedForPopOut(window.scrollY);
+      currentSimulationState = wakeForCtaSwimOut
+        ? anchorHiddenAboveCtaBorder(window.scrollY)
+        : anchorSubmergedForPopOut(window.scrollY);
       lastTimestampMs = performance.now();
       advanceAndRenderFrame(1 / 120);
       requestAnimationFrame(animationFrameLoop);
@@ -2546,7 +2795,7 @@
       const layoutResizeObserver = new ResizeObserver(onResize);
       elements.filter(Boolean).forEach((element) => layoutResizeObserver.observe(element));
     };
-    observeLayoutElements([document.querySelector('.hero-grid'), chatFrameElement, dividerElement], refreshLayout);
+    observeLayoutElements([document.querySelector('.hero-grid'), chatFrameElement, dividerElement, closingSectionElement], refreshLayout);
     reducedMotionQuery.addEventListener('change', stopStageForReducedMotion);
     document.addEventListener('click', (event) => {
       const targetElement = event.target;

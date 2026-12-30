@@ -57,6 +57,8 @@ type FoggyMetrics = {
   readonly streamlineFactor: number
   readonly pitchDeg: number
   readonly dividerViewportY: number | null
+  readonly ctaDividerViewportY: number | null
+  readonly waveFactor: number
   readonly isVisible: boolean
   readonly isRafIdle: boolean
   readonly rafTicks: number
@@ -709,6 +711,250 @@ describe('Foggy 16-node soft-body canvas scroll motion', () => {
       }
     })
   }, 30_000)
+
+  it('swims Foggy out below the bottom CTA top border, waves in the CTA row, and tucks back on reverse scroll', async () => {
+    await withSiteServer(async (origin) => {
+      const browser = await browserReady
+      const desktopViewports = [
+        { width: 1440, height: 900 },
+        { width: 1024, height: 768 },
+      ] as const
+
+      for (const viewport of desktopViewports) {
+        const context = await browser.newContext({ viewport })
+        try {
+          const page = await context.newPage()
+          const consoleErrors: string[] = []
+          page.on('console', (message) => {
+            if (message.type() === 'error') consoleErrors.push(message.text())
+          })
+          await page.addInitScript(() => {
+            const testWindow = window as TestWindow
+            testWindow.__cspViolations = []
+            document.addEventListener('securitypolicyviolation', (event) => {
+              const current = testWindow.__cspViolations ?? []
+              testWindow.__cspViolations = [...current, event.violatedDirective]
+            })
+          })
+          await page.goto(origin + '/', { waitUntil: 'networkidle' })
+          await page.waitForFunction(() => Boolean((window as TestWindow).__foggyMetrics))
+          await page.evaluate(() => (window as TestWindow).__foggyControl?.setManual(true))
+
+          const maxScrollY = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+          const sweepTargets = Array.from({ length: 120 }, (_, index) => Math.round((maxScrollY * (index + 1)) / 120))
+
+          const sweepSamples = await sweepTargets.reduce<
+            Promise<
+              readonly {
+                readonly metrics: FoggyMetrics
+                readonly overlapPixels: number
+                readonly pixelsAboveCtaBorder: number
+                readonly overflowPx: number
+              }[]
+            >
+          >(async (accPromise, targetY) => {
+            const previousSamples = await accPromise
+            const nextSample = await page.evaluate((scrollY) => {
+              window.scrollTo({ top: scrollY, behavior: 'instant' })
+              const control = (window as TestWindow).__foggyControl
+              if (!control) throw new Error('Missing __foggyControl')
+              for (let frameIndex = 0; frameIndex < 8; frameIndex += 1) control.step(1 / 60)
+              const metrics = control.step(1 / 60)
+              const canvas = document.getElementById('foggy-stage-canvas') as HTMLCanvasElement | null
+              const canvasContext = canvas ? canvas.getContext('2d') : null
+              const pixelData =
+                canvas && canvasContext ? canvasContext.getImageData(0, 0, canvas.width, canvas.height).data : null
+              const devicePixelRatio = canvas ? canvas.width / window.innerWidth : 1
+              const ctaRects = ['.closing-title', '.closing-subline', '.closing-inner a'].map((selector) =>
+                document.querySelector(selector)?.getBoundingClientRect(),
+              )
+              const isCtaPhase = metrics.phase === 'ctaSwimOut' || metrics.phase === 'ctaWave'
+              const paintedPixelFlags = pixelData
+                ? Array.from({ length: pixelData.length / 4 }, (_, pixelIndex) => pixelData[pixelIndex * 4 + 3] > 0)
+                : []
+              const overlapPixels = paintedPixelFlags.filter((isPainted, pixelIndex) => {
+                if (!isPainted || !canvas) return false
+                const x = (pixelIndex % canvas.width) / devicePixelRatio
+                const y = Math.floor(pixelIndex / canvas.width) / devicePixelRatio
+                return ctaRects.some(
+                  (rect) => rect !== undefined && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+                )
+              }).length
+              const pixelsAboveCtaBorder = paintedPixelFlags.filter((isPainted, pixelIndex) => {
+                if (!isPainted || !canvas || !isCtaPhase || metrics.ctaDividerViewportY === null) return false
+                const y = Math.floor(pixelIndex / canvas.width) / devicePixelRatio
+                return y < metrics.ctaDividerViewportY
+              }).length
+              return {
+                metrics,
+                overlapPixels,
+                pixelsAboveCtaBorder,
+                overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+              }
+            }, targetY)
+            return [...previousSamples, nextSample]
+          }, Promise.resolve([]))
+
+          const phasesInOrder = sweepSamples.map((sample) => sample.metrics.phase)
+          const firstSwimOutIndex = phasesInOrder.indexOf('ctaSwimOut')
+          const firstWaveIndex = phasesInOrder.indexOf('ctaWave')
+          expect(firstSwimOutIndex).toBeGreaterThan(-1)
+          expect(firstWaveIndex).toBeGreaterThan(firstSwimOutIndex)
+          expect(phasesInOrder[phasesInOrder.length - 1]).toBe('ctaWave')
+
+          const ctaSamples = sweepSamples.filter(
+            (sample) => sample.metrics.phase === 'ctaSwimOut' || sample.metrics.phase === 'ctaWave',
+          )
+          const middleSamples = sweepSamples.slice(0, firstSwimOutIndex).filter((sample) => sample.metrics.phase !== 'rest')
+          expect(middleSamples.every((sample) => sample.metrics.phase !== 'ctaWave')).toBe(true)
+          expect(Math.max(...ctaSamples.map((sample) => sample.overlapPixels))).toBe(0)
+          expect(Math.max(...ctaSamples.map((sample) => sample.pixelsAboveCtaBorder))).toBe(0)
+          expect(Math.max(...sweepSamples.map((sample) => sample.overflowPx))).toBe(0)
+          expect(Math.min(...sweepSamples.map((sample) => sample.metrics.minGlobalAlpha))).toBe(1)
+          expect(Math.max(...ctaSamples.map((sample) => sample.metrics.panicAmount))).toBe(0)
+          expect(Math.max(...ctaSamples.map((sample) => sample.metrics.activeSweatDrops))).toBe(0)
+          expect(ctaSamples.every((sample) => sample.metrics.cracked)).toBe(true)
+          expect(Math.max(...ctaSamples.map((sample) => sample.metrics.waveFactor))).toBe(1)
+
+          const cspViolations = await page.evaluate(() => (window as TestWindow).__cspViolations ?? [])
+          expect(cspViolations).toEqual([])
+          expect(consoleErrors).toEqual([])
+        } finally {
+          await context.close()
+        }
+      }
+
+      const liveContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      try {
+        const page = await liveContext.newPage()
+        await page.goto(origin + '/', { waitUntil: 'networkidle' })
+        await page.waitForFunction(() => Boolean((window as TestWindow).__foggyMetrics))
+        const anchors = await page.evaluate(() => {
+          const divider = document.getElementById('how-it-works')
+          return {
+            dividerTop: divider ? Math.round(divider.getBoundingClientRect().top + window.scrollY) : 1200,
+            maxScroll: document.documentElement.scrollHeight - window.innerHeight,
+          }
+        })
+
+        const readIdleSnapshot = () =>
+          page.evaluate(() => {
+            const metrics = (window as TestWindow).__foggyMetrics
+            const canvas = document.getElementById('foggy-stage-canvas') as HTMLCanvasElement | null
+            const canvasContext = canvas ? canvas.getContext('2d') : null
+            const pixelData =
+              canvas && canvasContext ? canvasContext.getImageData(0, 0, canvas.width, canvas.height).data : new Uint8ClampedArray()
+            const nonTransparentPixels = pixelData.reduce(
+              (count, channelValue, index) => (index % 4 === 3 && channelValue > 0 ? count + 1 : count),
+              0,
+            )
+            return {
+              phase: metrics?.phase,
+              isRafIdle: metrics?.isRafIdle,
+              rafTicks: metrics?.rafTicks ?? -1,
+              nonTransparentPixels,
+            }
+          })
+
+        const approachSteps = 24
+        for (let stepIndex = 1; stepIndex <= approachSteps; stepIndex += 1) {
+          const targetY = Math.round(((anchors.dividerTop + 140) * stepIndex) / approachSteps)
+          await page.evaluate((scrollY) => window.scrollTo({ top: scrollY, behavior: 'instant' }), targetY)
+          await page.waitForTimeout(40)
+        }
+        await page.waitForTimeout(350)
+        const submergedBefore = await readIdleSnapshot()
+        await page.waitForTimeout(350)
+        const submergedAfter = await readIdleSnapshot()
+        expect(submergedBefore.phase).toBe('submerged')
+        expect(submergedBefore.isRafIdle).toBe(true)
+        expect(submergedBefore.nonTransparentPixels).toBe(0)
+        expect(submergedAfter.rafTicks - submergedBefore.rafTicks).toBe(0)
+
+        const cdp = await liveContext.newCDPSession(page)
+        await cdp.send('Tracing.start', {
+          categories: 'devtools.timeline,disabled-by-default-devtools.timeline',
+          transferMode: 'ReturnAsStream',
+        })
+        const frameTimesMs: number[] = []
+        const downSteps = 48
+        for (let stepIndex = 1; stepIndex <= downSteps; stepIndex += 1) {
+          const targetY = Math.round(
+            anchors.dividerTop + 140 + ((anchors.maxScroll - anchors.dividerTop - 140) * stepIndex) / downSteps,
+          )
+          const frameMs = await page.evaluate((scrollY) => {
+            window.scrollTo({ top: scrollY, behavior: 'instant' })
+            return new Promise<number>((resolveFrame) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolveFrame((window as TestWindow).__foggyMetrics?.lastFrameMs ?? 0)
+                })
+              })
+            })
+          }, targetY)
+          frameTimesMs.push(frameMs)
+        }
+        await page.waitForTimeout(1500)
+        const waveMetrics = await page.evaluate(() => (window as TestWindow).__foggyMetrics)
+        expect(waveMetrics?.phase).toBe('ctaWave')
+        expect(waveMetrics?.isVisible).toBe(true)
+        expect(waveMetrics?.isRafIdle).toBe(false)
+        expect(waveMetrics?.cracked).toBe(true)
+
+        const traceEvents = await new Promise<readonly { readonly name?: string }[]>((resolveTrace) => {
+          cdp.once('Tracing.tracingComplete', async (event) => {
+            const chunks: string[] = []
+            let reachedEnd = false
+            while (!reachedEnd) {
+              const readResult = await cdp.send('IO.read', { handle: event.stream ?? '' })
+              chunks.push(readResult.data)
+              reachedEnd = Boolean(readResult.eof)
+            }
+            await cdp.send('IO.close', { handle: event.stream ?? '' })
+            const parsed = JSON.parse(chunks.join('')) as { traceEvents?: readonly { readonly name?: string }[] }
+            resolveTrace(parsed.traceEvents ?? [])
+          })
+          void cdp.send('Tracing.end')
+        })
+        const layoutEventCount = traceEvents.filter((event) => event.name === 'Layout').length
+        const avgFrameMs = frameTimesMs.reduce((sum, value) => sum + value, 0) / frameTimesMs.length
+        expect(layoutEventCount).toBe(0)
+        expect(avgFrameMs).toBeLessThan(4)
+
+        await page.evaluate((targetY) => window.scrollTo({ top: targetY, behavior: 'instant' }), anchors.dividerTop + 140)
+        await page.waitForTimeout(700)
+        const tuckedBack = await readIdleSnapshot()
+        expect(tuckedBack.phase).toBe('submerged')
+        expect(tuckedBack.isRafIdle).toBe(true)
+        expect(tuckedBack.nonTransparentPixels).toBe(0)
+
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+        await page.waitForTimeout(900)
+        const repairedMetrics = await page.evaluate(() => (window as TestWindow).__foggyMetrics)
+        expect(repairedMetrics?.phase).toBe('rest')
+        expect(repairedMetrics?.cracked).toBe(false)
+        expect(repairedMetrics?.bridgeTiltDeg).toBe(0)
+      } finally {
+        await liveContext.close()
+      }
+
+      const narrowContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      try {
+        const page = await narrowContext.newPage()
+        await page.goto(origin + '/', { waitUntil: 'networkidle' })
+        await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+        await page.waitForTimeout(300)
+        const narrowBottom = await page.evaluate(() => ({
+          phase: (window as TestWindow).__foggyMetrics?.phase,
+          overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        }))
+        expect(narrowBottom.phase).toBe('tuck')
+        expect(narrowBottom.overflowPx).toBe(0)
+      } finally {
+        await narrowContext.close()
+      }
+    })
+  }, 90_000)
 
   it('hides the canvas stage and shows the static mascot image under prefers-reduced-motion: reduce', async () => {
     await withSiteServer(async (origin) => {
