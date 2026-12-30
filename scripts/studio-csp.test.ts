@@ -189,6 +189,56 @@ async function renderedAudit(page: Page): Promise<{
   })
 }
 
+function computedRgbChannels(computedColor: string): readonly [number, number, number] {
+  const channels = computedColor.match(/\d+/g)
+  if (channels === null || channels.length < 3) {
+    throw new Error(`Could not read RGB channels from ${computedColor}`)
+  }
+  return [Number(channels[0]), Number(channels[1]), Number(channels[2])]
+}
+
+function computedRgb(computedColor: string): string {
+  const [red, green, blue] = computedRgbChannels(computedColor)
+  return `rgb(${red}, ${green}, ${blue})`
+}
+
+function linearizedChannel(channel: number): number {
+  const scaled = channel / 255
+  if (scaled <= 0.04045) return scaled / 12.92
+  return ((scaled + 0.055) / 1.055) ** 2.4
+}
+
+function relativeLuminance(computedColor: string): number {
+  const [red, green, blue] = computedRgbChannels(computedColor)
+  return 0.2126 * linearizedChannel(red) + 0.7152 * linearizedChannel(green) + 0.0722 * linearizedChannel(blue)
+}
+
+function contrastRatio(firstColor: string, secondColor: string): number {
+  const firstLuminance = relativeLuminance(firstColor)
+  const secondLuminance = relativeLuminance(secondColor)
+  const lighter = Math.max(firstLuminance, secondLuminance)
+  const darker = Math.min(firstLuminance, secondLuminance)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+async function openGlobalStudioPage(origin: string, viewport: { readonly width: number; readonly height: number }): Promise<{
+  readonly browser: Awaited<ReturnType<typeof chromium.launch>>
+  readonly page: Page
+}> {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport })
+  const engagementBody = readFileSync(join(repoRoot, 'fixtures/studio-public-engagement.json'), 'utf8')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.route('**/studio/cloud-config.json', (route) => route.fulfill({ json: API_ONLY_CONFIG }))
+  await page.route('https://api.example.test/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: engagementBody }),
+  )
+  await page.goto(`${origin}/studio/`, { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Global' }).click()
+  await page.locator('.studio-hifi-card').first().waitFor()
+  return { browser, page }
+}
+
 function writeLiveConfig(): void {
   writeFileSync(cloudConfigPath, `${JSON.stringify(LIVE_CONFIG)}\n`)
 }
@@ -433,6 +483,39 @@ describe('studio strict self CSP and public Global rollups', () => {
         await page.getByRole('heading', { name: 'Raw event stream' }).waitFor()
         expect(await columnCount('.studio-event-kind-card')).toBe(kindColumns)
         expect(await Promise.race([consoleErrors, Promise.resolve('none')])).toBe('none')
+      } finally {
+        await browser.close()
+      }
+    })
+  }, 45_000)
+
+  it('keeps Global cards light and the Events Refresh button on screen under prefers-color-scheme dark', async () => {
+    const lightCardBackgrounds = new Set(['rgb(255, 255, 255)', 'rgb(251, 250, 247)'])
+    await withPublishServer(async (origin) => {
+      const { browser, page } = await openGlobalStudioPage(origin, { width: 1280, height: 800 })
+      try {
+        expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true)
+        const card = page.locator('.studio-hifi-card').first()
+        const cardTitle = page.locator('.studio-hifi-card-title').first()
+        await cardTitle.waitFor()
+        const cardBackground = await card.evaluate((element) => getComputedStyle(element).backgroundColor)
+        const titleColor = await cardTitle.evaluate((element) => getComputedStyle(element).color)
+        expect(lightCardBackgrounds.has(computedRgb(cardBackground))).toBe(true)
+        expect(relativeLuminance(cardBackground)).toBeGreaterThan(0.8)
+        expect(computedRgb(titleColor)).toBe('rgb(20, 23, 31)')
+        expect(contrastRatio(cardBackground, titleColor)).toBeGreaterThanOrEqual(10)
+
+        await page.getByRole('navigation', { name: 'Studio sections' }).getByRole('button', { name: 'Events' }).click()
+        await page.getByRole('button', { name: 'Refresh' }).waitFor()
+        for (const viewport of [
+          { width: 1280, height: 800 },
+          { width: 1440, height: 900 },
+        ]) {
+          await page.setViewportSize(viewport)
+          const refreshBox = await page.getByRole('button', { name: 'Refresh' }).boundingBox()
+          const refreshRight = (refreshBox?.x ?? Number.POSITIVE_INFINITY) + (refreshBox?.width ?? 0)
+          expect(refreshRight).toBeLessThanOrEqual(viewport.width)
+        }
       } finally {
         await browser.close()
       }
