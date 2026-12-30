@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { analyze, createAgentPlan, renderAgentBrief, suggestWidgets } from '@foggle/audit'
@@ -26,9 +26,17 @@ import { cloudConfigFromDefines, loadCloudConfig } from '../../demo/src/cloudCon
 import type { CloudConfig } from '../../demo/src/cloudConfig'
 import { useLiveDemo } from '../../demo/src/useLiveDemo'
 import type { DemoController } from '../../demo/src/useLiveDemo'
-import { CloudGlobalView } from './CloudGlobalView'
+import { GLOBAL_TAB_SUBTITLES, GlobalFreshnessNote, GlobalStudioView } from './GlobalStudioViews'
 import { fetchRollups } from './rollups'
-import type { RollupReadData } from './rollups'
+import {
+  INITIAL_STUDIO_NAVIGATION,
+  globalLoadStateFor,
+  globalLoadStateFromResult,
+  navigationBadgesFor,
+  selectStudioDataset,
+  studioNavigationReducer,
+} from './studioDataset'
+import type { GlobalLoadState, StudioDataset, StudioScope as Scope, StudioTab as Tab } from './studioDataset'
 import '../../demo/src/styles.css'
 import './styles.css'
 
@@ -56,8 +64,6 @@ const FEED_FLUSH_MS = 300
 /* Static vocabulary                                                   */
 /* ------------------------------------------------------------------ */
 
-type Tab = 'demo' | 'overview' | 'suggestions' | 'widgets' | 'events'
-type Scope = 'personalized' | 'global'
 type SuggestionFilter = 'all' | SuggestionKind
 
 const VERDICTS: Verdict[] = ['defer', 'split', 'keep', 'insufficient-data']
@@ -648,31 +654,21 @@ const NAV_GROUPS: Array<{ label: string; items: Array<{ id: Tab; icon: IconName 
 
 function Sidebar({
   tab,
-  scope,
+  dataset,
   onScopeChange,
   onSelectTab,
   controller,
-  suggestionCount,
-  widgetCount,
   onReset,
 }: {
   tab: Tab
-  scope: Scope
+  dataset: StudioDataset
   onScopeChange: (scope: Scope) => void
   onSelectTab: (tab: Tab) => void
   controller: DemoController
-  suggestionCount: number
-  widgetCount: number
   onReset: () => void
 }) {
-  const badges: Partial<Record<Tab, number>> =
-    scope === 'personalized'
-      ? {
-          suggestions: suggestionCount,
-          widgets: widgetCount,
-          events: controller.events.length,
-        }
-      : { widgets: widgetCount }
+  const { scope } = dataset
+  const badges = navigationBadgesFor(dataset)
   const consent = controller.consent
 
   return (
@@ -852,10 +848,7 @@ function Topbar({
   notice: string | null
 }) {
   const meta = VIEW_META[tab]
-  const subtitle =
-    scope === 'global'
-      ? 'Live public sample data from Foggle Cloud.'
-      : meta.subtitle
+  const subtitle = scope === 'global' ? GLOBAL_TAB_SUBTITLES[tab] : meta.subtitle
   const consent = controller.consent
   return (
     <header className="studio-topbar">
@@ -870,17 +863,19 @@ function Topbar({
             {notice}
           </span>
         )}
-        <span
-          className={`studio-chip studio-chip-status${consent ? ' is-live' : ' is-paused'}`}
-          title={
-            consent
-              ? 'Consent is on: events are buffered and flushed every 300ms'
-              : 'Consent is off: no events are buffered or sent'
-          }
-        >
-          <Icon name="pulse" size={13} />
-          {consent ? 'Live' : 'Paused'}
-        </span>
+        {scope === 'personalized' && (
+          <span
+            className={`studio-chip studio-chip-status${consent ? ' is-live' : ' is-paused'}`}
+            title={
+              consent
+                ? 'Consent is on: events are buffered and flushed every 300ms'
+                : 'Consent is off: no events are buffered or sent'
+            }
+          >
+            <Icon name="pulse" size={13} />
+            {consent ? 'Live' : 'Paused'}
+          </span>
+        )}
         {scope === 'personalized' ? (
           <span
             className="studio-chip studio-chip-quiet"
@@ -2319,15 +2314,12 @@ function EventsView({ events }: { events: FoggleEvent[] }) {
 
 function App() {
   const controller = useLiveDemo()
-  const [scope, setScope] = useState<Scope>('personalized')
-  const [tab, setTab] = useState<Tab>('demo')
+  const [{ tab, scope }, navigate] = useReducer(studioNavigationReducer, INITIAL_STUDIO_NAVIGATION)
   const [suggestionFilter, setSuggestionFilter] = useState<SuggestionFilter>('all')
   const [focusWidget, setFocusWidget] = useState<string | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>(cloudConfigFromDefines)
-  const [cloudLoading, setCloudLoading] = useState(false)
-  const [cloudError, setCloudError] = useState('')
-  const [cloudData, setCloudData] = useState<RollupReadData | null>(null)
+  const [globalLoad, setGlobalLoad] = useState<GlobalLoadState>({ status: 'loading' })
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const rollupAbortRef = useRef<AbortController | null>(null)
 
@@ -2355,17 +2347,17 @@ function App() {
 
   const selectTab = (next: Tab) => {
     setFocusWidget(null)
-    setTab(next)
+    navigate({ type: 'select-tab', tab: next })
   }
 
   const selectScope = (next: Scope) => {
     setFocusWidget(null)
-    setScope(next)
+    navigate({ type: 'select-scope', scope: next })
   }
 
   const showInWidgets = (widgetId: string) => {
     setFocusWidget(widgetId)
-    setTab('widgets')
+    navigate({ type: 'select-tab', tab: 'widgets' })
   }
 
   const events = asViews(controller.events)
@@ -2416,20 +2408,13 @@ function App() {
     rollupAbortRef.current?.abort()
     const abort = new AbortController()
     rollupAbortRef.current = abort
-    setCloudLoading(true)
-    setCloudError('')
+    setGlobalLoad({ status: 'loading' })
     void fetchRollups({
       apiUrl: cloudConfig.apiUrl,
       signal: abort.signal,
     }).then((result) => {
       if (abort.signal.aborted) return
-      setCloudLoading(false)
-      if (!result.ok) {
-        setCloudData(null)
-        setCloudError(result.error)
-        return
-      }
-      setCloudData(result.data)
+      setGlobalLoad(globalLoadStateFromResult(result))
     })
   }
 
@@ -2443,19 +2428,29 @@ function App() {
 
   const openSuggestions = (filter: SuggestionFilter) => {
     setSuggestionFilter(filter)
-    setTab('suggestions')
+    navigate({ type: 'select-tab', tab: 'suggestions' })
   }
 
+  const dataset = selectStudioDataset(
+    scope,
+    {
+      scope: 'personalized',
+      buildId: BUILD_ID,
+      localEvents: events,
+      auditReport: report,
+      auditSuggestions: suggestions,
+    },
+    { scope: 'global', buildId: BUILD_ID, load: globalLoadStateFor(cloudConfig, globalLoad) },
+  )
+
   return (
-    <div className="studio-app">
+    <div className="studio-app" data-studio-scope={dataset.scope}>
       <Sidebar
         tab={tab}
-        scope={scope}
+        dataset={dataset}
         onScopeChange={selectScope}
         onSelectTab={selectTab}
         controller={controller}
-        suggestionCount={suggestions.length}
-        widgetCount={report.widgets.length}
         onReset={handleReset}
       />
       <div className="studio-main">
@@ -2468,12 +2463,10 @@ function App() {
           notice={sessionNotice}
         />
         <main className="studio-content">
-          {scope === 'global' ? (
-            <CloudGlobalView
-              config={cloudConfig}
-              loading={cloudLoading}
-              error={cloudError}
-              data={cloudData}
+          {dataset.scope === 'global' ? (
+            <GlobalStudioView
+              dataset={dataset}
+              tab={tab}
               onRefresh={refreshCloud}
               onUsePersonalized={() => selectScope('personalized')}
             />
@@ -2504,8 +2497,8 @@ function App() {
 
               {tab === 'overview' && (
                 <OverviewView
-                  report={report}
-                  suggestions={suggestions}
+                  report={dataset.auditReport}
+                  suggestions={dataset.auditSuggestions}
                   events={deferredEvents}
                   consent={controller.consent}
                   onOpenDemo={() => selectTab('demo')}
@@ -2516,8 +2509,8 @@ function App() {
 
               {tab === 'suggestions' && (
                 <SuggestionsView
-                  report={report}
-                  suggestions={suggestions}
+                  report={dataset.auditReport}
+                  suggestions={dataset.auditSuggestions}
                   filter={suggestionFilter}
                   onFilterChange={setSuggestionFilter}
                   minBytes={MIN_BYTES}
@@ -2527,13 +2520,14 @@ function App() {
                 />
               )}
 
-              {tab === 'widgets' && <WidgetsView report={report} focusWidget={focusWidget} />}
+              {tab === 'widgets' && <WidgetsView report={dataset.auditReport} focusWidget={focusWidget} />}
 
-              {tab === 'events' && <EventsView events={events} />}
+              {tab === 'events' && <EventsView events={dataset.localEvents} />}
             </>
           )}
 
           <footer className="studio-foot">
+            {dataset.scope === 'global' && <GlobalFreshnessNote dataset={dataset} />}
             {scope === 'global'
               ? `Global shows public sample data from Foggle Cloud. Personalized shows live data from this browser for build ${BUILD_ID}.`
               : 'Personalized scope uses this browser’s events. When Foggle Cloud is connected, the live demo also sends those events there. Bytes come from the real esbuild metafile of the demo widgets.'}

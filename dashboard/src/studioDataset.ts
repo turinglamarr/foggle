@@ -11,9 +11,9 @@ export type StudioScope = 'personalized' | 'global'
 export interface PersonalizedStudioDataset {
   readonly scope: 'personalized'
   readonly buildId: string
-  readonly localEvents: readonly WebEventView[]
+  readonly localEvents: WebEventView[]
   readonly auditReport: AuditReport
-  readonly auditSuggestions: readonly Suggestion[]
+  readonly auditSuggestions: Suggestion[]
 }
 
 export type GlobalLoadState =
