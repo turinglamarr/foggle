@@ -20,12 +20,45 @@
   <meta property="og:image:alt" content="Foggle. Know how your app is doing. Just ask.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://foggle.turinglamarr.xyz/brand/foggle-og-proposal-1200x630.png?v=2">
+  <meta name="twitter:title" content="Foggle - Know how your app is doing. Just ask.">
+  <meta name="twitter:description" content="Ask your AI how your app is doing. Get a plain-English answer and a fix you can paste straight back. Free for small apps — pay when you scale.">
+  <link rel="canonical" href="https://foggle.turinglamarr.xyz/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="preload" href="./fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
   <script src="./chat-showcase.js"></script>
   <script src="./connect-host-picker.js"></script>
   <script src="./cards.js" defer></script>
   <script src="./foggy-softbody.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://turinglamarr.xyz/#organization",
+        "name": "Turing Lamarr",
+        "url": "https://turinglamarr.xyz/"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Foggle",
+        "url": "https://foggle.turinglamarr.xyz/",
+        "description": "Ask your AI how your app is doing. Get a plain-English answer and a fix you can paste straight back. Free for small apps — pay when you scale.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web",
+        "publisher": { "@id": "https://turinglamarr.xyz/#organization" },
+        "installUrl": "https://www.npmjs.com/package/foggle",
+        "codeRepository": "https://github.com/turinglamarr/foggle"
+      },
+      {
+        "@type": "FAQPage",
+        "url": "https://foggle.turinglamarr.xyz/",
+        "mainEntity": []
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
