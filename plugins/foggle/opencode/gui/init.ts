@@ -1,12 +1,12 @@
 import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
-const DEVELOPMENT_FOGGLE_MCP_SERVER_URL = "https://mcp.dev.foggle.turinglamarr.xyz/mcp"
+const DEFAULT_FOGGLE_MCP_SERVER_URL = "https://mcp.foggle.turinglamarr.xyz/mcp"
 
 function configuredServerUrl(options: Readonly<Record<string, unknown>>): string {
   const optionUrl = options.foggleMcpServerUrl
-  if (typeof optionUrl !== "string") return DEVELOPMENT_FOGGLE_MCP_SERVER_URL
-  return optionUrl.trim() === "" ? DEVELOPMENT_FOGGLE_MCP_SERVER_URL : optionUrl.trim()
+  if (typeof optionUrl !== "string") return DEFAULT_FOGGLE_MCP_SERVER_URL
+  return optionUrl.trim() === "" ? DEFAULT_FOGGLE_MCP_SERVER_URL : optionUrl.trim()
 }
 
 export default plugin.defineWindow((ctx) => {

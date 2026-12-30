@@ -1,8 +1,8 @@
 // Single source for the Foggle server URL shown in the "Choose your AI"
-// picker. site/index.html ships the development default so it stays valid on
+// picker. site/index.html ships the production default so it stays valid on
 // its own; `pnpm site:build` swaps in FOGGLE_MCP_SERVER_URL when it is set.
 
-export const DEFAULT_FOGGLE_MCP_SERVER_URL = 'https://mcp.dev.foggle.turinglamarr.xyz/mcp'
+export const DEFAULT_FOGGLE_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
 
 const MAX_FOGGLE_MCP_SERVER_URL_LENGTH = 256
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001F\u007F]/

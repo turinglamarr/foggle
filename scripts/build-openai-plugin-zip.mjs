@@ -54,16 +54,65 @@ function readAllowedPluginFile(repoRoot, relativePath) {
   return readFileSync(join(pluginRoot, relativePath))
 }
 
-const ALLOWED_MCP_BASE_URLS = [
-  PRODUCTION_MCP_ORIGIN,
-  'https://mcp.dev.foggle.turinglamarr.xyz',
-]
+const TURING_LAMARR_APEX_HOSTNAME = 'turinglamarr.xyz'
+const DNS_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001F\u007F]/
+const MCP_BASE_URL_ORIGIN_ERROR =
+  MCP_BASE_URL_VARIABLE +
+  ' must be a pure https origin on turinglamarr.xyz or a subdomain of turinglamarr.xyz'
+
+function parseMcpBaseUrl(baseUrl) {
+  try {
+    return new URL(baseUrl)
+  } catch {
+    throw new Error(MCP_BASE_URL_ORIGIN_ERROR)
+  }
+}
+
+function hostnameHasValidDnsLabels(hostname) {
+  if (hostname.includes('..') || hostname.startsWith('.') || hostname.endsWith('.')) return false
+  return hostname.split('.').every((label) => DNS_LABEL_PATTERN.test(label))
+}
+
+function isAllowedTuringLamarrHostname(hostname) {
+  const normalizedHostname = hostname.toLowerCase()
+  if (!hostnameHasValidDnsLabels(normalizedHostname)) return false
+  return (
+    normalizedHostname === TURING_LAMARR_APEX_HOSTNAME ||
+    normalizedHostname.endsWith('.' + TURING_LAMARR_APEX_HOSTNAME)
+  )
+}
 
 export function validateMcpBaseUrl(baseUrl) {
-  if (ALLOWED_MCP_BASE_URLS.includes(baseUrl)) return baseUrl
-  throw new Error(
-    MCP_BASE_URL_VARIABLE + ' must be one of ' + ALLOWED_MCP_BASE_URLS.join(', '),
-  )
+  if (typeof baseUrl !== 'string') {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must be a string')
+  }
+  if (CONTROL_CHARACTER_PATTERN.test(baseUrl)) {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must not contain control characters')
+  }
+  const parsedUrl = parseMcpBaseUrl(baseUrl)
+  if (parsedUrl.protocol !== 'https:') {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must use https:')
+  }
+  if (parsedUrl.username !== '' || parsedUrl.password !== '') {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must not include userinfo')
+  }
+  if (parsedUrl.search !== '' || parsedUrl.hash !== '') {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must not include a query string or fragment')
+  }
+  if (parsedUrl.port !== '') {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must not include a port')
+  }
+  if (parsedUrl.pathname !== '/') {
+    throw new Error(MCP_BASE_URL_VARIABLE + ' must be a pure origin with no path')
+  }
+  if (!isAllowedTuringLamarrHostname(parsedUrl.hostname)) {
+    throw new Error(MCP_BASE_URL_ORIGIN_ERROR)
+  }
+  if (baseUrl !== parsedUrl.origin) {
+    throw new Error(MCP_BASE_URL_ORIGIN_ERROR)
+  }
+  return parsedUrl.origin
 }
 
 function rewriteOrigin(contents, mcpBaseUrl) {
