@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyFoggleMcpServerUrl, resolveFoggleMcpServerUrl } from './connect-ai-server-url.mjs'
+import { applyMarketingAssetCacheBusting } from './marketing-asset-cache-bust.mjs'
 
 // Assembles publish/: the exact tree the live site serves, and the tree
 // `site/serve.mjs` previews locally. Always rebuilds the Studio bundle first
@@ -49,5 +50,6 @@ cpSync(resolve(root, 'README.md'), resolve(out, 'README.md'))
 mkdirSync(resolve(out, 'spec'), { recursive: true })
 cpSync(resolve(root, 'spec/MVP.md'), resolve(out, 'spec/MVP.md'))
 writeFileSync(resolve(out, '.nojekyll'), '')
+applyMarketingAssetCacheBusting(out)
 
 console.log(`pages bundle -> ${out}`)
