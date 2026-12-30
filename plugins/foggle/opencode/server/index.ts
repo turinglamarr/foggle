@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url'
 
 export const PRODUCTION_FOGGLE_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
 export const FOGGLE_MCP_SERVER_URL_OPTION = 'foggleMcpServerUrl'
-export const FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE = 'FOGGLE_MCP_SERVER_URL'
 export const FOGGLE_MCP_SERVER_NAME = 'foggle'
 export const FOGGLE_ANALYTICS_SKILL_ID = 'use-foggle-analytics'
 export const FOGGLE_OVERVIEW_COMMAND_NAME = 'foggle-overview'
@@ -12,11 +11,8 @@ const BUNDLED_SKILL_FILE_URL = new URL('../skills/use-foggle-analytics/SKILL.md'
 const SHARED_SKILL_FILE_URL = new URL('../../skills/use-foggle-analytics/SKILL.md', import.meta.url)
 const FRONTMATTER_PATTERN = /^---\n([\s\S]*?)\n---\n*/
 
-type EnvironmentVariables = Readonly<Record<string, string | undefined>>
-
 export interface FoggleMcpServerUrlSources {
   readonly pluginOptions: Readonly<Record<string, unknown>>
-  readonly environmentVariables: EnvironmentVariables
 }
 
 export interface FoggleAnalyticsSkill {
@@ -86,17 +82,12 @@ function isHttpsUrl(candidate: string): boolean {
   }
 }
 
-export function resolveFoggleMcpServerUrl({
-  pluginOptions,
-  environmentVariables,
-}: FoggleMcpServerUrlSources): string {
+export function resolveFoggleMcpServerUrl({ pluginOptions }: FoggleMcpServerUrlSources): string {
   const requestedUrl =
-    nonEmptyText(environmentVariables[FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE]) ??
-    nonEmptyText(pluginOptions[FOGGLE_MCP_SERVER_URL_OPTION]) ??
-    PRODUCTION_FOGGLE_MCP_SERVER_URL
+    nonEmptyText(pluginOptions[FOGGLE_MCP_SERVER_URL_OPTION]) ?? PRODUCTION_FOGGLE_MCP_SERVER_URL
   if (isHttpsUrl(requestedUrl)) return requestedUrl
   throw new Error(
-    `Foggle MCP server URL must be an https URL, received "${requestedUrl}". Set ${FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE} or the plugin option "${FOGGLE_MCP_SERVER_URL_OPTION}".`,
+    `Foggle MCP server URL must be an https URL, received "${requestedUrl}". Set the plugin option "${FOGGLE_MCP_SERVER_URL_OPTION}".`,
   )
 }
 
@@ -157,10 +148,7 @@ function registerFoggleMcpServer(editor: McpServerEditor, foggleMcpServerUrl: st
 }
 
 async function setupFogglePlugin(context: OpenCodeServerContext): Promise<void> {
-  const foggleMcpServerUrl = resolveFoggleMcpServerUrl({
-    pluginOptions: context.options,
-    environmentVariables: process.env,
-  })
+  const foggleMcpServerUrl = resolveFoggleMcpServerUrl({ pluginOptions: context.options })
   const foggleAnalyticsSkill = loadFoggleAnalyticsSkill()
   await context.mcp.transform((editor) => {
     registerFoggleMcpServer(editor, foggleMcpServerUrl)

@@ -10,7 +10,7 @@ After you connect and sign in with OAuth 2.1, your AI can read your Foggle event
 - `.mcp.json` declares the same remote server for Claude.
 - `skills/use-foggle-analytics/SKILL.md` teaches the assistant which Foggle tool answers which question.
 - `server.json` is the Official MCP Registry entry `xyz.turinglamarr/foggle`.
-- `opencode/` is the native OpenCode v2 plugin. It defaults to the production MCP URL and can be pointed at another HTTPS server with the `foggleMcpServerUrl` plugin option or `FOGGLE_MCP_SERVER_URL`.
+- `opencode/` is the native OpenCode v2 plugin. It defaults to the production MCP URL and can be pointed at another HTTPS server with the `foggleMcpServerUrl` plugin option.
 
 ## Support
 
