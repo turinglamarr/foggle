@@ -25,6 +25,7 @@ const css = readFileSync(join(repoRoot, 'site/styles.css'), 'utf8')
 
 const CONNECT_HOSTS = ['cursor', 'claude', 'chatgpt', 'opencode', 'grok-bot', 'other-mcp'] as const
 const PRODUCTION_FOGGLE_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
+const STAGING_FOGGLE_MCP_SERVER_URL = 'https://staging.foggle.turinglamarr.xyz/mcp'
 const DEFAULT_SERVER_URL_HOST = DEFAULT_FOGGLE_MCP_SERVER_URL.replace(/^https:\/\//, '')
 
 const decodeEntities = (text: string): string =>
@@ -40,7 +41,7 @@ const snippetText = (html: string, snippetId: string): string => {
 const attributeOf = (tag: string, name: string): string => decodeEntities(tag.match(new RegExp('\\s' + name + '="([^"]*)"'))?.[1] ?? '')
 
 describe('connect workbench v2 markup', () => {
-  it('ships the development server URL in site/index.html with no build placeholder', () => {
+  it('ships the production server URL in site/index.html with no build placeholder', () => {
     expect(sourceHtml).toContain(DEFAULT_SERVER_URL_HOST.replace(/([./])/g, '$1<wbr>'))
     expect(snippetText(sourceHtml, 'connect-server-url')).toBe(DEFAULT_FOGGLE_MCP_SERVER_URL)
     expect(sourceHtml).not.toContain('{{')
@@ -158,21 +159,22 @@ describe('connect workbench v2 markup', () => {
 })
 
 describe('FOGGLE_MCP_SERVER_URL build override', () => {
-  it('falls back to the development default when the variable is unset or blank', () => {
+  it('falls back to the production default when the variable is unset or blank', () => {
+    expect(DEFAULT_FOGGLE_MCP_SERVER_URL).toBe(PRODUCTION_FOGGLE_MCP_SERVER_URL)
     expect(resolveFoggleMcpServerUrl({})).toBe(DEFAULT_FOGGLE_MCP_SERVER_URL)
     expect(resolveFoggleMcpServerUrl({ FOGGLE_MCP_SERVER_URL: '  ' })).toBe(DEFAULT_FOGGLE_MCP_SERVER_URL)
-    expect(resolveFoggleMcpServerUrl({ FOGGLE_MCP_SERVER_URL: PRODUCTION_FOGGLE_MCP_SERVER_URL })).toBe(PRODUCTION_FOGGLE_MCP_SERVER_URL)
+    expect(resolveFoggleMcpServerUrl({ FOGGLE_MCP_SERVER_URL: STAGING_FOGGLE_MCP_SERVER_URL })).toBe(STAGING_FOGGLE_MCP_SERVER_URL)
   })
 
   it('rewrites the visible URL spans, the Cursor deeplink, and the Claude prefill link together', () => {
-    const rewritten = applyFoggleMcpServerUrl(sourceHtml, PRODUCTION_FOGGLE_MCP_SERVER_URL)
+    const rewritten = applyFoggleMcpServerUrl(sourceHtml, STAGING_FOGGLE_MCP_SERVER_URL)
     expect(rewritten).not.toContain(DEFAULT_SERVER_URL_HOST)
     expect(rewritten).not.toContain(encodeURIComponent(DEFAULT_FOGGLE_MCP_SERVER_URL))
-    expect(rewritten).toContain(cursorInstallDeeplink(PRODUCTION_FOGGLE_MCP_SERVER_URL).replace(/&/g, '&amp;'))
-    expect(rewritten).toContain(claudeConnectorPrefillLink(PRODUCTION_FOGGLE_MCP_SERVER_URL).replace(/&/g, '&amp;'))
-    expect(snippetText(rewritten, 'connect-server-url')).toBe(PRODUCTION_FOGGLE_MCP_SERVER_URL)
-    expect(snippetText(rewritten, 'connect-snippet-opencode-command')).toBe('opencode mcp add foggle --global --url ' + PRODUCTION_FOGGLE_MCP_SERVER_URL)
-    expect(snippetText(rewritten, 'connect-snippet-cursor-json')).toContain(PRODUCTION_FOGGLE_MCP_SERVER_URL)
+    expect(rewritten).toContain(cursorInstallDeeplink(STAGING_FOGGLE_MCP_SERVER_URL).replace(/&/g, '&amp;'))
+    expect(rewritten).toContain(claudeConnectorPrefillLink(STAGING_FOGGLE_MCP_SERVER_URL).replace(/&/g, '&amp;'))
+    expect(snippetText(rewritten, 'connect-server-url')).toBe(STAGING_FOGGLE_MCP_SERVER_URL)
+    expect(snippetText(rewritten, 'connect-snippet-opencode-command')).toBe('opencode mcp add foggle --global --url ' + STAGING_FOGGLE_MCP_SERVER_URL)
+    expect(snippetText(rewritten, 'connect-snippet-cursor-json')).toContain(STAGING_FOGGLE_MCP_SERVER_URL)
     expect(applyFoggleMcpServerUrl(sourceHtml, DEFAULT_FOGGLE_MCP_SERVER_URL)).toBe(sourceHtml)
   })
 

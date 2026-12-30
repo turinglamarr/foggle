@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const DEVELOPMENT_FOGGLE_MCP_SERVER_URL = 'https://mcp.dev.foggle.turinglamarr.xyz/mcp'
+export const DEFAULT_FOGGLE_MCP_SERVER_URL = 'https://mcp.foggle.turinglamarr.xyz/mcp'
 export const FOGGLE_MCP_SERVER_URL_OPTION = 'foggleMcpServerUrl'
 export const FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE = 'FOGGLE_MCP_SERVER_URL'
 export const FOGGLE_MCP_SERVER_NAME = 'foggle'
@@ -85,7 +85,7 @@ export function resolveFoggleMcpServerUrl({
   const requestedUrl =
     nonEmptyText(pluginOptions[FOGGLE_MCP_SERVER_URL_OPTION]) ??
     nonEmptyText(environmentVariables[FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE]) ??
-    DEVELOPMENT_FOGGLE_MCP_SERVER_URL
+    DEFAULT_FOGGLE_MCP_SERVER_URL
   if (isHttpsUrl(requestedUrl)) return requestedUrl
   throw new Error(
     `Foggle MCP server URL must be an https URL, received "${requestedUrl}". Set the plugin option "${FOGGLE_MCP_SERVER_URL_OPTION}" or ${FOGGLE_MCP_SERVER_URL_ENVIRONMENT_VARIABLE}.`,

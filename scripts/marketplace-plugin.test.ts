@@ -536,52 +536,54 @@ describe('OpenAI plugin ZIP', () => {
     expect(() => buildOpenAiPluginZip({ repoRoot: root })).toThrow('refusing symlink in plugin folder: ' + relativePath)
   })
 
-  it('rewrites only the ZIP copy to a development host and leaves committed files alone', () => {
+  it('rewrites only the ZIP copy to a staging host and leaves committed files alone', () => {
     const root = temporaryRepoWithPlugin()
-    const { zipPath } = buildOpenAiPluginZip({ repoRoot: root, mcpBaseUrl: 'https://mcp.dev.foggle.turinglamarr.xyz' })
+    const { zipPath } = buildOpenAiPluginZip({ repoRoot: root, mcpBaseUrl: 'https://staging.foggle.turinglamarr.xyz' })
     const entries = readZipEntries(zipPath)
     const zippedMcp = entries.get('mcp.json')?.toString('utf8') ?? ''
-    expect(zippedMcp).toContain('https://mcp.dev.foggle.turinglamarr.xyz/mcp')
-    expect(zippedMcp).toContain('https://mcp.dev.foggle.turinglamarr.xyz/oauth/token')
+    expect(zippedMcp).toContain('https://staging.foggle.turinglamarr.xyz/mcp')
+    expect(zippedMcp).toContain('https://staging.foggle.turinglamarr.xyz/oauth/token')
     expect(zippedMcp).not.toContain('https://mcp.foggle.turinglamarr.xyz')
     expect(entries.get('assets/foggle-logo.png')).toEqual(readFileSync(join(pluginRoot, 'assets', 'foggle-logo.png')))
     expect(readFileSync(join(root, 'plugins', 'foggle', 'mcp.json'), 'utf8')).toContain(PRODUCTION_MCP_SERVER_URL)
   })
 
-  it('rejects unsafe development base URLs', () => {
+  it('rejects unsafe plugin MCP base URLs', () => {
     const unsafeBaseUrls = [
-      'http://mcp.dev.foggle.turinglamarr.xyz',
+      'http://staging.foggle.turinglamarr.xyz',
       'javascript:alert(1)',
-      'https://user:secret@mcp.dev.foggle.turinglamarr.xyz',
-      'https://mcp.dev.foggle.turinglamarr.xyz/?x=1',
-      'https://mcp.dev.foggle.turinglamarr.xyz/#fragment',
-      'https://mcp.dev.foggle.turinglamarr.xyz/mcp',
-      'https://mcp.dev.foggle.turinglamarr.xyz"; rm -rf /',
+      'https://user:secret@staging.foggle.turinglamarr.xyz',
+      'https://staging.foggle.turinglamarr.xyz/?x=1',
+      'https://staging.foggle.turinglamarr.xyz/#fragment',
+      'https://staging.foggle.turinglamarr.xyz/mcp',
+      'https://staging.foggle.turinglamarr.xyz"; rm -rf /',
       `https://${'a'.repeat(260)}.example.com`,
     ]
     unsafeBaseUrls.forEach((baseUrl) => {
       expect(() => validateMcpBaseUrl(baseUrl)).toThrow(/FOGGLE_PLUGIN_MCP_BASE_URL/)
     })
-    expect(validateMcpBaseUrl('https://mcp.dev.foggle.turinglamarr.xyz')).toBe('https://mcp.dev.foggle.turinglamarr.xyz')
+    expect(validateMcpBaseUrl('https://staging.foggle.turinglamarr.xyz')).toBe('https://staging.foggle.turinglamarr.xyz')
   })
 
   it.each([
     'https://mcp.example.com',
     'https://mcp.foggle.turinglamarr.xyz.example.com',
+    'https://evil.example',
     '//mcp.foggle.turinglamarr.xyz',
     'mcp.foggle.turinglamarr.xyz',
     'https:mcp.foggle.turinglamarr.xyz',
     'https://mcp.foggle.turinglamarr.xyz:8443',
+    'http://mcp.foggle.turinglamarr.xyz',
+    'https://mcp.foggle.turinglamarr.xyz/mcp',
+    'https://mcp.foggle.turinglamarr.xyz/?x=1',
     '',
   ])('refuses to build a ZIP for the unapproved base URL "%s"', (baseUrl) => {
     const root = temporaryRepoWithPlugin()
-    expect(() => buildOpenAiPluginZip({ repoRoot: root, mcpBaseUrl: baseUrl })).toThrow(
-      'FOGGLE_PLUGIN_MCP_BASE_URL must be one of https://mcp.foggle.turinglamarr.xyz, https://mcp.dev.foggle.turinglamarr.xyz',
-    )
+    expect(() => buildOpenAiPluginZip({ repoRoot: root, mcpBaseUrl: baseUrl })).toThrow(/FOGGLE_PLUGIN_MCP_BASE_URL/)
     expect(existsSync(join(root, 'dist-plugins'))).toBe(false)
   })
 
-  it.each(['https://mcp.foggle.turinglamarr.xyz', 'https://mcp.dev.foggle.turinglamarr.xyz'])(
+  it.each(['https://mcp.foggle.turinglamarr.xyz', 'https://staging.foggle.turinglamarr.xyz', 'https://turinglamarr.xyz'])(
     'accepts the approved base URL %s',
     (baseUrl) => {
       expect(validateMcpBaseUrl(baseUrl)).toBe(baseUrl)

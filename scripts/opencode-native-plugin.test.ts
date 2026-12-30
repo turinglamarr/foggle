@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkSource } from './check-rules.mjs'
 import foggleOpenCodePlugin, {
-  DEVELOPMENT_FOGGLE_MCP_SERVER_URL,
+  DEFAULT_FOGGLE_MCP_SERVER_URL,
   foggleOverviewPromptText,
   readFoggleAnalyticsSkill,
   resolveFoggleMcpServerUrl,
@@ -60,19 +60,19 @@ describe('OpenCode Foggle plugin server part', () => {
     expect(foggleOpenCodePlugin.id).toBe('foggle')
   })
 
-  it('wires the remote Foggle MCP server to the dev URL by default', async () => {
+  it('wires the remote Foggle MCP server to the production URL by default', async () => {
     vi.stubEnv('FOGGLE_MCP_SERVER_URL', '')
     const { calls } = await loadPlugin()
     expect(payloadsOfKind(calls, 'mcp.set')).toEqual([
-      { name: 'foggle', config: { type: 'remote', url: 'https://mcp.dev.foggle.turinglamarr.xyz/mcp' } },
+      { name: 'foggle', config: { type: 'remote', url: productionMcpServerUrl } },
     ])
   })
 
   it('wires the MCP server to the FOGGLE_MCP_SERVER_URL environment override', async () => {
-    vi.stubEnv('FOGGLE_MCP_SERVER_URL', productionMcpServerUrl)
+    vi.stubEnv('FOGGLE_MCP_SERVER_URL', 'https://staging.foggle.turinglamarr.xyz/mcp')
     const { calls } = await loadPlugin()
     expect(payloadsOfKind(calls, 'mcp.set')).toEqual([
-      { name: 'foggle', config: { type: 'remote', url: productionMcpServerUrl } },
+      { name: 'foggle', config: { type: 'remote', url: 'https://staging.foggle.turinglamarr.xyz/mcp' } },
     ])
   })
 
@@ -120,9 +120,9 @@ describe('OpenCode Foggle plugin server part', () => {
 })
 
 describe('Foggle MCP server URL resolution', () => {
-  it('defaults to the dev MCP server URL', () => {
+  it('defaults to the production MCP server URL', () => {
     expect(resolveFoggleMcpServerUrl({ pluginOptions: {}, environmentVariables: {} })).toBe(
-      DEVELOPMENT_FOGGLE_MCP_SERVER_URL,
+      DEFAULT_FOGGLE_MCP_SERVER_URL,
     )
   })
 
@@ -132,10 +132,10 @@ describe('Foggle MCP server URL resolution', () => {
         pluginOptions: { foggleMcpServerUrl: '  ' },
         environmentVariables: { FOGGLE_MCP_SERVER_URL: '' },
       }),
-    ).toBe(DEVELOPMENT_FOGGLE_MCP_SERVER_URL)
+    ).toBe(DEFAULT_FOGGLE_MCP_SERVER_URL)
   })
 
-  it.each(['http://mcp.dev.foggle.turinglamarr.xyz/mcp', 'mcp.dev.foggle.turinglamarr.xyz', 'https://'])(
+  it.each(['http://staging.foggle.turinglamarr.xyz/mcp', 'staging.foggle.turinglamarr.xyz', 'https://'])(
     'refuses the non-https URL %s',
     (badUrl) => {
       expect(() =>
