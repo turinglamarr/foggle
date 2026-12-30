@@ -1,9 +1,9 @@
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyFoggleMcpServerUrl, resolveFoggleMcpServerUrl } from './connect-ai-server-url.mjs'
-import { applyMarketingAssetCacheBusting } from './marketing-asset-cache-bust.mjs'
 
 // Assembles publish/: the exact tree the live site serves, and the tree
 // `site/serve.mjs` previews locally. Always rebuilds the Studio bundle first
@@ -24,6 +24,28 @@ import { applyMarketingAssetCacheBusting } from './marketing-asset-cache-bust.mj
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const out = resolve(root, 'publish')
+
+const marketingAssetHash = (filePath) =>
+  createHash('sha256').update(readFileSync(filePath)).digest('hex').slice(0, 10)
+
+function cacheBustPublishedMarketingHtml(publishRoot) {
+  const studioRoot = join(publishRoot, 'studio')
+  readdirSync(publishRoot, { recursive: true })
+    .map((relativePath) => join(publishRoot, String(relativePath)))
+    .filter((filePath) => filePath.endsWith('.html') && !filePath.startsWith(studioRoot + sep))
+    .forEach((htmlFilePath) => {
+      const rewrittenHtml = readFileSync(htmlFilePath, 'utf8').replace(
+        /\b(href|src)="(\.\.?\/[^"?#]+\.(?:css|js))"/g,
+        (originalAttribute, attributeName, assetPath) => {
+          const assetFilePath = resolve(dirname(htmlFilePath), assetPath)
+          if (!assetFilePath.startsWith(publishRoot + sep) || assetFilePath.startsWith(studioRoot + sep)) return originalAttribute
+          if (!existsSync(assetFilePath)) return originalAttribute
+          return `${attributeName}="${assetPath}?v=${marketingAssetHash(assetFilePath)}"`
+        },
+      )
+      writeFileSync(htmlFilePath, rewrittenHtml)
+    })
+}
 
 console.log('building marketing cards ...')
 execSync('node scripts/build-marketing-cards.mjs', { cwd: root, stdio: 'inherit' })
@@ -50,6 +72,6 @@ cpSync(resolve(root, 'README.md'), resolve(out, 'README.md'))
 mkdirSync(resolve(out, 'spec'), { recursive: true })
 cpSync(resolve(root, 'spec/MVP.md'), resolve(out, 'spec/MVP.md'))
 writeFileSync(resolve(out, '.nojekyll'), '')
-applyMarketingAssetCacheBusting(out)
+cacheBustPublishedMarketingHtml(out)
 
 console.log(`pages bundle -> ${out}`)
