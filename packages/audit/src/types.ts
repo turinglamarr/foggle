@@ -28,6 +28,12 @@ export interface WidgetMapping {
 
 export type Verdict = 'defer' | 'split' | 'keep' | 'insufficient-data'
 
+export type WithheldEngagement = 'impressions' | 'interactions' | 'impressions-and-interactions'
+
+export type EngagementPublication =
+  | { readonly status: 'not-published'; readonly missing: WithheldEngagement }
+  | { readonly status: 'position-data-incomplete' }
+
 export interface WidgetReport {
   id: string
   ownBytes: number
@@ -48,6 +54,7 @@ export interface WidgetReport {
   exposure?: number
   bytesPerInteraction?: number
   deadBytes?: number
+  engagementPublication?: EngagementPublication
   verdict: Verdict
   reasons: string[]
 }

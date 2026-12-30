@@ -1,5 +1,5 @@
 import type { LoadMode } from '@foggle/web'
-import type { AuditReport, WidgetReport } from './types.js'
+import type { AuditReport, EngagementPublication, WidgetReport } from './types.js'
 
 export type SuggestionKind = 'split' | 'defer' | 'lazy-load' | 'collect-data' | 'keep'
 export type SuggestionPriority = 'high' | 'medium' | 'low'
@@ -48,6 +48,29 @@ function evidence(widget: WidgetReport): string {
   return `${formatCount(effective)} effective impressions (${formatCount(impressions)} raw)`
 }
 
+const UNPUBLISHED_EVIDENCE: Readonly<Record<EngagementPublication['status'], string>> = {
+  'not-published': 'Usage counts are withheld because fewer than 5 visitors were seen or there were no events',
+  'position-data-incomplete': 'Position data is incomplete, so usage cannot be corrected for placement',
+}
+
+function unpublishedEvidence(widget: WidgetReport): string | undefined {
+  return widget.engagementPublication && UNPUBLISHED_EVIDENCE[widget.engagementPublication.status]
+}
+
+function collectingDataDetail(widget: WidgetReport, timingText: string, bytes: number): string {
+  const unpublished = unpublishedEvidence(widget)
+  if (unpublished) {
+    return `${unpublished}. Load it ${timingText} in the meantime; up to ${formatBytes(bytes)} stays out of the initial load.`
+  }
+  return `Not enough data to justify eager loading (${evidence(widget)} so far). Load it ${timingText} while collecting data; up to ${formatBytes(bytes)} stays out of the initial load.`
+}
+
+function collectDataDetail(widget: WidgetReport, minImpressions: number): string {
+  const unpublished = unpublishedEvidence(widget)
+  if (unpublished) return `${unpublished}. Keep the widget visible and wait for complete usage data before judging it.`
+  return `Only ${evidence(widget)} so far (${minImpressions} effective impressions needed to judge usage). Keep the widget visible and collect more data.`
+}
+
 function loadModeFor(bytes: number, opts: Required<SuggestionOptions>): LoadMode {
   return bytes >= opts.intentBytes ? 'intent' : 'visible'
 }
@@ -77,7 +100,7 @@ function lazySuggestion(
       detail = `After splitting, load it ${timingText} instead of eagerly; up to ${formatBytes(bytes)} stays out of the initial load.`
       break
     case 'insufficient-data':
-      detail = `Not enough data to justify eager loading (${evidence(widget)} so far). Load it ${timingText} while collecting data; up to ${formatBytes(bytes)} stays out of the initial load.`
+      detail = collectingDataDetail(widget, timingText, bytes)
       break
     case 'keep':
       detail = `Engaged widget, but ${formatBytes(bytes)} is large. Load it ${timingText} to protect the initial load.`
@@ -157,7 +180,7 @@ export function suggestWidgets(
         kind: 'collect-data',
         priority: 'medium',
         title: `Collect more data for ${widget.id}`,
-        detail: `Only ${evidence(widget)} so far (${minImpressions} effective impressions needed to judge usage). Keep the widget visible and collect more data.`,
+        detail: collectDataDetail(widget, minImpressions),
         allocatedBytes: bytes,
       })
     } else {
