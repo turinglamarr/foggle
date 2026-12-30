@@ -738,6 +738,11 @@ function liveDispatchEvents(events: readonly Event[]): readonly Event[] {
   return events.filter((event) => event.eventPhase !== Event.NONE)
 }
 
+/** Test-visible snapshot of every tracker dispatch stack, including finished events still retained. */
+export function readActiveDispatchEvents(): readonly Event[] {
+  return activeDispatchStacks.current.flatMap((stack) => stack.events)
+}
+
 const SUPPRESS_ACTIVE_INTERACTION_KEY = Symbol.for('foggle.suppressActiveInteraction')
 
 /** Claims the DOM event currently being dispatched so a synchronous manual call is not also auto-tracked. */
@@ -907,9 +912,14 @@ export function createWebAutoTracker(
     pendingClaims.clear()
   }
 
+  const pruneFinishedDispatchEvents = (): void => {
+    activeDispatchStack.events = liveDispatchEvents(activeDispatchStack.events)
+  }
+
   const flushPendingClaims = (): void => {
     const snapshot = [...pendingClaims]
     snapshot.forEach((claim) => claim.flush())
+    pruneFinishedDispatchEvents()
   }
 
   const resetDwellAccumulator = (): void => {
@@ -1030,7 +1040,7 @@ export function createWebAutoTracker(
     // Two-layer deterministic DOM capture: document capture WeakMap<Event> + window bubble + setTimeout(0) + pagehide
     resolved.events.forEach((eventType) => {
       const captureListener = (event: Event): void => {
-        activeDispatchStack.events = [...activeDispatchStack.events, event]
+        activeDispatchStack.events = [...liveDispatchEvents(activeDispatchStack.events), event]
         if (!hasConsent()) return
         if (claimedDomEvents.has(event)) return
         const target = event.target
@@ -1062,13 +1072,18 @@ export function createWebAutoTracker(
             pendingClaims.delete(claim)
           },
         }
-        claimState.timerId = setTimeout(() => claim.flush(), 0)
+        claimState.timerId = setTimeout(() => {
+          pruneFinishedDispatchEvents()
+          claim.flush()
+        }, 0)
         claimedDomEvents.set(event, claim)
         pendingClaims.add(claim)
       }
 
       const bubbleListener = (event: Event): void => {
-        activeDispatchStack.events = activeDispatchStack.events.filter((activeEvent) => activeEvent !== event)
+        activeDispatchStack.events = liveDispatchEvents(
+          activeDispatchStack.events.filter((activeEvent) => activeEvent !== event),
+        )
         const claim = claimedDomEvents.get(event)
         if (!claim || claim.trackerId !== trackerId) return
         claim.flush()
@@ -1263,9 +1278,8 @@ export function createWebAutoTracker(
   }
 
   const suppressActiveInteractionForTracker = (): void => {
-    const liveEvents = liveDispatchEvents(activeDispatchStack.events)
-    activeDispatchStack.events = liveEvents
-    const activeEvent = liveEvents[liveEvents.length - 1]
+    pruneFinishedDispatchEvents()
+    const activeEvent = activeDispatchStack.events[activeDispatchStack.events.length - 1]
     if (activeEvent === undefined) return
     const claim = claimedDomEvents.get(activeEvent)
     if (claim === undefined) {

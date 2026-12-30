@@ -116,6 +116,34 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
     expect(events[0]?.properties.action).toBe('checkout.stop')
   })
 
+  it('releases finished stopPropagation events from the dispatch stack after fallback and pagehide', async () => {
+    const page = state.page!
+    await page.evaluate(() => {
+      window.dedupKit.mountTracker()
+      document.getElementById('stop-prop-btn')?.addEventListener('click', (event) => {
+        event.stopPropagation()
+      })
+    })
+
+    await page.click('#stop-prop-btn')
+    await page.click('#stop-prop-btn')
+    await page.click('#stop-prop-btn')
+    await page.waitForTimeout(40)
+
+    const afterFallback = await page.evaluate(() =>
+      window.dedupKit.readActiveDispatchEvents().map((event) => event.eventPhase),
+    )
+    expect(afterFallback).toEqual([])
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    const afterPagehide = await page.evaluate(() =>
+      window.dedupKit.readActiveDispatchEvents().map((event) => event.eventPhase),
+    )
+    expect(afterPagehide).toEqual([])
+  })
+
   it('synchronously flushes pending stopPropagation click on pagehide with zero double-emit', async () => {
     const page = state.page!
     await page.evaluate(() => {

@@ -1,4 +1,9 @@
-import { createWebAutoTracker, markManualInteractionForEvent, suppressActiveInteraction } from '../src/autoTrack.js'
+import {
+  createWebAutoTracker,
+  markManualInteractionForEvent,
+  readActiveDispatchEvents,
+  suppressActiveInteraction,
+} from '../src/autoTrack.js'
 import type { WebAutoTrackInteractionPayload } from '../src/autoTrack.js'
 
 const recorded: WebAutoTrackInteractionPayload[] = []
@@ -37,6 +42,7 @@ const dedupKit = {
   markManualInteractionForEvent,
   recordManual,
   suppressActiveInteraction,
+  readActiveDispatchEvents,
   listenerCounts,
   events: () => [...recorded],
   clear: () => {
