@@ -196,7 +196,7 @@ const checks = [
     },
   ],
   [
-    'submit and change are recorded and do not change the order',
+    'submit is recorded and change does not change the order',
     async () => {
       const page = await openFreshDemo()
       const help = widgetIn(page, 'help.link')
@@ -210,7 +210,9 @@ const checks = [
       await input.fill('hello')
       await input.press('Tab')
       await page.waitForTimeout(800)
-      assert.ok(await recorded(page, 'help.link', 'change'))
+      // Choice B rich defaults capture click, keydown, and submit. Change stays
+      // activity that must not move rank, and it is not in the default event list.
+      assert.equal(await recorded(page, 'help.link', 'change'), false)
       assert.equal(await feedOrder(page), afterOpen)
       await input.fill('again')
       await help.locator('form.help-compose').evaluate((form) => form.requestSubmit())

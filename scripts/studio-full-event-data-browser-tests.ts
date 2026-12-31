@@ -291,6 +291,11 @@ export function describeFullEventData(published: PublishedStudio): void {
 
     it('opens the full payload from an Overview recent event', async () => {
       await withStudio(published, async (page) => {
+        // Full rich autoTrack records live demo events on load. Overview shows
+        // only the five newest events, so restore the seeded fixture and open
+        // Overview before those live events push the seeded row off the list.
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await page.getByRole('navigation', { name: 'Studio sections' }).waitFor()
         await openSection(page, 'Overview')
         const recent = page.locator('section[aria-label="Recent events"]')
         const row = recent.getByRole('listitem').filter({ hasText: 'seeded-rich-source' })

@@ -663,7 +663,7 @@ const DemoSurface = memo(function DemoSurface({
         flushIntervalMs={300}
         source={manualSource}
         loadWidget={loadWidget}
-        autoTrack={{ keyboard: true, interactionDetail: true, coarseEnvironment: true, dependencyCalls: false, dwellTiming: false, events: ['change', 'submit'] }}
+        autoTrack={true}
       >
         <SummaryStrip />
         <div className={workspaceClass}>
