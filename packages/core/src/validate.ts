@@ -77,11 +77,20 @@ export function isSafePropertyKey(key: string): boolean {
   return PROPERTY_KEY.test(key)
 }
 
+function isSafeHierarchy(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 8 &&
+    value.every((item) => typeof item === 'string' && item.length > 0 && utf8Bytes(item) <= 64 && !UNSAFE_TEXT.test(item))
+  )
+}
+
 export function isFogglePrimitive(value: unknown): value is FogglePrimitive {
   if (value === null) return true
   if (typeof value === 'boolean') return true
   if (typeof value === 'number') return Number.isFinite(value)
-  if (typeof value !== 'string') return false
+  if (typeof value !== 'string') return isSafeHierarchy(value)
   if (utf8Bytes(value) > MAX_STRING_BYTES) return false
   return !UNSAFE_TEXT.test(value)
 }
@@ -91,7 +100,8 @@ function keptProperty(
   value: unknown,
 ): readonly [string, FogglePrimitive] | undefined | 'reject' {
   if (!isSafePropertyKey(key)) return undefined
-  if (!isFogglePrimitive(value)) return 'reject'
+  if (key === 'page_hierarchy') return isSafeHierarchy(value) ? [key, value] : 'reject'
+  if (Array.isArray(value) || !isFogglePrimitive(value)) return 'reject'
   return [key, value]
 }
 

@@ -41,7 +41,10 @@ import {
   suppressActiveInteraction,
   resolveProfile,
   createWebAutoTracker,
+  describeBrowserAmbientContext,
   describeWidget,
+  enrichStudioEventProperties,
+  fitEventProperties,
   normalizePagePathForTelemetry,
   redactWebEvent,
 } from '@foggle/web'
@@ -166,6 +169,12 @@ const ALLOWED_INTERACTION_META_KEYS: ReadonlySet<string> = new Set([
   'dwell_duration_bucket',
   'scroll_depth_percent_bucket',
   'referrer_origin',
+  'event_name',
+  'object',
+  'object_detail',
+  'ui_object_detail',
+  'ui_access_point',
+  'page_hierarchy',
   'url',
   'key',
 ])
@@ -252,8 +261,17 @@ function cleanedInteractionUrl(value: string): string | undefined {
   return cleanedMetaString(sanitized)
 }
 
+function pageHierarchyMetaValue(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  if (value.length < 1 || value.length > 8) return undefined
+  const items = value.map((item) => (typeof item === 'string' ? cleanedMetaString(item) : undefined))
+  if (items.some((item) => item === undefined)) return undefined
+  return items as readonly string[]
+}
+
 function primitiveMetaValue(key: string, value: unknown): FogglePrimitive | undefined {
   if (key === 'key') return allowedInteractionKey(value)
+  if (key === 'page_hierarchy') return pageHierarchyMetaValue(value)
   if (typeof value === 'boolean') return value
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value !== 'string') return undefined
@@ -364,9 +382,14 @@ function emitWebEvent(
     properties?: Record<string, FogglePrimitive>
     sampleRate?: number
     redacted?: readonly string[]
+    previousPath?: string
   },
 ): void {
-  const normalizedProperties = withNormalizedRoute(input.properties)
+  const ambient = describeBrowserAmbientContext(input.previousPath)
+  const enrichedProperties = fitEventProperties(
+    enrichStudioEventProperties(input.event, withNormalizedRoute(input.properties), ambient),
+  )
+  const normalizedProperties = withNormalizedRoute(enrichedProperties)
   const draft = redactWebEvent(
     {
       id: 'e_pending',
@@ -840,9 +863,23 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   }, [emitter])
 
   const [route, setRoute] = useState(() => source.getLocation().pathname)
+  const previousPathRef = useRef<string | undefined>(undefined)
+  const currentPathRef = useRef(normalizePagePathForTelemetry(source.getLocation().pathname))
   useEffect(() => {
+    const nextPath = normalizePagePathForTelemetry(source.getLocation().pathname)
+    if (nextPath !== currentPathRef.current) {
+      previousPathRef.current = currentPathRef.current
+      currentPathRef.current = nextPath
+    }
     setRoute(source.getLocation().pathname)
-    return source.subscribe(() => setRoute(source.getLocation().pathname))
+    return source.subscribe(() => {
+      const subscribedPath = normalizePagePathForTelemetry(source.getLocation().pathname)
+      if (subscribedPath !== currentPathRef.current) {
+        previousPathRef.current = currentPathRef.current
+        currentPathRef.current = subscribedPath
+      }
+      setRoute(source.getLocation().pathname)
+    })
   }, [source])
 
   // A navigation event is a page-view signal, not a profile event. Re-resolving
@@ -856,6 +893,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       event: '$navigation',
       user: eventUserRef.current,
       session: sessionRef.current,
+      previousPath: previousPathRef.current,
       properties: compactWebProperties({
         route,
         profile: navigationProfile.current.profile,
@@ -899,6 +937,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$impression',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
@@ -940,6 +979,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$interaction',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         ...(redacted && redacted.length > 0 ? { redacted } : {}),
         properties: boundInteractionProperties(
@@ -1000,6 +1040,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$interaction',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           ...flatInteractionMeta(meta),
@@ -1024,6 +1065,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$load',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
@@ -1050,6 +1092,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$error',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
@@ -1073,6 +1116,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$vital',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         properties: compactWebProperties({
           metric: snapshot.name,
           value: snapshot.value,
@@ -1121,6 +1165,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
             event: '$interaction',
             user: eventUserRef.current,
             session: sessionRef.current,
+            previousPath: previousPathRef.current,
             ...(payload.owner ? { owner: payload.owner } : {}),
             ...(payload.redacted.length > 0 ? { redacted: payload.redacted } : {}),
             properties: boundInteractionProperties(
@@ -1141,6 +1186,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
             event,
             user: eventUserRef.current,
             session: envelope?.session ?? sessionRef.current,
+            previousPath: previousPathRef.current,
             properties,
           }),
         readEventConsent: () => readEventConsent(autoTrackWiring.current.emitter),

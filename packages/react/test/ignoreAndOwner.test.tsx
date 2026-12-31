@@ -218,7 +218,7 @@ describe('<FoggleIgnore> slot suppression and dwell reset', () => {
       await new Promise((resolve) => setTimeout(resolve, 40))
     })
     const afterResetClicks = sink.events.filter(
-      (event) => event.event === '$interaction' && event.properties?.action === 'checkout.after-reset',
+      (event) => event.event === '$interaction' && event.properties?.object_detail === 'checkout.after-reset',
     )
     expect(afterResetClicks).toHaveLength(1)
     await act(async () => {

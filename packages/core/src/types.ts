@@ -1,4 +1,4 @@
-export type FogglePrimitive = string | number | boolean | null
+export type FogglePrimitive = string | number | boolean | null | readonly string[]
 
 export interface FoggleEventV2 {
   id: string

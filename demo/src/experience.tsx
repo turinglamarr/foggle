@@ -367,7 +367,23 @@ function vitalDetails(event: WebEventView): string[] {
   return event.rating ? [reading, event.rating] : [reading]
 }
 
-function eventDetails(event: WebEventView): string[] {
+function interactionIdentityDetails(event: FoggleEvent): string[] {
+  const properties = event.properties
+  const eventName = typeof properties?.event_name === 'string' ? properties.event_name : undefined
+  const role = typeof properties?.role === 'string' ? properties.role : undefined
+  const accessibleLabel =
+    typeof properties?.ui_object_detail === 'string'
+      ? properties.ui_object_detail
+      : typeof properties?.accessible_label === 'string'
+        ? properties.accessible_label
+        : undefined
+  const pagePath = typeof properties?.page_path === 'string' ? properties.page_path : undefined
+  return [eventName, role, accessibleLabel, pagePath].filter(
+    (part): part is string => part !== undefined && part.length > 0,
+  )
+}
+
+function eventDetails(event: WebEventView, stored: FoggleEvent): string[] {
   const parts: string[] = []
   if (event.position !== undefined) parts.push(`pos ${event.position}`)
   if (event.loadMode) parts.push(`load ${event.loadMode}`)
@@ -375,12 +391,13 @@ function eventDetails(event: WebEventView): string[] {
   if (event.loadMs !== undefined) parts.push(`${event.loadMs} ms`)
   parts.push(...vitalDetails(event))
   if (event.kind === 'interaction' && event.interactionType) parts.push(event.interactionType)
+  parts.push(...interactionIdentityDetails(stored))
   return parts
 }
 
 const EventRow = memo(function EventRow({ event }: { event: FoggleEvent }) {
   const view = toWebEventView(event)
-  const details = eventDetails(view)
+  const details = eventDetails(view, event)
   return (
     <li className="event-item">
       <div className="event-top">

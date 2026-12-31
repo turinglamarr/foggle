@@ -56,6 +56,32 @@ const SUMMARY_PROPERTY_KEYS: ReadonlySet<string> = new Set([
 
 export const METADATA_PREVIEW_LIMIT = 3
 
+const INTERACTION_IDENTITY_KEYS: readonly string[] = [
+  'event_name',
+  'object',
+  'action',
+  'object_detail',
+  'ui_object_detail',
+  'ui_access_point',
+  'page_hierarchy',
+  'accessible_label',
+  'role',
+  'element',
+  'input_type',
+  'page_title',
+  'page_url',
+  'page_path',
+  'previous_path',
+  'referrer_origin',
+  'browser_family',
+  'browser_major_version',
+  'platform',
+  'mobile',
+  'device_class',
+  'viewport_bucket',
+  'locale',
+]
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -92,10 +118,19 @@ export function envelopeFields(event: FoggleEventV2): readonly PayloadEntry[] {
   return entriesOf(event as unknown as Record<string, unknown>).map(envelopeEntry).toSorted(compareEnvelopeFields)
 }
 
+function identityRank(name: string): number {
+  const rank = INTERACTION_IDENTITY_KEYS.indexOf(name)
+  return rank === -1 ? INTERACTION_IDENTITY_KEYS.length : rank
+}
+
+function compareMetadataFields(left: PayloadEntry, right: PayloadEntry): number {
+  return identityRank(left.name) - identityRank(right.name)
+}
+
 export function metadataFields(event: FoggleEventV2): readonly PayloadEntry[] {
   const properties: unknown = event.properties
   if (!isRecord(properties)) return []
-  return entriesOf(properties)
+  return entriesOf(properties).toSorted(compareMetadataFields)
 }
 
 export function countPayloadFields(event: FoggleEventV2): number {

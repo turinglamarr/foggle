@@ -1,9 +1,14 @@
+/**
+ * @vitest-environment happy-dom
+ */
 import { describe, expect, it } from 'vitest'
 import {
   classifyDwellDurationBucket,
   classifyScrollDepthBucket,
   describeCoarseEnvironment,
+  describeEventTaxonomy,
   describeInteractionWithRedaction,
+  enrichStudioEventProperties,
   normalizePagePathForTelemetry,
   resolveAutoTrack,
   sanitizePageUrl,
@@ -90,12 +95,37 @@ describe('resolveAutoTrack, F02 coarse environment, F05 masking, and F08 buckets
     expect(env).toEqual({
       device_class: 'mobile',
       operating_system_family: 'ios',
+      platform: 'ios',
       browser_family: 'safari',
+      mobile: true,
       viewport_bucket: 'xs',
       locale: 'en-US',
       timezone: 'America/Chicago',
       page_url: 'https://app.example.com/home',
+      page_path: '/home',
     })
+    expect(env).not.toHaveProperty('userAgent')
+    expect(env).not.toHaveProperty('viewport')
+  })
+
+  it('captures privacy-safe page title, referrer origin, and previous path', () => {
+    const env = describeCoarseEnvironment({
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+      language: 'en-US',
+      viewport: { width: 1280, height: 800 },
+      url: 'https://app.example.com/studio/?token=secret#frag',
+      title: 'Studio Lab jane@example.com',
+      referrer: 'https://partner.example.com/private/reset/abc123?tok=1#h',
+      previousPath: '/users/jane.doe@example.com/orders',
+    })
+    expect(env.page_title).toBe('Studio Lab [redacted]')
+    expect(env.referrer_origin).toBe('https://partner.example.com')
+    expect(env.previous_path).toBe('/users/:identifier/orders')
+    expect(env.page_path).toBe('/studio')
+    expect(env.browser_major_version).toBe('126')
+    expect(env.mobile).toBe(false)
+    expect(String(env.page_url).includes('?')).toBe(false)
+    expect(String(env.page_url).includes('#')).toBe(false)
   })
 
   it('scrubs data-foggle-label when it contains PII and drops invalid roles/actions', () => {
@@ -107,7 +137,7 @@ describe('resolveAutoTrack, F02 coarse environment, F05 masking, and F08 buckets
     }
     const result = describeInteractionWithRedaction(target)
     expect(result).toEqual({
-      properties: { source: 'auto', element: 'button', accessible_label: '[redacted]' },
+      properties: { source: 'auto', element: 'button', role: 'button', accessible_label: '[redacted]' },
       redacted: ['accessible_label'],
     })
     expect(classifyDwellDurationBucket(45_000)).toBe('30_to_120s')
@@ -138,5 +168,206 @@ describe('Pass 2 redaction regressions', () => {
     expect(disguisedResult.error_message).not.toContain('token=abc')
     expect(fullwidthResult.error_message).not.toContain('secret')
     expect(fullwidthResult.error_message).not.toContain('token=abc')
+  })
+})
+
+function mountMarkup(markup: string): HTMLElement {
+  document.body.innerHTML = markup
+  return document.body
+}
+
+function requireElement(root: ParentNode, selector: string): Element {
+  const found = root.querySelector(selector)
+  if (found === null) throw new Error(`Missing test element ${selector}`)
+  return found
+}
+
+function emittedKeys(properties: Record<string, unknown>): readonly string[] {
+  return Object.keys(properties)
+}
+
+describe('accessible name and semantic role resolution', () => {
+  it('reads aria-label, aria-labelledby, label for, title, alt, and visible text', () => {
+    const root = mountMarkup(`
+      <button id="aria" type="button" aria-label="Open wallet">ignored visible</button>
+      <span id="labelled-by-text">Move money</span>
+      <button id="labelled-by" type="button" aria-labelledby="labelled-by-text"></button>
+      <label for="account-name">Account name</label>
+      <input id="account-name" />
+      <button id="titled" type="button" title="Dismiss confirmation"></button>
+      <img id="portrait" alt="Maya Chen" />
+      <button id="visible" type="button">Redeem points</button>
+    `)
+
+    expect(describeInteractionWithRedaction(requireElement(root, '#aria')).properties).toMatchObject({
+      element: 'button',
+      role: 'button',
+      accessible_label: 'Open wallet',
+    })
+    expect(describeInteractionWithRedaction(requireElement(root, '#labelled-by')).properties.accessible_label).toBe(
+      'Move money',
+    )
+    expect(describeInteractionWithRedaction(requireElement(root, '#account-name')).properties).toMatchObject({
+      element: 'input',
+      role: 'textbox',
+      accessible_label: 'Account name',
+    })
+    expect(describeInteractionWithRedaction(requireElement(root, '#titled')).properties.accessible_label).toBe(
+      'Dismiss confirmation',
+    )
+    expect(describeInteractionWithRedaction(requireElement(root, '#portrait')).properties.accessible_label).toBe(
+      'Maya Chen',
+    )
+    expect(describeInteractionWithRedaction(requireElement(root, '#visible')).properties.accessible_label).toBe(
+      'Redeem points',
+    )
+  })
+
+  it('uses an explicit role and an implicit HTML role', () => {
+    const root = mountMarkup(`
+      <div id="tab" role="tab">Overview</div>
+      <a id="help" href="#widget-help">Need a hand?</a>
+      <select id="plan"><option>Pro</option></select>
+    `)
+    expect(describeInteractionWithRedaction(requireElement(root, '#tab')).properties).toMatchObject({
+      element: 'div',
+      role: 'tab',
+      accessible_label: 'Overview',
+    })
+    expect(describeInteractionWithRedaction(requireElement(root, '#help')).properties).toMatchObject({
+      element: 'a',
+      role: 'link',
+      accessible_label: 'Need a hand?',
+    })
+    expect(describeInteractionWithRedaction(requireElement(root, '#plan')).properties.role).toBe('combobox')
+  })
+
+  it('resolves a nested div, span, svg, or path to the interactive ancestor name and role', () => {
+    const root = mountMarkup(`
+      <button id="save" type="button">
+        <div id="save-div"><span id="save-span">Save changes</span></div>
+      </button>
+      <div id="billing-tab" role="tab" aria-label="Billing">
+        <div id="tab-child">icon</div>
+      </div>
+      <button id="icon-button" type="button" aria-label="Previous offer">
+        <svg id="icon-svg"><title>Previous offer</title><path id="icon-path" d="M0 0"></path></svg>
+      </button>
+    `)
+
+    expect(describeInteractionWithRedaction(requireElement(root, '#save-div')).properties).toMatchObject({
+      element: 'button',
+      role: 'button',
+      accessible_label: 'Save changes',
+    })
+    expect(describeInteractionWithRedaction(requireElement(root, '#save-span')).properties.accessible_label).toBe(
+      'Save changes',
+    )
+    expect(describeInteractionWithRedaction(requireElement(root, '#tab-child')).properties).toMatchObject({
+      element: 'div',
+      role: 'tab',
+      accessible_label: 'Billing',
+    })
+    expect(describeInteractionWithRedaction(requireElement(root, '#icon-path')).properties).toMatchObject({
+      element: 'button',
+      role: 'button',
+      accessible_label: 'Previous offer',
+    })
+  })
+
+  it('redacts PII in accessible labels and never leaks input values or masked text', () => {
+    const root = mountMarkup(`
+      <button id="email-button" type="button" aria-label="Email jane@example.com"></button>
+      <button id="card-button" type="button">Pay 4111 1111 1111 1111</button>
+      <button id="token-button" type="button" title="Bearer abcdefghijklmnopqrstuvwxyz1234"></button>
+      <label for="secret-email">Work email</label>
+      <input id="secret-email" value="jane@example.com" />
+      <button id="masked-button" type="button">
+        Pay now
+        <span data-foggle-mask="true">jane@example.com</span>
+        <span data-foggle-ignore="true">secret token abcdef</span>
+      </button>
+      <span id="ignored-label" data-foggle-ignore="true">Hidden heading</span>
+      <button id="ignored-labelled-by" type="button" aria-labelledby="ignored-label">Visible fallback</button>
+    `)
+
+    const email = describeInteractionWithRedaction(requireElement(root, '#email-button'))
+    expect(email.properties.accessible_label).toBe('[redacted]')
+    expect(email.redacted).toEqual(['accessible_label'])
+    expect(JSON.stringify(email)).not.toContain('jane@example.com')
+
+    const card = describeInteractionWithRedaction(requireElement(root, '#card-button'))
+    expect(card.properties.accessible_label).toBe('[redacted]')
+    expect(JSON.stringify(card)).not.toContain('4111')
+
+    const token = describeInteractionWithRedaction(requireElement(root, '#token-button'))
+    expect(token.properties.accessible_label).toBe('[redacted]')
+
+    const input = describeInteractionWithRedaction(requireElement(root, '#secret-email'))
+    expect(input.properties.accessible_label).toBe('Work email')
+    expect(JSON.stringify(input)).not.toContain('jane@example.com')
+
+    const masked = describeInteractionWithRedaction(requireElement(root, '#masked-button'))
+    expect(masked.properties.accessible_label).toBe('Pay now')
+    expect(JSON.stringify(masked)).not.toContain('jane@example.com')
+    expect(JSON.stringify(masked)).not.toContain('secret token')
+
+    expect(
+      describeInteractionWithRedaction(requireElement(root, '#ignored-labelled-by')).properties.accessible_label,
+    ).toBe('Visible fallback')
+  })
+
+  it('emits no CSS or XPath selector fields', () => {
+    const root = mountMarkup(`<button id="plain" type="button">Continue</button>`)
+    const result = describeInteractionWithRedaction(requireElement(root, '#plain'))
+    expect(emittedKeys(result.properties)).toEqual(['source', 'element', 'role', 'accessible_label'])
+    expect(result.properties).not.toHaveProperty('selector')
+    expect(result.properties).not.toHaveProperty('css')
+    expect(result.properties).not.toHaveProperty('xpath')
+    expect(result.properties).not.toHaveProperty('path')
+    expect(JSON.stringify(result)).not.toMatch(/nth-child|\/\/|querySelector/)
+  })
+})
+
+describe('event taxonomy spine and studio enrichment', () => {
+  it('emits the seven taxonomy fields with a past-tense action and normalized hierarchy', () => {
+    const taxonomy = describeEventTaxonomy({
+      event: '$interaction',
+      interactionType: 'click',
+      widget: 'wallet.balance',
+      role: 'button',
+      element: 'button',
+      actionToken: 'wallet.transfer',
+      accessibleLabel: 'Transfer',
+      accessPoint: 'main',
+      route: '/users/jane.doe@example.com/orders',
+    })
+    expect(taxonomy.event_name).toBe('wallet_balance_clicked')
+    expect(taxonomy.object).toBe('wallet.balance')
+    expect(taxonomy.action).toBe('clicked')
+    expect(taxonomy.object_detail).toBe('wallet.transfer')
+    expect(taxonomy.ui_object_detail).toBe('Transfer')
+    expect(taxonomy.ui_access_point).toBe('main')
+    expect(taxonomy.page_hierarchy).toEqual(['users', ':identifier', 'orders'])
+    expect(taxonomy).not.toHaveProperty('context')
+  })
+
+  it('keeps taxonomy action past-tense when enriching a token action', () => {
+    const enriched = enrichStudioEventProperties(
+      '$interaction',
+      {
+        widget: 'wallet.balance',
+        interaction_type: 'click',
+        action: 'wallet.open',
+        accessible_label: 'Open wallet',
+        route: '/wallet',
+      },
+      { page_path: '/wallet', page_title: 'Wallet' },
+    )
+    expect(enriched.action).toBe('clicked')
+    expect(enriched.object_detail).toBe('wallet.open')
+    expect(enriched.event_name).toBe('wallet_balance_clicked')
+    expect(enriched.page_title).toBe('Wallet')
+    expect(enriched).not.toHaveProperty('context')
   })
 })

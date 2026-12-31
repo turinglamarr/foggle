@@ -19,7 +19,17 @@ import {
   scrubSensitiveText,
   stripInvisibleCharacters,
 } from './redact.js'
+import {
+  resolveAccessibleLabel,
+  resolveAccessPoint,
+  resolveInteractiveOwner,
+  resolveSemanticRole,
+} from './accessibleName.js'
+import { describeEventTaxonomy, enrichStudioEventProperties } from './eventTaxonomy.js'
+import type { InteractionTarget } from './accessibleName.js'
 import type { LocationSource } from './types.js'
+
+export type { InteractionTarget }
 
 export interface AutoTrackInteractionDetailOptions {
   readonly elementStructure?: boolean
@@ -102,12 +112,6 @@ export interface ResolvedAutoTrack {
   readonly registeredRouteTemplates?: readonly string[]
 }
 
-export interface InteractionTarget {
-  readonly tagName: string
-  getAttribute(name: string): string | null
-  closest(selector: string): InteractionTarget | null
-}
-
 export interface EnvironmentInput {
   readonly userAgent?: string
   readonly platform?: string
@@ -115,6 +119,12 @@ export interface EnvironmentInput {
   readonly timezone?: string
   readonly viewport?: { readonly width: number; readonly height: number }
   readonly url?: string
+  readonly title?: string
+  readonly referrer?: string
+  readonly previousPath?: string
+  readonly userAgentMobile?: boolean
+  readonly userAgentPlatform?: string
+  readonly userAgentBrands?: readonly { readonly brand: string; readonly version: string }[]
 }
 
 export interface WidgetDescriptorInput {
@@ -178,6 +188,7 @@ const ALLOWED_ARIA_ROLES: ReadonlySet<string> = new Set([
   'combobox',
   'dialog',
   'gridcell',
+  'heading',
   'link',
   'listbox',
   'menu',
@@ -210,8 +221,6 @@ const ACTION_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_.:-]{0,63}$/
 const TAG_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
 const SENSITIVE_INPUT_TYPES: ReadonlySet<string> = new Set(['password', 'email', 'tel', 'hidden'])
 const SENSITIVE_AUTOCOMPLETE_VALUES: ReadonlySet<string> = new Set(['one-time-code', 'current-password'])
-const FORM_CONTROL_TAGS: ReadonlySet<string> = new Set(['input', 'textarea', 'select'])
-const ACTIVATION_OWNER = 'button, a[href], [role], [data-action], [data-foggle-label]'
 const NATIVE_ACTIVATION = 'button, a[href], input, select, textarea, summary'
 const IGNORE_SELECTOR = '[data-foggle-ignore]'
 const MASK_SELECTOR = '[data-foggle-mask], [data-foggle-redact]'
@@ -518,6 +527,64 @@ function classifyBrowserFamily(userAgent: string): string {
   return 'other'
 }
 
+function brandMajorVersion(
+  brands: readonly { readonly brand: string; readonly version: string }[] | undefined,
+): string | undefined {
+  if (brands === undefined) return undefined
+  const preferred = brands.find((entry) => {
+    const brand = entry.brand.toLowerCase()
+    return brand !== 'chromium' && !brand.includes('not') && entry.version.length > 0
+  })
+  if (preferred === undefined) return undefined
+  return clipUtf8Bytes(preferred.version.split('.', 1)[0] ?? preferred.version, 8)
+}
+
+function classifyBrowserMajorVersion(
+  userAgent: string,
+  brands: readonly { readonly brand: string; readonly version: string }[] | undefined,
+): string | undefined {
+  const fromBrands = brandMajorVersion(brands)
+  if (fromBrands !== undefined) return fromBrands
+  const matched = userAgent.match(/(?:Edg|Chrome|CriOS|Firefox|Version)\/(\d+)/)
+  if (matched === null) return undefined
+  return matched[1]
+}
+
+function coarsePlatform(userAgent: string, platform: string, userAgentPlatform: string | undefined): string {
+  if (userAgentPlatform && userAgentPlatform.trim().length > 0) {
+    return classifyOperatingSystemFamily(userAgent, userAgentPlatform)
+  }
+  return classifyOperatingSystemFamily(userAgent, platform)
+}
+
+function classifyMobile(
+  userAgent: string,
+  viewportWidth: number | undefined,
+  userAgentMobile: boolean | undefined,
+): boolean {
+  if (userAgentMobile !== undefined) return userAgentMobile
+  return classifyDeviceClass(userAgent, viewportWidth) === 'mobile'
+}
+
+function sanitizedPageTitle(title: string | undefined): string | undefined {
+  if (title === undefined) return undefined
+  const scrubbed = scrubSensitiveText(stripInvisibleCharacters(title).trim())
+  if (scrubbed.value.length === 0) return undefined
+  return clipUtf8Bytes(scrubbed.value, 128)
+}
+
+function pagePathFromUrl(
+  rawUrl: string | undefined,
+  registeredRouteTemplates: readonly string[] | undefined,
+): string | undefined {
+  if (rawUrl === undefined) return undefined
+  try {
+    return normalizePagePathForTelemetry(new URL(rawUrl).pathname, registeredRouteTemplates)
+  } catch {
+    return normalizePagePathForTelemetry(rawUrl, registeredRouteTemplates)
+  }
+}
+
 function classifyOperatingSystemFamily(userAgent: string, platform: string): string {
   const combined = `${userAgent} ${platform}`.toLowerCase()
   if (combined.includes('iphone') || combined.includes('ipad') || combined.includes('ios')) return 'ios'
@@ -558,7 +625,7 @@ export function stripQuery(url: string): string {
 
 /**
  * F02 privacy-safe coarse environment descriptor.
- * Never emits raw userAgent, platform, or exact pixel viewport strings.
+ * Never emits raw userAgent, raw platform strings, query, hash, or exact pixel viewport.
  */
 export function describeCoarseEnvironment(
   input: EnvironmentInput,
@@ -585,18 +652,82 @@ export function describeCoarseEnvironment(
     includeUrl && input.url
       ? sanitizePageUrl(input.url, urlOptions?.allowedQueryParameters, urlOptions?.registeredRouteTemplates)
       : undefined
+  const pagePath = includeUrl ? pagePathFromUrl(input.url, urlOptions?.registeredRouteTemplates) : undefined
+  const pageTitle = includeUrl ? sanitizedPageTitle(input.title) : undefined
+  const referrerOrigin = includeUrl && input.referrer ? sanitizeReferrerOrigin(input.referrer) : undefined
+  const previousPath =
+    includeUrl && input.previousPath
+      ? normalizePagePathForTelemetry(input.previousPath, urlOptions?.registeredRouteTemplates)
+      : undefined
+  const browserMajorVersion = includeBrowser
+    ? classifyBrowserMajorVersion(userAgent, input.userAgentBrands)
+    : undefined
+  const coarseOs =
+    includeOs && (userAgent || platform || input.userAgentPlatform)
+      ? coarsePlatform(userAgent, platform, input.userAgentPlatform)
+      : undefined
 
   return {
     ...(includeDeviceClass ? { device_class: classifyDeviceClass(userAgent, viewportWidth) } : {}),
-    ...(includeOs && (userAgent || platform)
-      ? { operating_system_family: classifyOperatingSystemFamily(userAgent, platform) }
-      : {}),
+    ...(coarseOs ? { operating_system_family: coarseOs, platform: coarseOs } : {}),
     ...(includeBrowser && userAgent ? { browser_family: classifyBrowserFamily(userAgent) } : {}),
+    ...(browserMajorVersion ? { browser_major_version: browserMajorVersion } : {}),
+    ...(includeDeviceClass ? { mobile: classifyMobile(userAgent, viewportWidth, input.userAgentMobile) } : {}),
     ...(includeViewport ? { viewport_bucket: classifyViewportBucket(viewportWidth) } : {}),
     ...(locale ? { locale } : {}),
     ...(timezone ? { timezone } : {}),
     ...(pageUrl ? { page_url: pageUrl } : {}),
+    ...(pagePath ? { page_path: pagePath } : {}),
+    ...(pageTitle ? { page_title: pageTitle } : {}),
+    ...(referrerOrigin ? { referrer_origin: referrerOrigin } : {}),
+    ...(previousPath ? { previous_path: previousPath } : {}),
   }
+}
+
+export function readBrowserEnvironment(): EnvironmentInput {
+  if (typeof navigator === 'undefined') return {}
+  const browserNavigator = navigator as Navigator & {
+    userAgentData?: {
+      platform?: string
+      mobile?: boolean
+      brands?: readonly { readonly brand: string; readonly version: string }[]
+    }
+  }
+  const timezone = attemptSafely(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const userAgentData = browserNavigator.userAgentData
+  return {
+    userAgent: browserNavigator.userAgent,
+    platform: userAgentData?.platform ?? browserNavigator.platform,
+    language: browserNavigator.language,
+    ...(userAgentData?.mobile !== undefined ? { userAgentMobile: userAgentData.mobile } : {}),
+    ...(userAgentData?.platform ? { userAgentPlatform: userAgentData.platform } : {}),
+    ...(userAgentData?.brands ? { userAgentBrands: userAgentData.brands } : {}),
+    ...(timezone ? { timezone } : {}),
+    ...(typeof document !== 'undefined' ? { title: document.title, referrer: document.referrer } : {}),
+    ...(typeof window !== 'undefined'
+      ? {
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          url: window.location.href,
+        }
+      : {}),
+  }
+}
+
+export function describeBrowserAmbientContext(
+  previousPath?: string,
+  urlOptions?: {
+    readonly allowedQueryParameters?: readonly string[]
+    readonly registeredRouteTemplates?: readonly string[]
+  },
+): Record<string, FogglePrimitive> {
+  return describeCoarseEnvironment(
+    {
+      ...readBrowserEnvironment(),
+      ...(previousPath ? { previousPath } : {}),
+    },
+    {},
+    urlOptions,
+  )
 }
 
 /** Backward-compatible alias for describeCoarseEnvironment. */
@@ -606,12 +737,6 @@ function normalizeActionToken(rawAction: string | null): string | undefined {
   if (!rawAction) return undefined
   const cleaned = stripInvisibleCharacters(rawAction).trim().toLowerCase()
   return ACTION_TOKEN_PATTERN.test(cleaned) ? cleaned : undefined
-}
-
-function normalizeAriaRole(rawRole: string | null): string | undefined {
-  if (!rawRole) return undefined
-  const cleaned = stripInvisibleCharacters(rawRole).trim().toLowerCase()
-  return ALLOWED_ARIA_ROLES.has(cleaned) ? cleaned : undefined
 }
 
 function normalizeInputType(owner: InteractionTarget): string | undefined {
@@ -632,20 +757,12 @@ function resolveActionName(
   return matched ? normalizeActionToken(matched[1]) : undefined
 }
 
-function resolveExplicitLabel(
+function resolveInteractionLabel(
   owner: InteractionTarget,
   detailOptions: AutoTrackInteractionDetailOptions,
 ): { readonly label?: string; readonly redactedLabel: boolean } {
   if (detailOptions.accessibleLabel === false) return { redactedLabel: false }
-  const tag = owner.tagName.toLowerCase()
-  if (FORM_CONTROL_TAGS.has(tag)) return { redactedLabel: false }
-  const rawLabel = owner.getAttribute('data-foggle-label')
-  if (!rawLabel) return { redactedLabel: false }
-  const scrubbed = scrubSensitiveText(rawLabel)
-  if (scrubbed.redacted) return { label: '[redacted]', redactedLabel: true }
-  const maxBytes = detailOptions.maximumLabelBytes ?? 64
-  const clipped = clipUtf8Bytes(scrubbed.value.trim(), maxBytes)
-  return clipped.length > 0 ? { label: clipped, redactedLabel: false } : { redactedLabel: false }
+  return resolveAccessibleLabel(owner, detailOptions.maximumLabelBytes ?? 64)
 }
 
 export interface DescribedInteractionResult {
@@ -669,14 +786,14 @@ export function describeInteractionWithRedaction(
       redacted: ['dom_redacted'],
     }
   }
-  const owner = target.closest(ACTIVATION_OWNER) ?? target
+  const owner = resolveInteractiveOwner(target)
   const rawTag = owner.tagName.toLowerCase()
   const element = TAG_NAME_PATTERN.test(rawTag) ? rawTag : 'element'
   const includeStructure = detailOptions.elementStructure !== false
-  const role = includeStructure ? normalizeAriaRole(owner.getAttribute('role')) : undefined
+  const role = includeStructure ? resolveSemanticRole(owner, ALLOWED_ARIA_ROLES) : undefined
   const action = includeStructure ? resolveActionName(target, owner, actions) : undefined
   const inputType = includeStructure ? normalizeInputType(owner) : undefined
-  const explicitLabel = resolveExplicitLabel(owner, detailOptions)
+  const accessibleLabel = resolveInteractionLabel(owner, detailOptions)
 
   return {
     properties: {
@@ -685,9 +802,9 @@ export function describeInteractionWithRedaction(
       ...(role ? { role } : {}),
       ...(action ? { action } : {}),
       ...(inputType ? { input_type: inputType } : {}),
-      ...(explicitLabel.label ? { accessible_label: explicitLabel.label } : {}),
+      ...(accessibleLabel.label ? { accessible_label: accessibleLabel.label } : {}),
     },
-    redacted: explicitLabel.redactedLabel ? ['accessible_label'] : [],
+    redacted: accessibleLabel.redactedLabel ? ['accessible_label'] : [],
   }
 }
 
@@ -807,24 +924,6 @@ export interface WebAutoTracker {
   suppressActiveInteraction(): void
 }
 
-function readBrowserEnvironment(): EnvironmentInput {
-  if (typeof navigator === 'undefined') return {}
-  const browserNavigator = navigator as Navigator & { userAgentData?: { platform?: string } }
-  const timezone = attemptSafely(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
-  return {
-    userAgent: browserNavigator.userAgent,
-    platform: browserNavigator.userAgentData?.platform ?? browserNavigator.platform,
-    language: browserNavigator.language,
-    ...(timezone ? { timezone } : {}),
-    ...(typeof window !== 'undefined'
-      ? {
-          viewport: { width: window.innerWidth, height: window.innerHeight },
-          url: window.location.href,
-        }
-      : {}),
-  }
-}
-
 function shouldSkipKeydown(event: Event): boolean {
   const keyboardEvent = event as KeyboardEvent
   if (keyboardEvent.repeat) return true
@@ -885,6 +984,7 @@ export function createWebAutoTracker(
     dwellStartedAt: undefined as number | undefined,
     dwellGeneration: 0,
     dwellRoute: '',
+    previousPath: undefined as string | undefined,
     cleanup: (() => undefined) as () => void,
     installed: false,
   }
@@ -905,6 +1005,24 @@ export function createWebAutoTracker(
   }
 
   const consentDenied = (): boolean => !configuredConsentGranted() || !runtime.readEventConsent()
+
+  const emitTrackedEvent = (
+    event: string,
+    properties: Record<string, FogglePrimitive>,
+    envelope?: NetworkEventEnvelope & { readonly redacted?: readonly string[] },
+  ): void => {
+    const ambient = state.resolved.env
+      ? describeCoarseEnvironment(
+          { ...readBrowserEnvironment(), ...(state.previousPath ? { previousPath: state.previousPath } : {}) },
+          state.resolved.coarseEnvironment,
+          {
+            allowedQueryParameters: state.resolved.allowedQueryParameters,
+            registeredRouteTemplates: state.resolved.registeredRouteTemplates,
+          },
+        )
+      : {}
+    runtime.emitEvent(event, enrichStudioEventProperties(event, properties, ambient), envelope)
+  }
 
   const dropPendingClaims = (): void => {
     const snapshot = [...pendingClaims]
@@ -937,7 +1055,7 @@ export function createWebAutoTracker(
     const elapsedMilliseconds = Date.now() - startedAt
     if (elapsedMilliseconds < resolved.dwellTiming.minimumVisibleMilliseconds) return
     const normalizedRoute = normalizePagePathForTelemetry(routeForFlush, resolved.registeredRouteTemplates)
-    runtime.emitEvent(
+    emitTrackedEvent(
       '$interaction',
       {
         interaction_type: 'dwell',
@@ -951,7 +1069,7 @@ export function createWebAutoTracker(
   const flushScrollDepth = (routeForFlush: string): void => {
     if (!state.resolved.navigationContext.scrollDepthBucket || !hasConsent()) return
     const normalizedRoute = normalizePagePathForTelemetry(routeForFlush, state.resolved.registeredRouteTemplates)
-    runtime.emitEvent(
+    emitTrackedEvent(
       '$interaction',
       {
         interaction_type: 'scroll',
@@ -974,23 +1092,41 @@ export function createWebAutoTracker(
         ? (runtime.resolveWidgetMeta?.(context.widgetId) ?? {})
         : {}
     const envMeta = resolved.env
-      ? describeCoarseEnvironment(readBrowserEnvironment(), resolved.coarseEnvironment, {
-          allowedQueryParameters: resolved.allowedQueryParameters,
-          registeredRouteTemplates: resolved.registeredRouteTemplates,
-        })
+      ? describeCoarseEnvironment(
+          { ...readBrowserEnvironment(), ...(state.previousPath ? { previousPath: state.previousPath } : {}) },
+          resolved.coarseEnvironment,
+          {
+            allowedQueryParameters: resolved.allowedQueryParameters,
+            registeredRouteTemplates: resolved.registeredRouteTemplates,
+          },
+        )
       : {}
     const keyMeta: Record<string, FogglePrimitive> =
       eventType === 'keydown' ? { key: (event as KeyboardEvent).key } : {}
+    const route = normalizePagePathForTelemetry(runtime.readRoute(), resolved.registeredRouteTemplates)
+    const accessPoint = resolved.detail ? resolveAccessPoint(target) : undefined
+    const assembled = {
+      ...envMeta,
+      ...widgetMeta,
+      ...detail.properties,
+      ...keyMeta,
+    }
+    const taxonomy = describeEventTaxonomy({
+      event: '$interaction',
+      interactionType: eventType,
+      route,
+      ...(context.widgetId ? { widget: context.widgetId } : {}),
+      ...(typeof assembled.role === 'string' ? { role: assembled.role } : {}),
+      ...(typeof assembled.element === 'string' ? { element: assembled.element } : {}),
+      ...(typeof assembled.action === 'string' ? { actionToken: assembled.action } : {}),
+      ...(typeof assembled.accessible_label === 'string' ? { accessibleLabel: assembled.accessible_label } : {}),
+      ...(accessPoint ? { accessPoint } : {}),
+    })
     return {
       eventType,
       isEngagement: isEngagementEvent(eventType),
       ...context,
-      properties: {
-        ...envMeta,
-        ...widgetMeta,
-        ...detail.properties,
-        ...keyMeta,
-      },
+      properties: enrichStudioEventProperties('$interaction', { ...assembled, route, ...taxonomy }, envMeta),
       redacted: detail.redacted,
     }
   }
@@ -1006,7 +1142,7 @@ export function createWebAutoTracker(
       runtime.readRoute(),
       state.resolved.registeredRouteTemplates,
     )
-    runtime.emitEvent(
+    emitTrackedEvent(
       '$interaction',
       {
         interaction_type: payload.eventType,
@@ -1155,6 +1291,10 @@ export function createWebAutoTracker(
         if (nextRoute === routeTracker.previous) return
         flushRouteDwell(routeTracker.previous)
         flushScrollDepth(routeTracker.previous)
+        state.previousPath = normalizePagePathForTelemetry(
+          routeTracker.previous,
+          resolved.registeredRouteTemplates,
+        )
         routeTracker.previous = nextRoute
         state.dwellRoute = nextRoute
         state.dwellStartedAt = document.visibilityState === 'visible' && hasConsent() ? Date.now() : undefined
@@ -1163,7 +1303,7 @@ export function createWebAutoTracker(
         const referrerOrigin = resolved.navigationContext.referrerOrigin
           ? sanitizeReferrerOrigin(document.referrer)
           : undefined
-        runtime.emitEvent(
+        emitTrackedEvent(
           '$navigation',
           {
             route: normalizePagePathForTelemetry(nextRoute, resolved.registeredRouteTemplates),
@@ -1190,7 +1330,7 @@ export function createWebAutoTracker(
             lineNumber: errorEvent.lineno,
             columnNumber: errorEvent.colno,
           })
-          runtime.emitEvent(
+          emitTrackedEvent(
             '$error',
             {
               ...sanitized,
@@ -1215,7 +1355,7 @@ export function createWebAutoTracker(
             name: reason instanceof Error ? reason.name : 'Error',
             message: reason instanceof Error ? reason.message : 'Unhandled promise rejection',
           })
-          runtime.emitEvent(
+          emitTrackedEvent(
             '$error',
             {
               ...sanitized,
@@ -1234,7 +1374,7 @@ export function createWebAutoTracker(
         ? startNetworkAutoTrack(
             resolved.dependencyCalls,
             {
-              emit: (event, properties, envelope) => runtime.emitEvent(event, properties, envelope),
+              emit: (event, properties, envelope) => emitTrackedEvent(event, properties, envelope),
               readEventConsent: hasConsent,
               readSessionIdentifier: runtime.readSessionIdentifier,
               readRedactedFields: runtime.readRedactedFields,
@@ -1246,7 +1386,7 @@ export function createWebAutoTracker(
           )
         : installNetworkAutoTrack(
             {
-              emit: (event, properties, envelope) => runtime.emitEvent(event, properties, envelope),
+              emit: (event, properties, envelope) => emitTrackedEvent(event, properties, envelope),
               readEventConsent: hasConsent,
               readSessionIdentifier: runtime.readSessionIdentifier,
               readRedactedFields: runtime.readRedactedFields,

@@ -190,6 +190,44 @@ describe('stored event payload', () => {
     expect(formatPreviewValue({ platform: 'Linux' })).toBe('{"platform":"Linux"}')
   })
 
+  it('previews accessible label and role ahead of other interaction metadata', () => {
+    const event = storedEvent({
+      ...BASIC_EVENT,
+      event: '$interaction',
+      properties: {
+        widget: 'wallet.balance',
+        route: '/studio/',
+        interaction_type: 'click',
+        source: 'auto',
+        device_class: 'desktop',
+        element: 'button',
+        role: 'button',
+        accessible_label: 'Transfer',
+        action: 'clicked',
+        event_name: 'wallet_balance_clicked',
+        object: 'wallet.balance',
+        ui_object_detail: 'Transfer',
+        page_hierarchy: ['studio'],
+        page_title: 'Studio Lab',
+        page_path: '/studio/',
+      },
+    })
+    expect(metadataPreview(event)).toEqual({
+      shown: [
+        { name: 'event_name', value: 'wallet_balance_clicked' },
+        { name: 'object', value: 'wallet.balance' },
+        { name: 'action', value: 'clicked' },
+      ],
+      hiddenCount: 9,
+    })
+    expect(metadataFields(event).slice(0, 4)).toEqual([
+      { name: 'event_name', value: 'wallet_balance_clicked' },
+      { name: 'object', value: 'wallet.balance' },
+      { name: 'action', value: 'clicked' },
+      { name: 'ui_object_detail', value: 'Transfer' },
+    ])
+  })
+
   it('matches an event by its widget or slot and rejects unrelated values', () => {
     const event = storedEvent({ ...BASIC_EVENT, properties: { widget: 'wallet.balance', slot: 'home.feed' } })
     expect(matchesWidgetOrSlot(event, 'wallet.balance')).toBe(true)

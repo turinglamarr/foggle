@@ -93,7 +93,8 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
       properties: {
         source: 'auto',
         element: 'button',
-        action: 'checkout.pay',
+        action: 'clicked',
+        object_detail: 'checkout.pay',
         accessible_label: 'Pay now',
       },
     })
@@ -113,7 +114,8 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
 
     const events = await page.evaluate(() => window.dedupKit.events())
     expect(events).toHaveLength(1)
-    expect(events[0]?.properties.action).toBe('checkout.stop')
+    expect(events[0]?.properties.action).toBe('clicked')
+    expect(events[0]?.properties.object_detail).toBe('checkout.stop')
   })
 
   it('releases finished stopPropagation events from the dispatch stack after fallback and pagehide', async () => {
@@ -159,7 +161,8 @@ describe('real-browser Playwright page.click() two-layer deterministic dedup', (
 
     const events = await page.evaluate(() => window.dedupKit.events())
     expect(events).toHaveLength(1)
-    expect(events[0]?.properties.action).toBe('checkout.stop')
+    expect(events[0]?.properties.action).toBe('clicked')
+    expect(events[0]?.properties.object_detail).toBe('checkout.stop')
   })
 
   it('suppresses clicks inside data-foggle-ignore, masks data-foggle-mask, and deduplicates manual claims', async () => {

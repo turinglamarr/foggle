@@ -33,6 +33,10 @@ class FakeTarget implements InteractionTarget {
     this.classes = (attrs.class ?? '').split(/\s+/).filter(Boolean)
   }
 
+  get parentElement(): FakeTarget | null {
+    return this.parent ?? null
+  }
+
   getAttribute(name: string): string | null {
     return this.attrs[name] ?? null
   }
@@ -192,14 +196,18 @@ describe('describeCoarseEnvironment (F02) & buckets (F08)', () => {
     expect(meta).toEqual({
       device_class: 'desktop',
       operating_system_family: 'macos',
+      platform: 'macos',
       browser_family: 'chrome',
+      browser_major_version: '126',
+      mobile: false,
       viewport_bucket: 'xl',
       locale: 'en-US',
       timezone: 'America/Chicago',
       page_url: 'https://app.example.com/users/:identifier/orders',
+      page_path: '/users/:identifier/orders',
     })
     expect(meta).not.toHaveProperty('userAgent')
-    expect(meta).not.toHaveProperty('platform')
+    expect(meta.platform).not.toBe('MacIntel')
     expect(meta).not.toHaveProperty('viewport')
     expect(describeEnvironment).toBe(describeCoarseEnvironment)
     expect(stripQuery('https://app.example.com/reset/abc123def456?token=1#x')).toBe(
