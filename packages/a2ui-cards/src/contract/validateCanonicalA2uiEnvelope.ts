@@ -209,12 +209,12 @@ function validateComponentsList(raw: unknown, requireRoot: boolean): Failure | n
 
 function checkDuplicateComponentIds(components: readonly unknown[]): Failure | null {
   const result = components.reduce<{ readonly seen: ReadonlySet<string>; readonly duplicate: string | null }>(
-    (acc, entry) => {
-      if (acc.duplicate !== null || entry === null || typeof entry !== 'object') return acc
+    (accumulator, entry) => {
+      if (accumulator.duplicate !== null || entry === null || typeof entry !== 'object') return accumulator
       const id = readOwn(entry, 'id')
-      if (typeof id !== 'string') return acc
-      if (acc.seen.has(id)) return { seen: acc.seen, duplicate: id }
-      return { seen: new Set([...acc.seen, id]), duplicate: null }
+      if (typeof id !== 'string') return accumulator
+      if (accumulator.seen.has(id)) return { seen: accumulator.seen, duplicate: id }
+      return { seen: new Set([...accumulator.seen, id]), duplicate: null }
     },
     { seen: new Set<string>(), duplicate: null },
   )

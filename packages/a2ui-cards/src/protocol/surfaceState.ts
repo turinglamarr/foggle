@@ -161,24 +161,24 @@ function indexComponents(raw: unknown): ComponentIndexResult {
     return { ok: false, code: 'invalid_envelope', message: 'Surface components must be an array.' }
   }
   return raw.reduce<ComponentIndexResult>(
-    (acc, entry) => appendComponentEntry(acc, entry),
+    (accumulator, entry) => appendComponentEntry(accumulator, entry),
     { ok: true, components: {}, count: 0 },
   )
 }
 
-function appendComponentEntry(acc: ComponentIndexResult, entry: unknown): ComponentIndexResult {
-  if (!acc.ok) return acc
-  if (entry === null || typeof entry !== 'object') return acc
+function appendComponentEntry(accumulator: ComponentIndexResult, entry: unknown): ComponentIndexResult {
+  if (!accumulator.ok) return accumulator
+  if (entry === null || typeof entry !== 'object') return accumulator
   const id = readOwn(entry, 'id')
   const component = readOwn(entry, 'component')
-  if (typeof id !== 'string' || typeof component !== 'string') return acc
-  if (Object.hasOwn(acc.components, id)) {
+  if (typeof id !== 'string' || typeof component !== 'string') return accumulator
+  if (Object.hasOwn(accumulator.components, id)) {
     return { ok: false, code: 'duplicate_component_id', message: `Duplicate component id "${id}".` }
   }
   return {
     ok: true,
-    components: { ...acc.components, [id]: entry as A2uiComponent },
-    count: acc.count + 1,
+    components: { ...accumulator.components, [id]: entry as A2uiComponent },
+    count: accumulator.count + 1,
   }
 }
 
