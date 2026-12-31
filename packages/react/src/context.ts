@@ -3,7 +3,7 @@
 import { createContext, useContext } from 'react'
 import type { ComponentType } from 'react'
 import type { EventOwner, IdentifyInput } from '@foggle/core'
-import type { FoggleConfig, Profile, VitalSnapshot } from '@foggle/web'
+import type { FoggleConfig, Profile, VitalSnapshot, WidgetTimingRegistry } from '@foggle/web'
 import type { ResolvedAutoTrack } from './autoTrack.js'
 
 export interface LoadResultInfo {
@@ -23,6 +23,8 @@ export interface FoggleRuntime {
   consentGeneration?: number
   /** Resolved auto-tracking option for slot content. */
   autoTrack: ResolvedAutoTrack
+  /** Known load, render, and dwell timing per widget, stamped onto interactions when available. */
+  widgetTiming?: WidgetTimingRegistry
   recordImpression(id: string, position: number, ownerOverride?: EventOwner): void
   recordInteraction(
     id: string,

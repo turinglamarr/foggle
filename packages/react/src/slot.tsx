@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Profiler, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { normalizeEventOwner, resolveOwner } from '@foggle/core'
 import type { EventOwner } from '@foggle/core'
@@ -245,7 +245,7 @@ function SlotItem(props: SlotItemProps): ReactNode {
   })
 
   const dwellActive = allowed && liveInView && status === 'ready' && !suppressAutomaticSlotCapture
-  useContinuousDwell(
+  const readVisibleDwellMilliseconds = useContinuousDwell(
     runtime.autoTrack.dwell,
     dwellActive,
     (elapsedMilliseconds) => {
@@ -259,6 +259,12 @@ function SlotItem(props: SlotItemProps): ReactNode {
     },
     runtime.consentGeneration ?? 0,
   )
+
+  const widgetTiming = runtime.widgetTiming
+  useEffect(() => {
+    if (!widgetTiming) return
+    return widgetTiming.registerDwellReader(id, readVisibleDwellMilliseconds)
+  }, [widgetTiming, id, readVisibleDwellMilliseconds])
 
   if (!allowed) return null
 
@@ -275,6 +281,20 @@ function SlotItem(props: SlotItemProps): ReactNode {
     </FoggleOwnerContext.Provider>
   )
 
+  const renderedWidget =
+    widgetTiming && status === 'ready' && Component ? (
+      <Profiler
+        id={id}
+        onRender={(profiledWidgetId, _phase, actualDurationMilliseconds) =>
+          widgetTiming.recordRenderMilliseconds(profiledWidgetId, actualDurationMilliseconds)
+        }
+      >
+        {inner}
+      </Profiler>
+    ) : (
+      inner
+    )
+
   return (
     <div
       ref={ref}
@@ -289,7 +309,7 @@ function SlotItem(props: SlotItemProps): ReactNode {
       onPointerEnter={() => setIntent(true)}
       onFocusCapture={() => setIntent(true)}
     >
-      {inner}
+      {renderedWidget}
     </div>
   )
 }

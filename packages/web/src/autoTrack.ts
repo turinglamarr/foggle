@@ -26,6 +26,8 @@ import {
   resolveSemanticRole,
 } from './accessibleName.js'
 import { describeEventTaxonomy, enrichStudioEventProperties } from './eventTaxonomy.js'
+import { stampAvailableWidgetTiming } from './widgetTiming.js'
+import type { WidgetTimingSnapshot } from './widgetTiming.js'
 import type { InteractionTarget } from './accessibleName.js'
 import type { LocationSource } from './types.js'
 
@@ -913,6 +915,7 @@ export interface WebAutoTrackRuntime {
   readonly readRoute: () => string
   readonly locationSource?: LocationSource
   readonly resolveWidgetMeta?: (widgetId: string) => Record<string, FogglePrimitive> | undefined
+  readonly resolveWidgetTiming?: (widgetId: string) => WidgetTimingSnapshot | undefined
   readonly observeVitals?: () => () => void
   readonly onConsentRevoked?: () => void
 }
@@ -1126,7 +1129,11 @@ export function createWebAutoTracker(
       eventType,
       isEngagement: isEngagementEvent(eventType),
       ...context,
-      properties: enrichStudioEventProperties('$interaction', { ...assembled, route, ...taxonomy }, envMeta),
+      properties: stampAvailableWidgetTiming(
+        enrichStudioEventProperties('$interaction', { ...assembled, route, ...taxonomy }, envMeta),
+        context.widgetId,
+        context.widgetId ? runtime.resolveWidgetTiming?.(context.widgetId) : undefined,
+      ),
       redacted: detail.redacted,
     }
   }
@@ -1144,14 +1151,18 @@ export function createWebAutoTracker(
     )
     emitTrackedEvent(
       '$interaction',
-      {
-        interaction_type: payload.eventType,
-        route: normalizedRoute,
-        ...(payload.widgetId ? { widget: payload.widgetId } : {}),
-        ...(payload.slotName ? { slot: payload.slotName } : {}),
-        ...(payload.position !== undefined ? { position: payload.position } : {}),
-        ...payload.properties,
-      },
+      stampAvailableWidgetTiming(
+        {
+          interaction_type: payload.eventType,
+          route: normalizedRoute,
+          ...(payload.widgetId ? { widget: payload.widgetId } : {}),
+          ...(payload.slotName ? { slot: payload.slotName } : {}),
+          ...(payload.position !== undefined ? { position: payload.position } : {}),
+          ...payload.properties,
+        },
+        payload.widgetId,
+        payload.widgetId ? runtime.resolveWidgetTiming?.(payload.widgetId) : undefined,
+      ),
       {
         ...(payload.owner ? { owner: payload.owner } : {}),
         ...(payload.redacted.length > 0 ? { redacted: payload.redacted } : {}),
