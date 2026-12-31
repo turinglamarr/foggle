@@ -116,7 +116,7 @@ function loadSharedFoggleAnalyticsSkill(): FoggleAnalyticsSkill {
 
 export function foggleOverviewPromptText(questionFromUser: string): string {
   const question = nonEmptyText(questionFromUser) ?? 'How is my app doing?'
-  return `Use the ${FOGGLE_ANALYTICS_SKILL_ID} skill and the Foggle MCP tools to answer: ${question}`
+  return `Use the ${FOGGLE_ANALYTICS_SKILL_ID} skill. Every time /${FOGGLE_OVERVIEW_COMMAND_NAME} runs, call the foggle_get_overview MCP tool again in this turn, even if you asked it before. Answer using that new result. Never answer from earlier session text, because the live cards only render when the tool is called. Question: ${question}`
 }
 
 async function askFoggleOverview(context: OpenCodeServerContext, invocation: CommandInvocation): Promise<void> {

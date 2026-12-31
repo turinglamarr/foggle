@@ -103,6 +103,44 @@ describe('OpenCode Foggle plugin server part', () => {
     expect(sharedSkillText).toContain("Otherwise list the user's projects by name and ask which one to inspect.")
   })
 
+  it('requires a fresh overview tool call for each repeated foggle-overview command', async () => {
+    const { calls } = await loadPlugin()
+    const commands = payloadsOfKind(calls, 'command.add') as {
+      execute: (invocation: unknown) => Promise<void>
+    }[]
+    const runOverview = (text: string) =>
+      commands[0].execute({
+        sessionID: 'session-1',
+        prompt: { text },
+        delivery: 'queue',
+      })
+    await runOverview('')
+    await runOverview('How is my app doing?')
+    await runOverview('Show the overview for my app')
+
+    const prompts = payloadsOfKind(calls, 'session.prompt') as { text: string; sessionID: string }[]
+    expect(prompts).toHaveLength(3)
+    prompts.forEach((prompt, index) => {
+      expect(prompt.sessionID).toBe('session-1')
+      expect(prompt.text).toContain('Every time /foggle-overview runs, call the foggle_get_overview MCP tool again')
+      expect(prompt.text).toContain('Never answer from earlier session text')
+      expect(prompt.text).toContain('live cards only render when the tool is called')
+      expect(prompt.text.endsWith(['How is my app doing?', 'How is my app doing?', 'Show the overview for my app'][index])).toBe(true)
+    })
+  })
+
+  it('registers skill guidance to fetch fresh data and live cards for repeated analytics questions', async () => {
+    const { calls } = await loadPlugin()
+    const registeredSkills = payloadsOfKind(calls, 'skill.add') as { content: string }[]
+    expect(registeredSkills).toHaveLength(1)
+    expect(registeredSkills[0].content).toContain(
+      'Whenever the user asks for an overview or repeats a command or query, make a fresh call to the appropriate Foggle MCP tool in that turn.',
+    )
+    expect(registeredSkills[0].content).toContain(
+      'Do not answer from earlier session history. A fresh tool call returns live data and displays the MCP App cards.',
+    )
+  })
+
   it('registers the foggle-overview command, which asks the session through the skill', async () => {
     const { context, calls } = await loadPlugin()
     const commands = payloadsOfKind(calls, 'command.add') as {
@@ -117,7 +155,7 @@ describe('OpenCode Foggle plugin server part', () => {
     })
     expect(payloadsOfKind(calls, 'session.prompt')).toEqual([
       {
-        text: 'Use the use-foggle-analytics skill and the Foggle MCP tools to answer: Which events do we track?',
+        text: 'Use the use-foggle-analytics skill. Every time /foggle-overview runs, call the foggle_get_overview MCP tool again in this turn, even if you asked it before. Answer using that new result. Never answer from earlier session text, because the live cards only render when the tool is called. Question: Which events do we track?',
         agent: 'build',
         sessionID: 'session-1',
         delivery: 'queue',
@@ -167,7 +205,7 @@ describe('shared skill parsing and command prompt', () => {
 
   it('asks how the app is doing when the command gets no question', () => {
     expect(foggleOverviewPromptText('   ')).toBe(
-      'Use the use-foggle-analytics skill and the Foggle MCP tools to answer: How is my app doing?',
+      'Use the use-foggle-analytics skill. Every time /foggle-overview runs, call the foggle_get_overview MCP tool again in this turn, even if you asked it before. Answer using that new result. Never answer from earlier session text, because the live cards only render when the tool is called. Question: How is my app doing?',
     )
   })
 })

@@ -29,7 +29,8 @@ Most Foggle tools need a project. When the user does not name a `projectId`, or 
 1. Start with `foggle_get_catalog` when you do not yet know the project's event names.
 2. Prefer `foggle_get_rollups` or `foggle_get_overview` for broad "how is it doing" questions, and `foggle_query_events` for a specific funnel, sequence, or breakdown.
 3. Answer in plain English. Name the numbers you used and the time range they cover. Do not invent numbers the tools did not return.
-4. Queries and the overview count against a daily query budget. Say so when a tool reports the budget is used up, and do not retry in a loop.
+4. Whenever the user asks for an overview or repeats a command or query, make a fresh call to the appropriate Foggle MCP tool in that turn. Do not answer from earlier session history. A fresh tool call returns live data and displays the MCP App cards.
+5. Queries and the overview count against a daily query budget. Say so when a tool reports the budget is used up, and do not retry in a loop.
 
 ## How results are shown
 
