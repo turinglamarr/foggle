@@ -95,6 +95,14 @@ describe('OpenCode Foggle plugin server part', () => {
     expect(registeredSkills[0].description).toContain('Answer product analytics questions with the Foggle MCP server.')
   })
 
+  it('tells the assistant to list projects when the project is unnamed or ambiguous', () => {
+    const sharedSkillText = readFileSync(sharedSkillPath, 'utf8')
+    expect(sharedSkillText).toContain('`foggle_list_projects`')
+    expect(sharedSkillText).toContain('When the user does not name a `projectId`, or a tool reports that more than one project is available, call `foggle_list_projects` first.')
+    expect(sharedSkillText).toContain('If one project or repo name is an obvious match, use that project.')
+    expect(sharedSkillText).toContain("Otherwise list the user's projects by name and ask which one to inspect.")
+  })
+
   it('registers the foggle-overview command, which asks the session through the skill', async () => {
     const { context, calls } = await loadPlugin()
     const commands = payloadsOfKind(calls, 'command.add') as {
@@ -182,6 +190,25 @@ describe('OpenCode plugin package layout', () => {
     expect(guiEntry).toContain('plugin.defineWindow')
     expect(guiEntry).toContain('ctx.AddCommand')
     expect(guiEntry).toContain('ctx.AddDialog')
+  })
+
+  it('keeps Foggle connection dialog copy short and wrapped so lines fit the dialog', () => {
+    const guiEntry = readFileSync(join(openCodePluginRoot, 'gui', 'init.ts'), 'utf8')
+    const dialogTextLines = [...guiEntry.matchAll(/ui\.text\(\s*(?:`([^`]+)`|"([^"]+)")/g)].map(
+      (match) => match[1] ?? match[2],
+    )
+    expect(guiEntry).toContain('w: "full"')
+    expect(guiEntry).toContain('wrap: true')
+    expect(guiEntry).not.toContain(
+      'If FOGGLE_MCP_SERVER_URL is set and no plugin option is given, the server part uses that URL instead.',
+    )
+    expect(dialogTextLines).toEqual([
+      'MCP server: foggle',
+      'Server URL: ${serverUrl}',
+      'Without a plugin option, FOGGLE_MCP_SERVER_URL is used when set.',
+      'Open /mcps to see whether foggle is connected or needs sign-in.',
+    ])
+    expect(dialogTextLines.every((line) => line.length <= 64)).toBe(true)
   })
 
   it.each(['server/index.ts', 'gui/init.ts'])('keeps %s within the repo clean-code rules', (relativePath) => {

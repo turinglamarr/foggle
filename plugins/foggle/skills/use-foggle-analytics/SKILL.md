@@ -11,6 +11,7 @@ Foggle is a remote MCP server at `https://mcp.foggle.turinglamarr.xyz/mcp`. The 
 
 | Question | Tool |
 | --- | --- |
+| Which Foggle projects can I inspect? | `foggle_list_projects` |
 | Which events and properties does this project track? | `foggle_get_catalog` |
 | How did usage change day to day? | `foggle_get_rollups` |
 | How many users completed a funnel or sequence, or how do events break down? | `foggle_query_events` |
@@ -18,6 +19,10 @@ Foggle is a remote MCP server at `https://mcp.foggle.turinglamarr.xyz/mcp`. The 
 | Which new fields are waiting for the owner's approval? | `foggle_list_pending_properties` |
 | Approve or dismiss pending fields (owner only). | `foggle_approve_properties` |
 | Create a new Foggle project (owner only). | `foggle_create_project` |
+
+## Pick the project
+
+Most Foggle tools need a project. When the user does not name a `projectId`, or a tool reports that more than one project is available, call `foggle_list_projects` first. If one project or repo name is an obvious match, use that project. Otherwise list the user's projects by name and ask which one to inspect.
 
 ## How to answer
 
