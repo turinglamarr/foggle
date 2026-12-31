@@ -1,10 +1,10 @@
-export { BASIC_CATALOG_ID, BASIC_COMPONENT_TYPES, COMPONENT_TAGS } from './catalog.js'
+export { BASIC_CATALOG_ID, BASIC_COMPONENT_TYPES, TEXT_VARIANTS, COMPONENT_TAGS } from './catalog.js'
 export { parseUntrustedJson } from './security/parseJson.js'
 export { validateA2uiMessages, validateA2uiPayload } from './security/validateMessage.js'
 export { validateAgentToRenderer, validateRendererToAgent } from './security/schema.js'
 export { sanitizeHttpsUrl, sanitizeNavigationUrl } from './security/urls.js'
 export { tokenizeMarkdown } from './security/markdown.js'
-export { ingestMessages } from './protocol/surfaceState.js'
+export { ingestMessages, reduceSurfaceState, hasRootComponent } from './protocol/surfaceState.js'
 export { evaluateFunction, executeOpenUrl } from './protocol/functions.js'
 export { registerFoggleA2uiElements } from './elements/register.js'
 export { FoggleConformanceCard, conformanceCardTag } from './elements/conformanceCard.js'
@@ -14,7 +14,24 @@ export { FoggleEntitlementCard, entitlementCardTag } from './elements/entitlemen
 export { FogglePropertyApprovalCard, propertyApprovalCardTag } from './elements/propertyApprovalCard.js'
 export type { FoggleActionDetail, FoggleCardState } from './elements/cardModel.js'
 export { DEFAULT_UPGRADE_URL, safeUpgradeUrl } from './elements/cardModel.js'
-export { normalizeHostCardAction, type HostCardAction } from './elements/hostAction.js'
+export {
+  ACTION_TO_MCP_TOOL_MAP,
+  FIXED_ACTION_PROMPT_TEMPLATES,
+  buildFixedModelContextUpdate,
+  buildFixedModelMessage,
+  chooseCardActionDelivery,
+  hasTrustedUserGesture,
+  normalizeHostCardAction,
+  toolNameForAction,
+  validateApprovalActionAgainstPendingSet,
+  type CardActionDeliveryDecision,
+  type ChooseCardActionDeliveryInput,
+  type FixedModelContextUpdate,
+  type FoggleMcpToolName,
+  type HostActionCapabilities,
+  type HostCardAction,
+  type NormalizeHostCardActionOptions,
+} from './elements/hostAction.js'
 export { sanitizePrompt, quoteIdentifier, fillPromptTemplate } from './security/promptGuard.js'
 export { validateCatalogDescription, isSafePropertyKey } from './security/propertyGuard.js'
 export { primitiveForQueryShape, surfaceIdForPrimitive } from './cards/slotMapping.js'

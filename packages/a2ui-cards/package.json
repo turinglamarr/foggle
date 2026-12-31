@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./contract": {
+      "types": "./dist/entries/contract.d.ts",
+      "import": "./dist/entries/contract.js"
+    },
     "./dependency-impact": {
       "types": "./dist/entries/dependencyImpact.d.ts",
       "import": "./dist/entries/dependencyImpact.js"
@@ -22,7 +26,10 @@
     },
     "./schemas/*": "./dist/schemas/*"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "build": "node scripts/compile-schemas.mjs && tsc -b",
     "compile:schemas": "node scripts/compile-schemas.mjs",
