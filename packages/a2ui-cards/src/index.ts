@@ -14,24 +14,7 @@ export { FoggleEntitlementCard, entitlementCardTag } from './elements/entitlemen
 export { FogglePropertyApprovalCard, propertyApprovalCardTag } from './elements/propertyApprovalCard.js'
 export type { FoggleActionDetail, FoggleCardState } from './elements/cardModel.js'
 export { DEFAULT_UPGRADE_URL, safeUpgradeUrl } from './elements/cardModel.js'
-export {
-  ACTION_TO_MCP_TOOL_MAP,
-  FIXED_ACTION_PROMPT_TEMPLATES,
-  buildFixedModelContextUpdate,
-  buildFixedModelMessage,
-  chooseCardActionDelivery,
-  hasTrustedUserGesture,
-  normalizeHostCardAction,
-  toolNameForAction,
-  validateApprovalActionAgainstPendingSet,
-  type CardActionDeliveryDecision,
-  type ChooseCardActionDeliveryInput,
-  type FixedModelContextUpdate,
-  type FoggleMcpToolName,
-  type HostActionCapabilities,
-  type HostCardAction,
-  type NormalizeHostCardActionOptions,
-} from './elements/hostAction.js'
+export { normalizeHostCardAction, hasTrustedUserGesture, type HostCardAction, type NormalizeHostCardActionOptions } from './elements/hostAction.js'
 export { sanitizePrompt, quoteIdentifier, fillPromptTemplate } from './security/promptGuard.js'
 export { validateCatalogDescription, isSafePropertyKey } from './security/propertyGuard.js'
 export { primitiveForQueryShape, surfaceIdForPrimitive } from './cards/slotMapping.js'

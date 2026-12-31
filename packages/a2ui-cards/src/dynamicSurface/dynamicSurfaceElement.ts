@@ -1,4 +1,13 @@
 import { LitElement, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit'
+import {
+  COPY_CONFIRMATION_MILLISECONDS,
+  manualCopyPanelStyles,
+  renderManualCopyPanel,
+  restoreManualCopyTriggerFocus,
+  selectManualCopyTextarea,
+  tryWriteClipboardText,
+  type CopyPanelStatus,
+} from '../copyFallback/manualCopyPanel.js'
 import { defineElement } from '../elements/define.js'
 import { ingestMessages } from '../protocol/surfaceState.js'
 import {
@@ -13,7 +22,6 @@ import { renderDynamicSurfaceFallback, renderDynamicSurfaceTree } from './dynami
 
 export const dynamicSurfaceTag = 'foggle-dynamic-surface'
 
-const COPY_CONFIRMATION_MILLISECONDS = 2000
 const COPY_LABEL = 'Copy prompt for your AI'
 const COPIED_LABEL = '✓ Copied'
 const ROOT_CLASS = 'card-surface dynamic-surface'
@@ -26,7 +34,6 @@ const FAILURE_CODE_BY_INGEST_CODE: ReadonlyMap<string, DynamicA2uiValidationFail
 const UNEXPECTED_FAILURE: readonly DynamicA2uiValidationFailureCode[] = ['invalid_envelope']
 
 type TabSelection = ReadonlyMap<string, number>
-type CopyState = 'idle' | 'copied' | 'manual'
 type ResolvedSurface =
   | { readonly kind: 'surface'; readonly surface: DynamicA2uiSurfaceEnvelope; readonly content: TemplateResult }
   | { readonly kind: 'fallback'; readonly content: string | TemplateResult }
@@ -78,38 +85,22 @@ function refreshContent(resolved: ResolvedSurface | undefined, selection: TabSel
   }
 }
 
-async function writeClipboard(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator.clipboard?.writeText !== 'function') return false
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function selectAllText(event: FocusEvent): void {
-  (event.currentTarget as HTMLTextAreaElement).select()
-}
-
-function renderManualCopy(copyPromptText: string): TemplateResult {
-  return html`<label class="dynamic-surface-manual-copy">
-    <span class="dynamic-surface-text dynamic-surface-text-caption" role="status">Copying was blocked. Select and copy this prompt.</span>
-    <textarea class="dynamic-surface-manual-copy-box" readonly aria-label="Prompt for your AI" .value=${copyPromptText} @focus=${selectAllText}></textarea>
-  </label>`
-}
-
-function renderFooter(copyPromptText: string | undefined, copyState: CopyState, copy: () => void) {
+function renderFooter(
+  copyPromptText: string | undefined,
+  copyState: CopyPanelStatus,
+  copy: () => void,
+  closeManual: () => void,
+) {
   if (copyPromptText === undefined) return nothing
-  const isCopied = copyState === 'copied'
+  const isCopied = copyState === 'prompt_copied'
   return html`<footer class="dynamic-surface-footer">
-    <button type="button" class=${isCopied ? 'dynamic-surface-copy-button dynamic-surface-copy-button-confirmed' : 'dynamic-surface-copy-button'} aria-live="polite" @click=${copy}>${isCopied ? nothing : html`<svg class="dynamic-surface-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${COPY_ICON}</svg>`}<span>${isCopied ? COPIED_LABEL : COPY_LABEL}</span></button>
-    ${copyState === 'manual' ? renderManualCopy(copyPromptText) : nothing}
+    <button type="button" data-copy-trigger="true" class=${isCopied ? 'dynamic-surface-copy-button dynamic-surface-copy-button-confirmed' : 'dynamic-surface-copy-button'} aria-live="polite" @click=${copy}>${isCopied ? nothing : html`<svg class="dynamic-surface-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${COPY_ICON}</svg>`}<span>${isCopied ? COPIED_LABEL : COPY_LABEL}</span></button>
+    ${copyState === 'manual_copy_shown' ? renderManualCopyPanel({ promptText: copyPromptText, onRetryCopy: copy, onClose: closeManual }) : nothing}
   </footer>`
 }
 
 export class FoggleDynamicSurface extends LitElement {
-  static override styles = [flowCardStyles, dynamicSurfaceStyles]
+  static override styles = [flowCardStyles, dynamicSurfaceStyles, manualCopyPanelStyles]
   static override properties = {
     dynamicSurface: { attribute: false },
     resolvedSurface: { state: true },
@@ -118,7 +109,7 @@ export class FoggleDynamicSurface extends LitElement {
 
   declare dynamicSurface: unknown
   declare resolvedSurface: ResolvedSurface | undefined
-  declare copyState: CopyState
+  declare copyState: CopyPanelStatus
   private tabSelection: TabSelection = new Map()
   private inputGeneration: object = {}
   private copyConfirmationTimer: ReturnType<typeof setTimeout> | undefined
@@ -131,7 +122,7 @@ export class FoggleDynamicSurface extends LitElement {
     super()
     this.dynamicSurface = undefined
     this.resolvedSurface = undefined
-    this.copyState = 'idle'
+    this.copyState = 'ready'
   }
 
   override disconnectedCallback(): void {
@@ -164,7 +155,7 @@ export class FoggleDynamicSurface extends LitElement {
     const copyPromptText = resolved.surface.copyPromptText
     return html`<article class=${ROOT_CLASS} aria-label="Analytics answer">
       <div class="dynamic-surface-body">${resolved.content}</div>
-      ${renderFooter(copyPromptText, this.copyState, () => void this.copyPrompt(copyPromptText))}
+      ${renderFooter(copyPromptText, this.copyState, () => void this.copyPrompt(copyPromptText), () => this.closeManualCopy())}
     </article>`
   }
 
@@ -172,20 +163,32 @@ export class FoggleDynamicSurface extends LitElement {
     clearTimeout(this.copyConfirmationTimer)
     this.copyConfirmationTimer = undefined
     this.inputGeneration = {}
-    this.copyState = 'idle'
+    this.copyState = 'ready'
+  }
+
+  private closeManualCopy(): void {
+    this.copyState = 'ready'
+    void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
   }
 
   private async copyPrompt(copyPromptText: string | undefined): Promise<void> {
     if (copyPromptText === undefined) return
     const generation = this.inputGeneration
-    const isCopied = await writeClipboard(copyPromptText)
+    const wasManualOpen = this.copyState === 'manual_copy_shown'
+    const isCopied = await tryWriteClipboardText(copyPromptText)
     if (generation !== this.inputGeneration) return
     clearTimeout(this.copyConfirmationTimer)
-    this.copyState = isCopied ? 'copied' : 'manual'
-    if (!isCopied) return
+    this.copyState = isCopied ? 'prompt_copied' : 'manual_copy_shown'
+    if (!isCopied) {
+      void this.updateComplete.then(() => selectManualCopyTextarea(this.shadowRoot))
+      return
+    }
     this.copyConfirmationTimer = setTimeout(() => {
-      this.copyState = 'idle'
+      this.copyState = 'ready'
     }, COPY_CONFIRMATION_MILLISECONDS)
+    if (wasManualOpen) {
+      void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
+    }
   }
 }
 
