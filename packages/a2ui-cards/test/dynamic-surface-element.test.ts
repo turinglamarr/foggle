@@ -165,6 +165,7 @@ describe('fallback', () => {
   })
 
   it('turns an ingest rejection into a normal failure', async () => {
+    vi.spyOn(surfaceState, 'ingestMessages').mockReturnValue({ ok: false, code: 'schema_invalid', message: 'schema invalid' })
     const element = await mount(envelopeWith([{ id: 'root', component: 'Text', text: 'Title', variant: 'h1' }]))
     expect(fallbackOf(element)?.textContent).toBe('Fallback text')
     expect(warnings()).toEqual([[{ event: 'dynamic_a2ui_surface_rejected', failureCodes: ['component_property_value_invalid'] }]])

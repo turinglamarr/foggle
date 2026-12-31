@@ -2,10 +2,16 @@ import { isPollutionKey, ownKeys, readOwn } from '../security/prototype.js'
 
 export type DataModel = Readonly<Record<string, unknown>>
 
+const MAX_DYNAMIC_RESOLUTION_DEPTH = 16
+
 export function readPath(model: unknown, path: string): unknown {
   if (path === '' || path === '/') return model
-  const segments = path.split('/').filter((segment) => segment.length > 0).map(decodeSegment)
+  const segments = parsePointerSegments(path)
   return segments.reduce<unknown>((current, segment) => readSegment(current, segment), model)
+}
+
+function parsePointerSegments(path: string): readonly string[] {
+  return path.split('/').filter((segment) => segment.length > 0).map(decodeSegment)
 }
 
 function readSegment(current: unknown, segment: string): unknown {
@@ -16,9 +22,16 @@ function readSegment(current: unknown, segment: string): unknown {
 }
 
 function readArrayIndex(values: readonly unknown[], segment: string): unknown {
-  const index = Number(segment)
-  if (!Number.isInteger(index) || index < 0) return undefined
+  const index = parseArrayIndex(segment)
+  if (index === null) return undefined
   return values[index]
+}
+
+function parseArrayIndex(segment: string): number | null {
+  if (!/^(?:0|[1-9][0-9]*)$/.test(segment)) return null
+  const index = Number(segment)
+  if (!Number.isSafeInteger(index) || index < 0) return null
+  return index
 }
 
 function decodeSegment(segment: string): string {
@@ -27,21 +40,67 @@ function decodeSegment(segment: string): string {
 
 export function writePath(model: DataModel, path: string | undefined, value: unknown): DataModel {
   if (path === undefined || path === '' || path === '/') return asModel(value)
-  const segments = path.split('/').filter((segment) => segment.length > 0).map(decodeSegment)
+  const segments = parsePointerSegments(path)
   if (segments.some((segment) => isPollutionKey(segment))) return model
-  return writeSegments(model, segments, value)
+  const written = writeNode(model, segments, value)
+  return asModel(written)
 }
 
-function writeSegments(model: DataModel, segments: readonly string[], value: unknown): DataModel {
-  if (segments.length === 0) return asModel(value)
+function writeNode(current: unknown, segments: readonly string[], value: unknown): unknown {
+  if (segments.length === 0) return value
   const [head, ...rest] = segments
-  if (head === undefined) return model
-  if (rest.length === 0) return writeLeaf(model, head, value)
-  const child = asModel(readOwn(model, head))
-  return { ...model, [head]: writeSegments(child, rest, value) }
+  if (head === undefined) return current
+  if (Array.isArray(current)) return writeArraySegment(current, head, rest, value)
+  return writeObjectSegment(asModel(current), head, rest, value)
 }
 
-function writeLeaf(model: DataModel, key: string, value: unknown): DataModel {
+function writeArraySegment(
+  current: readonly unknown[],
+  segment: string,
+  rest: readonly string[],
+  value: unknown,
+): readonly unknown[] {
+  if (segment === '-' && rest.length === 0) {
+    return value === null ? current : [...current, value]
+  }
+  const index = parseArrayIndex(segment)
+  if (index === null) return current
+  if (rest.length === 0) return writeArrayLeaf(current, index, value)
+  if (index >= current.length) return current
+  const updatedChild = writeNode(current[index], rest, value)
+  return current.map((entry, entryIndex) => (entryIndex === index ? updatedChild : entry))
+}
+
+function writeArrayLeaf(
+  current: readonly unknown[],
+  index: number,
+  value: unknown,
+): readonly unknown[] {
+  if (value === null) {
+    return current.filter((_, entryIndex) => entryIndex !== index)
+  }
+  if (index < current.length) {
+    return current.map((entry, entryIndex) => (entryIndex === index ? value : entry))
+  }
+  if (index === current.length) {
+    return [...current, value]
+  }
+  return current
+}
+
+function writeObjectSegment(
+  model: DataModel,
+  key: string,
+  rest: readonly string[],
+  value: unknown,
+): DataModel {
+  if (rest.length === 0) return writeObjectLeaf(model, key, value)
+  const existingChild = readOwn(model, key)
+  const nextChild = writeNode(existingChild, rest, value)
+  return { ...model, [key]: nextChild }
+}
+
+function writeObjectLeaf(model: DataModel, key: string, value: unknown): DataModel {
   if (value !== null) return { ...model, [key]: value }
   return ownKeys(model)
     .filter((existing) => existing !== key)
@@ -55,12 +114,20 @@ function asModel(value: unknown): DataModel {
   return {}
 }
 
-export function resolveDynamic(value: unknown, model: unknown): unknown {
+export function resolveDynamic(value: unknown, model: unknown, depth = 0): unknown {
+  if (depth > MAX_DYNAMIC_RESOLUTION_DEPTH) return value
   if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map((entry) => resolveDynamic(entry, model))
+  if (Array.isArray(value)) return value.map((entry) => resolveDynamic(entry, model, depth + 1))
   const path = readOwn(value, '@path')
   if (typeof path === 'string') return readPath(model, path)
-  return value
+  return resolveObjectBindings(value, model, depth + 1)
+}
+
+function resolveObjectBindings(value: object, model: unknown, depth: number): Readonly<Record<string, unknown>> {
+  return ownKeys(value).reduce<Record<string, unknown>>((resolved, key) => {
+    if (isPollutionKey(key)) return resolved
+    return { ...resolved, [key]: resolveDynamic(readOwn(value, key), model, depth) }
+  }, {})
 }
 
 export function resolveString(value: unknown, model: unknown): string {

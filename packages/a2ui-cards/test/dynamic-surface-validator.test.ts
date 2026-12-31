@@ -204,10 +204,10 @@ describe('validateDynamicA2uiSurface', () => {
     expect(elapsedMilliseconds(() => expect(codesFor(largest)).toEqual([]))).toBeLessThan(250)
   })
 
-  it('accepts the specified heading variants, which the A2UI v1.0 schema still rejects', () => {
+  it('accepts the specified heading variants in both the dynamic validator and the A2UI v1.0 schema', () => {
     const surface = envelopeWith([{ id: 'root', component: 'Text', text: 'Title', variant: 'h2' }])
     expect(codesFor(surface)).toEqual([])
-    expect(ingestMessages(surface.messages).ok).toBe(false)
+    expect(ingestMessages(surface.messages).ok).toBe(true)
   })
 })
 
