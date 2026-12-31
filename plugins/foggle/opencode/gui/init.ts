@@ -2,6 +2,8 @@ import plugin from "@opencode/plugin"
 import ui from "@opencode/ui"
 
 const DEVELOPMENT_FOGGLE_MCP_SERVER_URL = "https://mcp.dev.foggle.turinglamarr.xyz/mcp"
+const WRAPPED_DIALOG_TEXT = { wrap: true } as const
+const WEAK_WRAPPED_DIALOG_TEXT = { color: "text-weak", wrap: true } as const
 
 function configuredServerUrl(options: Readonly<Record<string, unknown>>): string {
   const optionUrl = options.foggleMcpServerUrl
@@ -17,14 +19,11 @@ export default plugin.defineWindow((ctx) => {
     id: "connection",
     title: "Foggle connection",
     render: () =>
-      ui.col({ pad: 16, gap: 8 }, [
-        ui.text("MCP server: foggle"),
-        ui.text(`Server URL: ${serverUrl}`, { color: "text-weak" }),
-        ui.text(
-          "If FOGGLE_MCP_SERVER_URL is set and no plugin option is given, the server part uses that URL instead.",
-          { color: "text-weak" },
-        ),
-        ui.text("Open /mcps to see whether foggle is connected or needs sign-in.", { color: "text-weak" }),
+      ui.col({ pad: 16, gap: 8, w: "full" }, [
+        ui.text("MCP server: foggle", WRAPPED_DIALOG_TEXT),
+        ui.text(`Server URL: ${serverUrl}`, WEAK_WRAPPED_DIALOG_TEXT),
+        ui.text("Without a plugin option, FOGGLE_MCP_SERVER_URL is used when set.", WEAK_WRAPPED_DIALOG_TEXT),
+        ui.text("Open /mcps to see whether foggle is connected or needs sign-in.", WEAK_WRAPPED_DIALOG_TEXT),
       ]),
   })
 
