@@ -1,3 +1,4 @@
+import { withoutSignedIdentity } from './events.js'
 import { registerIngestEndpoint } from './ingestEndpoints.js'
 import type { FoggleEventV2, FoggleSink } from './types.js'
 
@@ -189,22 +190,6 @@ function resolveBeaconFn(
 
 function isRetryableStatus(status: number): boolean {
   return status >= 500 || status === 429
-}
-
-function withoutAnon(event: FoggleEvent): FoggleEvent {
-  if (event.anon === undefined) return event
-  const { anon: _dropped, ...rest } = event
-  return rest
-}
-
-function withoutUser(event: FoggleEvent): FoggleEvent {
-  if (event.user === undefined && event.userSig === undefined) return event
-  const { user: _droppedUser, userSig: _droppedSig, ...rest } = event
-  return rest
-}
-
-function withoutSignedIdentity(event: FoggleEvent): FoggleEvent {
-  return withoutUser(withoutAnon(event))
 }
 
 function readEventConsent(gate: boolean | (() => boolean) | undefined): boolean {

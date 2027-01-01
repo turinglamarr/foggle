@@ -15,7 +15,7 @@ export default defineConfig({
   },
   esbuild: { jsx: 'automatic' },
   test: {
-    include: ['packages/*/test/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts', 'dashboard/test/**/*.test.{ts,tsx}'],
     environment: 'node',
     testTimeout: 20_000,
     hookTimeout: 30_000,

@@ -32,6 +32,10 @@ Most Foggle tools need a project. When the user does not name a `projectId`, or 
 4. Whenever the user asks for an overview or repeats a command or query, make a fresh call to the appropriate Foggle MCP tool in that turn. Do not answer from earlier session history. A fresh tool call returns live data and displays the MCP App cards.
 5. Queries and the overview count against a daily query budget. Say so when a tool reports the budget is used up, and do not retry in a loop.
 
+## Event taxonomy
+
+The five-field Core Event Taxonomy Spine consists of required `event_name`, `object`, `action`, and `surface_hierarchy`, plus optional `object_detail`. `surface_hierarchy` is one slash-delimited string of 1–8 clean lowercase segments, at most 128 UTF-8 bytes, such as `studio/lab/demo`. Treat `ui_object_detail` and `ui_access_point` separately: they are optional UI-only extensions outside the core spine.
+
 ## How results are shown
 
 1. Foggle picks the view. Standard questions come back as a Foggle card: a metric summary, a breakdown, a funnel, dependency impact, or fields waiting for approval.

@@ -77,6 +77,21 @@ export function isSafePropertyKey(key: string): boolean {
   return PROPERTY_KEY.test(key)
 }
 
+const SURFACE_HIERARCHY = /^:?[a-z0-9]+(?:_[a-z0-9]+)*(?:\/:?[a-z0-9]+(?:_[a-z0-9]+)*){0,7}$/
+
+function joinSurfaceSegments(segments: readonly unknown[]): string | undefined {
+  return Array.from(segments).every((segment) => typeof segment === 'string' && !segment.includes('/'))
+    ? segments.join('/')
+    : undefined
+}
+
+/** Serializes 1–8 clean lowercase segments into one wire string of at most 128 UTF-8 bytes. */
+export function serializeSurfaceHierarchy(value: unknown): string | undefined {
+  const hierarchy = Array.isArray(value) ? joinSurfaceSegments(value) : value
+  if (typeof hierarchy !== 'string' || !SURFACE_HIERARCHY.test(hierarchy)) return undefined
+  return utf8Bytes(hierarchy) <= 128 ? hierarchy : undefined
+}
+
 export function isFogglePrimitive(value: unknown): value is FogglePrimitive {
   if (value === null) return true
   if (typeof value === 'boolean') return true
@@ -91,8 +106,13 @@ function keptProperty(
   value: unknown,
 ): readonly [string, FogglePrimitive] | undefined | 'reject' {
   if (!isSafePropertyKey(key)) return undefined
-  if (!isFogglePrimitive(value)) return 'reject'
-  return [key, value]
+  if (key === 'surface_hierarchy') return keptSurfaceHierarchy(key, value)
+  return isFogglePrimitive(value) ? [key, value] : 'reject'
+}
+
+function keptSurfaceHierarchy(key: string, value: unknown): readonly [string, FogglePrimitive] | 'reject' {
+  const hierarchy = serializeSurfaceHierarchy(value)
+  return hierarchy === undefined ? 'reject' : [key, hierarchy]
 }
 
 export function sanitizeProperties(

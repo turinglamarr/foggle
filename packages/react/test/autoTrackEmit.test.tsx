@@ -61,7 +61,7 @@ function localStorageSink(): FoggleSink {
 }
 
 function isFlatPrimitive(value: unknown): boolean {
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || value === null
 }
 
 const FLUSH_INTERVAL_MS = 20
@@ -156,14 +156,24 @@ describe('autoTrack detail and env propagation', () => {
     expect(typeof properties.profile).toBe('string')
     expect(properties.bucket === 'treatment' || properties.bucket === 'holdout').toBe(true)
     expect(properties.source).toBe('auto')
-    expect(properties.element).toBe('button')
-    expect(properties.role).toBe('switch')
-    expect(properties.action).toBe('wallet.open')
+    expect(properties.element).toBe('input')
+    expect(properties.role).toBe('textbox')
+    expect(properties.input_type).toBe('text')
+    expect(properties.accessible_label).toBe('Account email')
     expect(properties.widgetName).toBe('Wallet balance')
     expect(properties).not.toHaveProperty('description')
     expect(properties).not.toHaveProperty('userAgent')
-    expect(properties).not.toHaveProperty('platform')
+    expect(
+      properties.platform === undefined ||
+        ['macos', 'windows', 'linux', 'ios', 'android', 'chromeos', 'other'].includes(String(properties.platform)),
+    ).toBe(true)
     expect(properties).not.toHaveProperty('viewport')
+    expect(typeof properties.event_name).toBe('string')
+    expect(typeof properties.object).toBe('string')
+    expect(properties.action).toBe('clicked')
+    expect(typeof properties.surface_hierarchy).toBe('string')
+    expect(typeof properties.page_path).toBe('string')
+    expect(typeof properties.mobile).toBe('boolean')
     expect(typeof properties.device_class).toBe('string')
     expect(typeof properties.viewport_bucket).toBe('string')
     expect(typeof properties.page_url).toBe('string')
@@ -182,6 +192,82 @@ describe('autoTrack detail and env propagation', () => {
 
     await mounted.unmount()
     localStorage.removeItem(EVENTS_KEY)
+  })
+
+  it('attaches ambient context and taxonomy to slot navigation events', async () => {
+    document.title = 'Wallet studio'
+    const sink = memorySink()
+    const mounted = await mountTrackedSlot({
+      autoTrack: { detail: true, env: true },
+      sinks: [sink],
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FLUSH_INTERVAL_MS)
+    })
+    const navigation = sink.events.find((event) => event.event === '$navigation')
+    expect(navigation).toBeDefined()
+    expect(typeof navigation?.properties?.device_class).toBe('string')
+    expect(typeof navigation?.properties?.page_path).toBe('string')
+    expect(navigation?.properties?.page_title).toBe('Wallet studio')
+    expect(typeof navigation?.properties?.event_name).toBe('string')
+    expect(navigation?.properties?.action).toBe('navigated')
+    expect(typeof navigation?.properties?.surface_hierarchy).toBe('string')
+    expect(typeof navigation?.properties?.mobile).toBe('boolean')
+    expect(navigation?.properties).not.toHaveProperty('userAgent')
+    expect(navigation?.properties).not.toHaveProperty('context')
+    expect(typeof navigation?.session).toBe('string')
+    await mounted.unmount()
+  })
+
+  it.each([
+    ['studio/lab/demo', 'studio/lab/demo'],
+    [['studio', 'lab', 'demo'], 'studio/lab/demo'],
+    ['Invalid Surface', 'root'],
+    [['studio', ''], 'root'],
+  ] as const)('serializes React surface metadata %j as %s', async (surfaceHierarchy, expected) => {
+    const sink = memorySink()
+    const storage = memoryStorage()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+
+    function Probe() {
+      const runtime = useFoggleRuntime()
+      return createElement('button', {
+        type: 'button',
+        onClick: () => {
+          runtime?.recordInteraction('wallet.balance', 'click', 0, {
+            surface_hierarchy: surfaceHierarchy,
+          })
+        },
+      })
+    }
+
+    await renderAndSettle(
+      root,
+        createElement(
+          FoggleProvider,
+          {
+            config,
+            userId: 'user-1',
+            storage,
+            sinks: [sink],
+            consent: true,
+            autoTrack: false,
+            vitals: false,
+            flushIntervalMs: FLUSH_INTERVAL_MS,
+            initialLocation: '/wallet',
+          },
+          createElement(Probe),
+        ),
+    )
+    await clickAndFlushEvents(host.querySelector('button'))
+
+    const interaction = sink.events.find((event) => event.event === '$interaction')
+    expect(interaction?.properties?.surface_hierarchy).toBe(expected)
+    expect(Object.values(interaction?.properties ?? {}).every(isFlatPrimitive)).toBe(true)
+
+    await unmountRoot(root, host)
   })
 
   it('keeps core $interaction fields when meta tries to overwrite them', async () => {
@@ -245,7 +331,8 @@ describe('autoTrack detail and env propagation', () => {
     expect(properties.bucket).not.toBe('holdout')
     expect(properties.source).toBe('auto')
     expect(properties.element).toBe('button')
-    expect(properties.action).toBe('wallet.open')
+    expect(properties.action).toBe('clicked')
+    expect(properties.object_detail).toBe('wallet.open')
     expect(properties).not.toHaveProperty('viewport')
     expect(properties.url).toBe('https://example.com/wallet')
     expect(properties).not.toHaveProperty('value')
@@ -406,13 +493,19 @@ describe('interaction meta allowlist and wire safety', () => {
     expect(properties.source).toBe('manual')
     expect(properties.element).toBe('button')
     expect(properties.role).toBe('switch')
-    expect(properties.action).toBe('wallet.open')
+    expect(properties.action).toBe('clicked')
+    expect(properties.object_detail).toBe('wallet.open')
     expect(properties.widgetName).toBe('Wallet balance')
     expect(properties.component).toBe('Wallet')
     expect(properties).not.toHaveProperty('description')
     expect(properties).not.toHaveProperty('userAgent')
-    expect(properties).not.toHaveProperty('platform')
+    expect(
+      properties.platform === undefined ||
+        ['macos', 'windows', 'linux', 'ios', 'android', 'chromeos', 'other'].includes(String(properties.platform)),
+    ).toBe(true)
     expect(properties).not.toHaveProperty('viewport')
+    expect(typeof properties.page_path).toBe('string')
+    expect(typeof properties.event_name).toBe('string')
     expect(properties.url).toBe('https://example.com/wallet')
     expect(properties.key).toBe('Enter')
     expect(properties).not.toHaveProperty('Password')

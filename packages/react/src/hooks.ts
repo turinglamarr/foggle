@@ -93,22 +93,32 @@ function pageHidden(): boolean {
  * Accumulates visible dwell and flushes elapsed milliseconds when tracking
  * stops. When `enabled` is false, no listeners or timers are attached.
  */
+function dwellClockMilliseconds(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now()
+}
+
 export function useContinuousDwell(
   enabled: boolean,
   active: boolean,
   onFlush: (elapsedMilliseconds: number) => void,
   consentGeneration = 0,
-): void {
+): () => number | undefined {
   const flushRef = useRef(onFlush)
   flushRef.current = onFlush
   const startedAt = useRef<number | undefined>(undefined)
   const accumulated = useRef(0)
   const generationRef = useRef(consentGeneration)
+  const visibleDwellBeforeFlush = useRef(0)
+  const hasStartedVisibleDwell = useRef(false)
 
   if (generationRef.current !== consentGeneration) {
     generationRef.current = consentGeneration
     startedAt.current = undefined
     accumulated.current = 0
+    visibleDwellBeforeFlush.current = 0
+    hasStartedVisibleDwell.current = false
   }
 
   useEffect(() => {
@@ -122,7 +132,9 @@ export function useContinuousDwell(
 
     const pause = () => {
       if (startedAt.current === undefined) return
-      accumulated.current += Math.max(0, now() - startedAt.current)
+      const visibleMilliseconds = Math.max(0, now() - startedAt.current)
+      accumulated.current += visibleMilliseconds
+      visibleDwellBeforeFlush.current += visibleMilliseconds
       startedAt.current = undefined
     }
 
@@ -130,6 +142,7 @@ export function useContinuousDwell(
       if (!active || pageHidden()) return
       if (startedAt.current !== undefined) return
       startedAt.current = now()
+      hasStartedVisibleDwell.current = true
     }
 
     const flush = () => {
@@ -161,4 +174,14 @@ export function useContinuousDwell(
       }
     }
   }, [enabled, active, consentGeneration])
+
+  const dwellEnabled = useRef(enabled)
+  dwellEnabled.current = enabled
+  const readVisibleDwellMilliseconds = useRef((): number | undefined => {
+    if (!dwellEnabled.current || !hasStartedVisibleDwell.current) return undefined
+    const runningMilliseconds =
+      startedAt.current === undefined ? 0 : Math.max(0, dwellClockMilliseconds() - startedAt.current)
+    return visibleDwellBeforeFlush.current + runningMilliseconds
+  })
+  return readVisibleDwellMilliseconds.current
 }

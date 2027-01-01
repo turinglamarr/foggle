@@ -15,6 +15,7 @@ import {
   memoryStorage,
   resolveAnonymousId,
   resolveOwner,
+  serializeSurfaceHierarchy,
   sessionStorageSafe,
   sinkConsentState,
   utf8Bytes,
@@ -41,9 +42,14 @@ import {
   suppressActiveInteraction,
   resolveProfile,
   createWebAutoTracker,
+  describeBrowserAmbientContext,
   describeWidget,
+  enrichStudioEventProperties,
+  fitEventProperties,
   normalizePagePathForTelemetry,
   redactWebEvent,
+  createWidgetTimingRegistry,
+  stampAvailableWidgetTiming,
 } from '@foggle/web'
 import type {
   FoggleConfig,
@@ -164,8 +170,17 @@ const ALLOWED_INTERACTION_META_KEYS: ReadonlySet<string> = new Set([
   'timezone',
   'page_url',
   'dwell_duration_bucket',
+  'load_ms',
+  'render_ms',
+  'dwell_ms',
   'scroll_depth_percent_bucket',
   'referrer_origin',
+  'event_name',
+  'object',
+  'object_detail',
+  'ui_object_detail',
+  'ui_access_point',
+  'surface_hierarchy',
   'url',
   'key',
 ])
@@ -254,6 +269,7 @@ function cleanedInteractionUrl(value: string): string | undefined {
 
 function primitiveMetaValue(key: string, value: unknown): FogglePrimitive | undefined {
   if (key === 'key') return allowedInteractionKey(value)
+  if (key === 'surface_hierarchy') return serializeSurfaceHierarchy(value)
   if (typeof value === 'boolean') return value
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value !== 'string') return undefined
@@ -364,9 +380,14 @@ function emitWebEvent(
     properties?: Record<string, FogglePrimitive>
     sampleRate?: number
     redacted?: readonly string[]
+    previousPath?: string
   },
 ): void {
-  const normalizedProperties = withNormalizedRoute(input.properties)
+  const ambient = describeBrowserAmbientContext(input.previousPath)
+  const enrichedProperties = fitEventProperties(
+    enrichStudioEventProperties(input.event, withNormalizedRoute(input.properties), ambient),
+  )
+  const normalizedProperties = withNormalizedRoute(enrichedProperties)
   const draft = redactWebEvent(
     {
       id: 'e_pending',
@@ -640,6 +661,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   const identityGeneration = useRef(0)
   const [consentGeneration, setConsentGeneration] = useState(0)
   const webAutoTrackerRef = useRef<WebAutoTracker | null>(null)
+  const widgetTimingRegistry = useRef(createWidgetTimingRegistry())
 
   // Consent is read live from refs so the emitter survives prop changes.
   const consentRef = useRef<boolean | (() => boolean) | undefined>(consent)
@@ -775,6 +797,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
     identityGeneration.current += 1
     setConsentGeneration((previousGeneration) => previousGeneration + 1)
     webAutoTrackerRef.current?.revokeConsent()
+    widgetTimingRegistry.current.clearWidgetTiming()
     suppressSignedIn.current = true
     suppressOptInUser.current = true
     eventUserRef.current = undefined
@@ -840,9 +863,23 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   }, [emitter])
 
   const [route, setRoute] = useState(() => source.getLocation().pathname)
+  const previousPathRef = useRef<string | undefined>(undefined)
+  const currentPathRef = useRef(normalizePagePathForTelemetry(source.getLocation().pathname))
   useEffect(() => {
+    const nextPath = normalizePagePathForTelemetry(source.getLocation().pathname)
+    if (nextPath !== currentPathRef.current) {
+      previousPathRef.current = currentPathRef.current
+      currentPathRef.current = nextPath
+    }
     setRoute(source.getLocation().pathname)
-    return source.subscribe(() => setRoute(source.getLocation().pathname))
+    return source.subscribe(() => {
+      const subscribedPath = normalizePagePathForTelemetry(source.getLocation().pathname)
+      if (subscribedPath !== currentPathRef.current) {
+        previousPathRef.current = currentPathRef.current
+        currentPathRef.current = subscribedPath
+      }
+      setRoute(source.getLocation().pathname)
+    })
   }, [source])
 
   // A navigation event is a page-view signal, not a profile event. Re-resolving
@@ -856,6 +893,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       event: '$navigation',
       user: eventUserRef.current,
       session: sessionRef.current,
+      previousPath: previousPathRef.current,
       properties: compactWebProperties({
         route,
         profile: navigationProfile.current.profile,
@@ -899,6 +937,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$impression',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
@@ -940,20 +979,25 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$interaction',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         ...(redacted && redacted.length > 0 ? { redacted } : {}),
         properties: boundInteractionProperties(
-          compactWebProperties({
-            ...flatInteractionMeta(meta),
-            widget: id,
-            slot: widget?.slot,
-            position,
-            interaction_type: type,
-            interacted: true,
-            route,
-            profile: resolved.profileId,
-            bucket: resolved.bucket,
-          }),
+          stampAvailableWidgetTiming(
+            compactWebProperties({
+              ...flatInteractionMeta(meta),
+              widget: id,
+              slot: widget?.slot,
+              position,
+              interaction_type: type,
+              interacted: true,
+              route,
+              profile: resolved.profileId,
+              bucket: resolved.bucket,
+            }),
+            id,
+            widgetTimingRegistry.current.readWidgetTiming(id),
+          ),
         ),
       })
     },
@@ -1000,18 +1044,23 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$interaction',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
-        properties: compactWebProperties({
-          ...flatInteractionMeta(meta),
-          widget: id,
-          slot: widget?.slot,
-          interaction_type: signal,
-          interacted: true,
-          value,
-          route,
-          profile: resolved.profileId,
-          bucket: resolved.bucket,
-        }),
+        properties: stampAvailableWidgetTiming(
+          compactWebProperties({
+            ...flatInteractionMeta(meta),
+            widget: id,
+            slot: widget?.slot,
+            interaction_type: signal,
+            interacted: true,
+            value,
+            route,
+            profile: resolved.profileId,
+            bucket: resolved.bucket,
+          }),
+          id,
+          widgetTimingRegistry.current.readWidgetTiming(id),
+        ),
       })
     },
     [config, emitter, nowFn, resolved, route, session],
@@ -1020,10 +1069,12 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
   const recordLoad = useCallback(
     (id: string, info: LoadResultInfo, ownerOverride?: EventOwner) => {
       const widget = config.widgets.find((w) => w.id === id)
+      if (info.loadMs !== undefined) widgetTimingRegistry.current.recordLoadMilliseconds(id, info.loadMs)
       emitWebEvent(emitter, config.privacy?.redact ?? ['url.query'], {
         event: '$load',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
@@ -1050,6 +1101,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$error',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         ...(ownerOverride ? { owner: ownerOverride } : {}),
         properties: compactWebProperties({
           widget: id,
@@ -1073,6 +1125,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
         event: '$vital',
         user: eventUserRef.current,
         session: sessionRef.current,
+        previousPath: previousPathRef.current,
         properties: compactWebProperties({
           metric: snapshot.name,
           value: snapshot.value,
@@ -1121,6 +1174,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
             event: '$interaction',
             user: eventUserRef.current,
             session: sessionRef.current,
+            previousPath: previousPathRef.current,
             ...(payload.owner ? { owner: payload.owner } : {}),
             ...(payload.redacted.length > 0 ? { redacted: payload.redacted } : {}),
             properties: boundInteractionProperties(
@@ -1141,6 +1195,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
             event,
             user: eventUserRef.current,
             session: envelope?.session ?? sessionRef.current,
+            previousPath: previousPathRef.current,
             properties,
           }),
         readEventConsent: () => readEventConsent(autoTrackWiring.current.emitter),
@@ -1153,6 +1208,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
           const widget = autoTrackWiring.current.config.widgets.find((item) => item.id === widgetId)
           return widget ? describeWidget(widget) : undefined
         },
+        resolveWidgetTiming: (widgetId) => widgetTimingRegistry.current.readWidgetTiming(widgetId),
       },
       {
         autoTrack: autoTrackProp,
@@ -1192,6 +1248,7 @@ export function FoggleProvider(props: FoggleProviderProps): ReactNode {
       recordVital,
       loadWidget,
       autoTrack,
+      widgetTiming: widgetTimingRegistry.current,
       identify: identifyUser,
       reset: resetIdentity,
     }),

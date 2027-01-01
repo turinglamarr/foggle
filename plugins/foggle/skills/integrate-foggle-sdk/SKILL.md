@@ -107,6 +107,12 @@ const payment = await measureDependencyCall(
 
 Keep `FOGGLE_SERVER_WRITE_KEY` strictly in server environment variables or a secret manager. Never import `foggle/server` or `@foggle/core/server` into client or browser bundles.
 
+### Event taxonomy
+
+Automatic tracking attaches the five-field Core Event Taxonomy Spine: required `event_name`, `object`, `action`, and `surface_hierarchy`, plus optional `object_detail`. Treat `ui_object_detail` and `ui_access_point` as separate optional UI-only extensions outside the core spine.
+
+Pass `surface_hierarchy` as `"studio/lab/demo"` or `["studio", "lab", "demo"]`. Use 1–8 clean lowercase segments containing letters, digits, and single underscores; route placeholders such as `:identifier` are also allowed. Keep the serialized value within 128 UTF-8 bytes. The SDK sends a single slash-delimited string to preserve flat event properties.
+
 ## Step 3: Follow the 4 React tracing rules
 
 1. **Wrap interactive primitives when needed:** wrap Radix, MUI, or custom interactive primitives in `<FoggleIgnore>` when their internal clicks or submits would otherwise be auto-tracked and you are recording the interaction manually.
