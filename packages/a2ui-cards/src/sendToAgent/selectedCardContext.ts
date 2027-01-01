@@ -31,6 +31,8 @@ export const SELECTED_CARD_AGGREGATE_NAMES = [
   'completionPercent',
   'errorRatePercent',
   'failedCallCount',
+  'recommendationCount',
+  'estimatedSavingsMilliseconds',
 ] as const
 
 export type SelectedCardAggregateName = (typeof SELECTED_CARD_AGGREGATE_NAMES)[number]

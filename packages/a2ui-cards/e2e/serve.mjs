@@ -53,13 +53,33 @@ const dynamicSurfaceFiles = new Map([
   ['/dynamic-surface-vectors.json', { file: join(root, '..', '..', 'fixtures', 'v2-shared-fixture.json'), headers: {} }],
 ])
 
-const harnessFiles = new Map([...dependencyImpactFiles, ...dynamicSurfaceFiles])
+await esbuild.build({
+  absWorkingDir: root,
+  entryPoints: ['e2e/performanceOpportunitiesHarness.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: join(outDir, 'performance-opportunities-harness.js'),
+  platform: 'browser',
+})
+
+const performanceOpportunitiesFiles = new Map([
+  ['/performance-opportunities-harness.html', {
+    file: join(root, 'e2e', 'performance-opportunities-harness.html'),
+    headers: { 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+  }],
+  ['/performance-opportunities-harness.js', { file: join(outDir, 'performance-opportunities-harness.js'), headers: {} }],
+  ['/performance-opportunities-harness.css', { file: join(root, 'e2e', 'performance-opportunities-harness.css'), headers: {} }],
+  ['/fonts/inter-latin.woff2', { file: join(root, '..', '..', 'site', 'fonts', 'inter-latin.woff2'), headers: {} }],
+])
+
+const harnessFiles = new Map([...dependencyImpactFiles, ...dynamicSurfaceFiles, ...performanceOpportunitiesFiles])
 
 const types = {
   '.json': 'application/json',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
 }
 
 createServer((request, response) => {
@@ -73,7 +93,7 @@ createServer((request, response) => {
   }
   response.writeHead(200, { 'content-type': types[extname(file)] ?? 'text/plain', ...harnessFiles.get(path)?.headers })
   response.end(readFileSync(file))
-}).listen(4177, '127.0.0.1')
+}).listen(Number(process.env.FOGGLE_E2E_PORT ?? '4177'), '127.0.0.1')
 
 function fileFor(path) {
   if (harnessFiles.has(path)) return harnessFiles.get(path).file
