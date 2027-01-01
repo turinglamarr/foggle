@@ -13,6 +13,8 @@ const MAXIMUM_SURFACE_HIERARCHY_BYTES = 128
 
 const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
+const PROJECT_IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+
 const SURFACE_HIERARCHY_PATTERN = /^:?[a-z0-9]+(?:_[a-z0-9]+)*(?:\/:?[a-z0-9]+(?:_[a-z0-9]+)*){0,7}$/
 
 export const SELECTED_TIME_WINDOWS = ['7d', '30d', '90d'] as const
@@ -97,11 +99,15 @@ function isSelectedTimeWindow(value: unknown): value is SelectedTimeWindow {
   return typeof value === 'string' && (SELECTED_TIME_WINDOWS as readonly string[]).includes(value)
 }
 
+function matchesProjectIdentifierPattern(value: unknown): value is string {
+  return typeof value === 'string' && PROJECT_IDENTIFIER_PATTERN.test(value)
+}
+
 function readProjectIdentifier(fields: object): string | undefined {
   const named = readOwn(fields, 'projectIdentifier')
-  if (named !== undefined) return matchesIdentifierPattern(named) ? named : undefined
+  if (named !== undefined) return matchesProjectIdentifierPattern(named) ? named : undefined
   const legacy = readOwn(fields, 'projectId')
-  return matchesIdentifierPattern(legacy) ? legacy : undefined
+  return matchesProjectIdentifierPattern(legacy) ? legacy : undefined
 }
 
 function keptAggregate(aggregates: object, name: SelectedCardAggregateName): SelectedCardAggregates {
