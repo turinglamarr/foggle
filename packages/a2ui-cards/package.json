@@ -24,7 +24,11 @@
       "types": "./dist/entries/dynamicSurface.d.ts",
       "import": "./dist/entries/dynamicSurface.js"
     },
-    "./schemas/*": "./dist/schemas/*"
+    "./schemas/*": "./dist/schemas/*",
+    "./performance-opportunities": {
+      "types": "./dist/entries/performanceOpportunities.d.ts",
+      "import": "./dist/entries/performanceOpportunities.js"
+    }
   },
   "files": [
     "dist",
@@ -36,7 +40,8 @@
     "test:e2e": "playwright test -c playwright.config.ts",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:dependency-impact-bundle": "node scripts/check-dependency-impact-bundle-size.mjs",
-    "check:dynamic-surface-bundle": "node scripts/check-bundle-size.mjs dynamic-surface"
+    "check:dynamic-surface-bundle": "node scripts/check-bundle-size.mjs dynamic-surface",
+    "check:performance-opportunities-bundle": "node scripts/check-performance-opportunities-bundle-size.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

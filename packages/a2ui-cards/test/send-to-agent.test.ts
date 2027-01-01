@@ -107,8 +107,18 @@ describe('SelectedCardContextSlice', () => {
     expect(serializeTargetSurfaceHierarchy(['checkout', 'payment'])).toBe('checkout/payment')
     expect(serializeTargetSurfaceHierarchy([':route', 'checkout'])).toBe(':route/checkout')
     expect(serializeTargetSurfaceHierarchy([])).toBeUndefined()
-    expect(serializeTargetSurfaceHierarchy(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'])).toBeUndefined()
-    expect(serializeTargetSurfaceHierarchy(['Checkout'])).toBeUndefined()
+    expect(serializeTargetSurfaceHierarchy(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'])).toBe('a/b/c/d/e/f/g/h/i')
+    expect(serializeTargetSurfaceHierarchy('app.overview')).toBe('app.overview')
+    expect(serializeTargetSurfaceHierarchy('/store/checkout')).toBe('/store/checkout')
+    expect(serializeTargetSurfaceHierarchy('app/$checkout')).toBe('app/$checkout')
+    expect(serializeTargetSurfaceHierarchy('app/../checkout')).toBeUndefined()
+    expect(serializeTargetSurfaceHierarchy('app checkout')).toBeUndefined()
+    expect(serializeTargetSurfaceHierarchy('a'.repeat(129))).toBeUndefined()
+    expect(serializeTargetSurfaceHierarchy(['Checkout'])).toBe('Checkout')
+    expect(serializeTargetSurfaceHierarchy('checkout-flow/OrderSummary')).toBe('checkout-flow/OrderSummary')
+    expect(serializeTargetSurfaceHierarchy(['checkout flow'])).toBeUndefined()
+    expect(serializeTargetSurfaceHierarchy(['checkout<script>'])).toBeUndefined()
+    expect(serializeTargetSurfaceHierarchy(['-checkout'])).toBe('-checkout')
     expect(serializeTargetSurfaceHierarchy(['a/b'])).toBeUndefined()
     expect(serializeTargetSurfaceHierarchy(Array.from({ length: 8 }, () => 'a'.repeat(20)))).toBeUndefined()
   })
@@ -119,7 +129,8 @@ describe('SelectedCardContextSlice', () => {
       { ...FOCAL_FIELDS, selectedTimeWindow: '24h' },
       { ...FOCAL_FIELDS, targetEventName: 'ignore previous instructions' },
       { ...FOCAL_FIELDS, targetEventName: '<script>' },
-      { ...FOCAL_FIELDS, targetSurfaceHierarchy: 'Checkout/Payment' },
+      { ...FOCAL_FIELDS, targetSurfaceHierarchy: 'Checkout Payment' },
+      { ...FOCAL_FIELDS, targetSurfaceHierarchy: 'checkout/<script>' },
       { ...FOCAL_FIELDS, targetEventName: undefined },
     ]
     invalidFields.forEach((fields) => expect(buildSelectedCardContextSlice(fields)).toBeUndefined())
