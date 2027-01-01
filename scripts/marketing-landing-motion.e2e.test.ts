@@ -330,7 +330,7 @@ describe('landing page at 1440 x 900', () => {
       expect(await readLayoutShifts(page)).toEqual(NO_LAYOUT_SHIFTS)
       const card = page.locator('.chat-frame foggle-dependency-impact-card')
       const text = (await card.locator('article').innerText()).replace(/\s+/g, ' ')
-      ;['Plaid Identity API', '503', 'Service Unavailable', '38.4%', '412', '4.8s', 'Onboarding & ID Verification', 'Bank Link', 'Account Activation', 'Copy prompt for your AI']
+      ;['Plaid Identity API', '503', 'Service Unavailable', '38.4%', '412', '4.8s', 'Onboarding & ID Verification', 'Bank Link', 'Account Activation', 'Send to agent']
         .forEach((expected) => expect(text).toContain(expected))
       const barWidths = await card.locator('rect.dependency-impact-bar-fill').evaluateAll((bars) => bars.map((bar) => bar.getAttribute('width')))
       expect(barWidths).toEqual(['82%', '58%', '36%'])

@@ -31,7 +31,7 @@ const HOST_ACTION_SET = new Set([
   'ignore_property',
   'undo_property_decision',
   'send_prompt',
-  'copy_ai_prompt',
+  'send_to_agent',
   'retry_pending_properties',
   'refresh_highlights',
   'retry_highlights',

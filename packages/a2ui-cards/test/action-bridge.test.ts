@@ -122,22 +122,11 @@ describe('F08 fixed prompt templates never forward free-text card prose', () => 
     }
   })
 
-  it('never routes copy_ai_prompt to ui/message or ui/update-model-context', () => {
-    const action: HostCardAction = {
-      surfaceId: 'foggle_path_acme',
-      actionId: 'copy_ai_prompt',
-      payload: { prompt: 'Suggest one fix for step 2.' },
-      source: 'foggle-action',
-    }
-    const decision = chooseCardActionDelivery({
-      action,
-      hostCapabilities: FULL_CAPABILITIES,
-      trustedGesture: true,
+  it('drops the removed copy_ai_prompt action instead of routing it anywhere', () => {
+    const event = new CustomEvent('foggle-action', {
+      detail: { surfaceId: 'foggle_path_acme', actionId: 'copy_ai_prompt', payload: { prompt: 'Suggest one fix for step 2.' } },
     })
-    expect(decision).toEqual({
-      kind: 'manual_copy_fallback',
-      copyText: 'Suggest one fix for step 2.',
-    })
+    expect(normalizeHostCardAction(event)).toBeUndefined()
   })
 })
 
@@ -240,7 +229,7 @@ describe('F10 trusted user gesture and delivery chain matrix', () => {
     expect(prompt).toEqual({ kind: 'blocked', reason: 'untrusted_gesture' })
   })
 
-  it('routes send_prompt through ui/message -> ui/update-model-context -> manual_copy_fallback', () => {
+  it('routes send_prompt through ui/message -> ui/update-model-context -> unsupported, never a copy fallback', () => {
     const action: HostCardAction = {
       surfaceId: 'foggle_path_acme',
       actionId: 'send_prompt',
@@ -261,15 +250,12 @@ describe('F10 trusted user gesture and delivery chain matrix', () => {
     })
     expect(viaContext.kind).toBe('ui_update_model_context')
 
-    const viaManualCopy = chooseCardActionDelivery({
+    const withoutMessage = chooseCardActionDelivery({
       action,
       hostCapabilities: NO_MESSAGE_CAPABILITIES,
       trustedGesture: true,
     })
-    expect(viaManualCopy).toEqual({
-      kind: 'manual_copy_fallback',
-      copyText: 'Suggest one fix',
-    })
+    expect(withoutMessage).toEqual({ kind: 'unsupported', reason: 'ui_message_unavailable' })
   })
 
   it('handles local_only continue_free_view and unsupported tools_call hosts', () => {

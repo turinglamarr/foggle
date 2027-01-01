@@ -1,13 +1,13 @@
-import { LitElement, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit'
+import { LitElement, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
+import { hasTrustedUserGesture } from '../contract/actionBridge.js'
 import {
-  COPY_CONFIRMATION_MILLISECONDS,
-  manualCopyPanelStyles,
-  renderManualCopyPanel,
-  restoreManualCopyTriggerFocus,
-  selectManualCopyTextarea,
-  tryWriteClipboardText,
-  type CopyPanelStatus,
-} from '../copyFallback/manualCopyPanel.js'
+  buildSelectedCardContextSlice,
+  buildSendToAgentMessage,
+  readSelectedCardFocalFields,
+  SEND_TO_AGENT_ACTION_ID,
+  SEND_TO_AGENT_LABEL,
+  type SelectedCardContextSlice,
+} from '../sendToAgent/selectedCardContext.js'
 import { defineElement } from '../elements/define.js'
 import { ingestMessages } from '../protocol/surfaceState.js'
 import {
@@ -22,10 +22,7 @@ import { renderDynamicSurfaceFallback, renderDynamicSurfaceTree } from './dynami
 
 export const dynamicSurfaceTag = 'foggle-dynamic-surface'
 
-const COPY_LABEL = 'Copy prompt for your AI'
-const COPIED_LABEL = '✓ Copied'
 const ROOT_CLASS = 'card-surface dynamic-surface'
-const COPY_ICON = svg`<path d="M9 9h10v11H9zM15 9V4H5v11h4"></path>`
 const FAILURE_CODE_BY_INGEST_CODE: ReadonlyMap<string, DynamicA2uiValidationFailureCode> = new Map([
   ['schema_invalid', 'component_property_value_invalid'],
   ['prototype_pollution', 'prototype_pollution'],
@@ -34,6 +31,18 @@ const FAILURE_CODE_BY_INGEST_CODE: ReadonlyMap<string, DynamicA2uiValidationFail
 const UNEXPECTED_FAILURE: readonly DynamicA2uiValidationFailureCode[] = ['invalid_envelope']
 
 type TabSelection = ReadonlyMap<string, number>
+
+export interface DynamicSurfaceSendToAgentRequest {
+  readonly surfaceId: string
+  readonly actionId: typeof SEND_TO_AGENT_ACTION_ID
+  readonly messageMethod: 'ui/message'
+  readonly message: string
+  readonly modelContextMethod: 'ui/update-model-context'
+  readonly modelContextUpdate: SelectedCardContextSlice | undefined
+  readonly modelContextDelivery: 'best_effort'
+}
+
+export type DynamicSurfaceSendToAgentHandler = (request: DynamicSurfaceSendToAgentRequest) => void
 type ResolvedSurface =
   | { readonly kind: 'surface'; readonly surface: DynamicA2uiSurfaceEnvelope; readonly content: TemplateResult }
   | { readonly kind: 'fallback'; readonly content: string | TemplateResult }
@@ -85,34 +94,25 @@ function refreshContent(resolved: ResolvedSurface | undefined, selection: TabSel
   }
 }
 
-function renderFooter(
-  copyPromptText: string | undefined,
-  copyState: CopyPanelStatus,
-  copy: () => void,
-  closeManual: () => void,
-) {
+function renderFooter(copyPromptText: string | undefined, sendToAgent: (event: Event) => void) {
   if (copyPromptText === undefined) return nothing
-  const isCopied = copyState === 'prompt_copied'
   return html`<footer class="dynamic-surface-footer">
-    <button type="button" data-copy-trigger="true" class=${isCopied ? 'dynamic-surface-copy-button dynamic-surface-copy-button-confirmed' : 'dynamic-surface-copy-button'} aria-live="polite" @click=${copy}>${isCopied ? nothing : html`<svg class="dynamic-surface-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${COPY_ICON}</svg>`}<span>${isCopied ? COPIED_LABEL : COPY_LABEL}</span></button>
-    ${copyState === 'manual_copy_shown' ? renderManualCopyPanel({ promptText: copyPromptText, onRetryCopy: copy, onClose: closeManual }) : nothing}
+    <button type="button" data-send-to-agent="true" data-primary-cta="true" class="dynamic-surface-send-to-agent-button" @click=${sendToAgent}>${SEND_TO_AGENT_LABEL}</button>
   </footer>`
 }
 
 export class FoggleDynamicSurface extends LitElement {
-  static override styles = [flowCardStyles, dynamicSurfaceStyles, manualCopyPanelStyles]
+  static override styles = [flowCardStyles, dynamicSurfaceStyles]
   static override properties = {
     dynamicSurface: { attribute: false },
+    onSendToAgent: { attribute: false },
     resolvedSurface: { state: true },
-    copyState: { state: true },
   }
 
   declare dynamicSurface: unknown
   declare resolvedSurface: ResolvedSurface | undefined
-  declare copyState: CopyPanelStatus
+  declare onSendToAgent: DynamicSurfaceSendToAgentHandler | undefined
   private tabSelection: TabSelection = new Map()
-  private inputGeneration: object = {}
-  private copyConfirmationTimer: ReturnType<typeof setTimeout> | undefined
   private readonly selectTab: SelectTab = (componentIdentifier, tabIndex) => {
     this.tabSelection = new Map([...this.tabSelection, [componentIdentifier, tabIndex]])
     this.resolvedSurface = refreshContent(this.resolvedSurface, this.tabSelection, this.selectTab)
@@ -122,12 +122,7 @@ export class FoggleDynamicSurface extends LitElement {
     super()
     this.dynamicSurface = undefined
     this.resolvedSurface = undefined
-    this.copyState = 'ready'
-  }
-
-  override disconnectedCallback(): void {
-    this.resetCopyState()
-    super.disconnectedCallback()
+    this.onSendToAgent = undefined
   }
 
   protected override willUpdate(changedProperties: PropertyValues<this>): void {
@@ -141,7 +136,6 @@ export class FoggleDynamicSurface extends LitElement {
   }
 
   private resolveInput(untrustedSurface: unknown): void {
-    this.resetCopyState()
     this.tabSelection = new Map()
     this.resolvedSurface = resolveSurface(untrustedSurface, this.selectTab)
   }
@@ -155,40 +149,22 @@ export class FoggleDynamicSurface extends LitElement {
     const copyPromptText = resolved.surface.copyPromptText
     return html`<article class=${ROOT_CLASS} aria-label="Analytics answer">
       <div class="dynamic-surface-body">${resolved.content}</div>
-      ${renderFooter(copyPromptText, this.copyState, () => void this.copyPrompt(copyPromptText), () => this.closeManualCopy())}
+      ${renderFooter(copyPromptText, (event: Event) => this.sendToAgent(event, resolved.surface.surfaceId))}
     </article>`
   }
 
-  private resetCopyState(): void {
-    clearTimeout(this.copyConfirmationTimer)
-    this.copyConfirmationTimer = undefined
-    this.inputGeneration = {}
-    this.copyState = 'ready'
-  }
-
-  private closeManualCopy(): void {
-    this.copyState = 'ready'
-    void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
-  }
-
-  private async copyPrompt(copyPromptText: string | undefined): Promise<void> {
-    if (copyPromptText === undefined) return
-    const generation = this.inputGeneration
-    const wasManualOpen = this.copyState === 'manual_copy_shown'
-    const isCopied = await tryWriteClipboardText(copyPromptText)
-    if (generation !== this.inputGeneration) return
-    clearTimeout(this.copyConfirmationTimer)
-    this.copyState = isCopied ? 'prompt_copied' : 'manual_copy_shown'
-    if (!isCopied) {
-      void this.updateComplete.then(() => selectManualCopyTextarea(this.shadowRoot))
-      return
-    }
-    this.copyConfirmationTimer = setTimeout(() => {
-      this.copyState = 'ready'
-    }, COPY_CONFIRMATION_MILLISECONDS)
-    if (wasManualOpen) {
-      void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
-    }
+  private sendToAgent(event: Event, surfaceId: string): void {
+    if (!hasTrustedUserGesture(event, navigator.userActivation)) return
+    if (this.onSendToAgent === undefined) return
+    this.onSendToAgent({
+      surfaceId,
+      actionId: SEND_TO_AGENT_ACTION_ID,
+      messageMethod: 'ui/message',
+      message: buildSendToAgentMessage(),
+      modelContextMethod: 'ui/update-model-context',
+      modelContextUpdate: buildSelectedCardContextSlice(readSelectedCardFocalFields(this.dynamicSurface)),
+      modelContextDelivery: 'best_effort',
+    })
   }
 }
 

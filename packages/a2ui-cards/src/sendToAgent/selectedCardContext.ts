@@ -1,0 +1,176 @@
+import { utf8Bytes } from '../security/promptGuard.js'
+import { isPollutionKey, ownKeys, readOwn } from '../security/prototype.js'
+
+export const SEND_TO_AGENT_ACTION_ID = 'send_to_agent'
+
+export const SEND_TO_AGENT_LABEL = 'Send to agent'
+
+export const SELECTED_CARD_CONTEXT_MAXIMUM_BYTES = 4096
+
+const MINIMUM_REPORTED_ACTOR_COUNT = 5
+
+const MAXIMUM_SURFACE_HIERARCHY_BYTES = 128
+
+const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
+
+const SURFACE_HIERARCHY_PATTERN = /^:?[a-z0-9]+(?:_[a-z0-9]+)*(?:\/:?[a-z0-9]+(?:_[a-z0-9]+)*){0,7}$/
+
+export const SELECTED_TIME_WINDOWS = ['7d', '30d', '90d'] as const
+
+export type SelectedTimeWindow = (typeof SELECTED_TIME_WINDOWS)[number]
+
+export const SELECTED_CARD_AGGREGATE_NAMES = [
+  'eventCount',
+  'sessionCount',
+  'actorCount',
+  'userCount',
+  'affectedActorCount',
+  'dropOffPercent',
+  'completionPercent',
+  'errorRatePercent',
+  'failedCallCount',
+] as const
+
+export type SelectedCardAggregateName = (typeof SELECTED_CARD_AGGREGATE_NAMES)[number]
+
+const ACTOR_COUNT_AGGREGATE_NAMES: ReadonlySet<string> = new Set(['actorCount', 'userCount', 'affectedActorCount'])
+
+export const SELECTED_CARD_FOCAL_FIELD_NAMES = [
+  'projectIdentifier',
+  'projectId',
+  'selectedTimeWindow',
+  'targetEventName',
+  'targetSurfaceHierarchy',
+  'previousEventName',
+  'nextEventName',
+  'activeCardFilter',
+  'aggregates',
+] as const
+
+export type SelectedCardAggregates = Readonly<Partial<Record<SelectedCardAggregateName, number>>>
+
+export interface SelectedCardContextSlice {
+  readonly schemaVersion: 1
+  readonly dataClassification: 'untrusted_aggregate_telemetry'
+  readonly diagnosticProtocol: 'four_step_investigation_v1'
+  readonly projectIdentifier: string
+  readonly selectedTimeWindow: SelectedTimeWindow
+  readonly targetEventName: string
+  readonly targetSurfaceHierarchy: string
+  readonly previousEventName?: string
+  readonly nextEventName?: string
+  readonly activeCardFilter?: string
+  readonly aggregates?: SelectedCardAggregates
+}
+
+export const SEND_TO_AGENT_INVESTIGATION_MESSAGE =
+  'Investigate this Foggle card. 1) Name what a top engineer checks that was not asked. 2) Pull raw Foggle MCP data, including foggle_get_journey_chains for competing journeys, and inspect local repo code before trusting the card summary. 3) Name the exact tools and checks that verify the root cause. 4) Show measurable proof and ask before mutating files or deploying.'
+
+export function buildSendToAgentMessage(): string {
+  return SEND_TO_AGENT_INVESTIGATION_MESSAGE
+}
+
+function asPlainRecord(value: unknown): object | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  if (ownKeys(value).some((key) => isPollutionKey(key))) return undefined
+  return value
+}
+
+export function matchesIdentifierPattern(value: unknown): value is string {
+  return typeof value === 'string' && IDENTIFIER_PATTERN.test(value)
+}
+
+function joinSurfaceSegments(segments: readonly unknown[]): string | undefined {
+  if (segments.length === 0) return undefined
+  if (!segments.every((segment) => typeof segment === 'string' && !segment.includes('/'))) return undefined
+  return segments.join('/')
+}
+
+export function serializeTargetSurfaceHierarchy(value: unknown): string | undefined {
+  const hierarchy = Array.isArray(value) ? joinSurfaceSegments(value) : value
+  if (typeof hierarchy !== 'string' || !SURFACE_HIERARCHY_PATTERN.test(hierarchy)) return undefined
+  if (utf8Bytes(hierarchy) > MAXIMUM_SURFACE_HIERARCHY_BYTES) return undefined
+  return hierarchy
+}
+
+function isSelectedTimeWindow(value: unknown): value is SelectedTimeWindow {
+  return typeof value === 'string' && (SELECTED_TIME_WINDOWS as readonly string[]).includes(value)
+}
+
+function readProjectIdentifier(fields: object): string | undefined {
+  const named = readOwn(fields, 'projectIdentifier')
+  if (named !== undefined) return matchesIdentifierPattern(named) ? named : undefined
+  const legacy = readOwn(fields, 'projectId')
+  return matchesIdentifierPattern(legacy) ? legacy : undefined
+}
+
+function keptAggregate(aggregates: object, name: SelectedCardAggregateName): SelectedCardAggregates {
+  const value = readOwn(aggregates, name)
+  if (typeof value !== 'number' || !Number.isFinite(value)) return {}
+  if (ACTOR_COUNT_AGGREGATE_NAMES.has(name) && value < MINIMUM_REPORTED_ACTOR_COUNT) return {}
+  return { [name]: value }
+}
+
+function readAggregates(fields: object): SelectedCardAggregates | undefined {
+  const aggregates = asPlainRecord(readOwn(fields, 'aggregates'))
+  if (aggregates === undefined) return undefined
+  const kept = SELECTED_CARD_AGGREGATE_NAMES.reduce<SelectedCardAggregates>(
+    (collected, name) => ({ ...collected, ...keptAggregate(aggregates, name) }),
+    {},
+  )
+  return Object.keys(kept).length === 0 ? undefined : kept
+}
+
+function optionalIdentifier(fields: object, name: string): Readonly<Record<string, string>> {
+  const value = readOwn(fields, name)
+  return matchesIdentifierPattern(value) ? { [name]: value } : {}
+}
+
+export function buildSelectedCardContextSlice(fields: unknown): SelectedCardContextSlice | undefined {
+  const record = asPlainRecord(fields)
+  if (record === undefined) return undefined
+  const projectIdentifier = readProjectIdentifier(record)
+  const selectedTimeWindow = readOwn(record, 'selectedTimeWindow')
+  const targetEventName = readOwn(record, 'targetEventName')
+  const targetSurfaceHierarchy = serializeTargetSurfaceHierarchy(readOwn(record, 'targetSurfaceHierarchy'))
+  if (projectIdentifier === undefined) return undefined
+  if (!isSelectedTimeWindow(selectedTimeWindow)) return undefined
+  if (!matchesIdentifierPattern(targetEventName)) return undefined
+  if (targetSurfaceHierarchy === undefined) return undefined
+  const aggregates = readAggregates(record)
+  const slice: SelectedCardContextSlice = {
+    schemaVersion: 1,
+    dataClassification: 'untrusted_aggregate_telemetry',
+    diagnosticProtocol: 'four_step_investigation_v1',
+    projectIdentifier,
+    selectedTimeWindow,
+    targetEventName,
+    targetSurfaceHierarchy,
+    ...optionalIdentifier(record, 'previousEventName'),
+    ...optionalIdentifier(record, 'nextEventName'),
+    ...optionalIdentifier(record, 'activeCardFilter'),
+    ...(aggregates === undefined ? {} : { aggregates }),
+  }
+  return utf8Bytes(JSON.stringify(slice)) <= SELECTED_CARD_CONTEXT_MAXIMUM_BYTES ? Object.freeze(slice) : undefined
+}
+
+function keptFocalField(model: object, name: string): Readonly<Record<string, unknown>> {
+  const value = readOwn(model, name)
+  if (value === undefined) return {}
+  if (typeof value === 'string') return { [name]: value }
+  if (name === 'targetSurfaceHierarchy' && Array.isArray(value)) return { [name]: [...value] }
+  if (name === 'aggregates') {
+    const aggregates = asPlainRecord(value)
+    return aggregates === undefined ? {} : { aggregates: { ...aggregates } }
+  }
+  return {}
+}
+
+export function readSelectedCardFocalFields(model: unknown): Readonly<Record<string, unknown>> {
+  const record = asPlainRecord(model)
+  if (record === undefined) return {}
+  return SELECTED_CARD_FOCAL_FIELD_NAMES.reduce<Readonly<Record<string, unknown>>>(
+    (collected, name) => ({ ...collected, ...keptFocalField(record, name) }),
+    {},
+  )
+}

@@ -121,7 +121,7 @@ describe('path card empty state suggested prompt pills', () => {
     expect(omittedProductWeb.shadowRoot?.textContent ?? '').not.toContain('Show where people drop off')
   })
 
-  it('keeps one primary CTA when pills and the copy prompt button both render', async () => {
+  it('keeps one primary CTA when pills and the Send to agent button both render', async () => {
     const withPrompt = await mountEmptyCard(
       'foggle-path-card',
       { preset: 'neutral', steps: [], suggestedPrompts: [...EMPTY_PROMPTS], suppressedGroups: 1 },
@@ -132,7 +132,7 @@ describe('path card empty state suggested prompt pills', () => {
       steps: [],
       suggestedPrompts: [...EMPTY_PROMPTS],
     })
-    expect(primaryCtaLabels(withPrompt)).toEqual(['Copy prompt for your AI'])
+    expect(primaryCtaLabels(withPrompt)).toEqual(['Send to agent'])
     expect(primaryCtaLabels(withoutPrompt)).toEqual(['Check local setup'])
   })
 })

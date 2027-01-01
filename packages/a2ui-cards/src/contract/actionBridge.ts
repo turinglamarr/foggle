@@ -1,4 +1,10 @@
-import { fillPromptTemplate, MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
+import { fillPromptTemplate, sanitizePrompt } from '../security/promptGuard.js'
+import {
+  buildSelectedCardContextSlice,
+  buildSendToAgentMessage,
+  SEND_TO_AGENT_ACTION_ID,
+  type SelectedCardContextSlice,
+} from '../sendToAgent/selectedCardContext.js'
 import { isPollutionKey, ownKeys, readOwn } from '../security/prototype.js'
 import { isSafeActionId, isSafePropertyKey, isSafeSurfaceId, sanitizeDescription } from '../security/propertyGuard.js'
 
@@ -41,10 +47,6 @@ export type CardActionDeliveryDecision =
       readonly fallbackCopyText: string
     }
   | {
-      readonly kind: 'manual_copy_fallback'
-      readonly copyText: string
-    }
-  | {
       readonly kind: 'local_only'
       readonly actionId: string
     }
@@ -53,8 +55,16 @@ export type CardActionDeliveryDecision =
       readonly reason: 'disallowed_action' | 'untrusted_gesture' | 'invalid_approval_payload' | 'invalid_prompt_payload'
     }
   | {
+      readonly kind: 'send_to_agent'
+      readonly messageMethod: 'ui/message'
+      readonly message: string
+      readonly modelContextMethod: 'ui/update-model-context'
+      readonly modelContextUpdate: SelectedCardContextSlice | undefined
+      readonly modelContextDelivery: 'best_effort'
+    }
+  | {
       readonly kind: 'unsupported'
-      readonly reason: 'tools_call_unavailable'
+      readonly reason: 'tools_call_unavailable' | 'ui_message_unavailable'
     }
 
 export interface ChooseCardActionDeliveryInput {
@@ -189,8 +199,8 @@ export function chooseCardActionDelivery(input: ChooseCardActionDeliveryInput): 
   if (action.actionId === 'continue_free_view') {
     return { kind: 'local_only', actionId: action.actionId }
   }
-  if (action.actionId === 'copy_ai_prompt') {
-    return chooseCopyPromptDelivery(action)
+  if (action.actionId === SEND_TO_AGENT_ACTION_ID) {
+    return chooseSendToAgentDelivery(action, hostCapabilities, trustedGesture)
   }
   if (action.actionId === 'send_prompt') {
     return chooseSendPromptDelivery(action, hostCapabilities, trustedGesture)
@@ -198,10 +208,29 @@ export function chooseCardActionDelivery(input: ChooseCardActionDeliveryInput): 
   return chooseToolActionDelivery(action, hostCapabilities, trustedGesture, renderedPendingKeys)
 }
 
-function chooseCopyPromptDelivery(action: HostCardAction): CardActionDeliveryDecision {
-  const copyText = sanitizePrompt(readOwn(action.payload, 'prompt'), MAX_AI_PROMPT_BYTES)
-  if (copyText === undefined) return { kind: 'blocked', reason: 'invalid_prompt_payload' }
-  return { kind: 'manual_copy_fallback', copyText }
+function chooseSendToAgentDelivery(
+  action: HostCardAction,
+  hostCapabilities: HostActionCapabilities,
+  trustedGesture: boolean,
+): CardActionDeliveryDecision {
+  if (!trustedGesture) return { kind: 'blocked', reason: 'untrusted_gesture' }
+  if (!hostCapabilities.supportsUiMessage) return { kind: 'unsupported', reason: 'ui_message_unavailable' }
+  return {
+    kind: 'send_to_agent',
+    messageMethod: 'ui/message',
+    message: buildSendToAgentMessage(),
+    modelContextMethod: 'ui/update-model-context',
+    modelContextUpdate: bestEffortModelContextUpdate(action, hostCapabilities),
+    modelContextDelivery: 'best_effort',
+  }
+}
+
+function bestEffortModelContextUpdate(
+  action: HostCardAction,
+  hostCapabilities: HostActionCapabilities,
+): SelectedCardContextSlice | undefined {
+  if (!hostCapabilities.supportsUpdateModelContext) return undefined
+  return buildSelectedCardContextSlice(action.payload)
 }
 
 function chooseSendPromptDelivery(
@@ -215,14 +244,13 @@ function chooseSendPromptDelivery(
   if (fixedMessage === undefined || fixedContext === undefined) {
     return { kind: 'blocked', reason: 'invalid_prompt_payload' }
   }
-  const fallbackCopyText = sanitizePrompt(readOwn(action.payload, 'prompt'), MAX_AI_PROMPT_BYTES) ?? fixedMessage
   if (hostCapabilities.supportsUiMessage) {
-    return { kind: 'ui_message', text: fixedMessage, fallbackCopyText }
+    return { kind: 'ui_message', text: fixedMessage, fallbackCopyText: fixedMessage }
   }
   if (hostCapabilities.supportsUpdateModelContext) {
-    return { kind: 'ui_update_model_context', context: fixedContext, fallbackCopyText }
+    return { kind: 'ui_update_model_context', context: fixedContext, fallbackCopyText: fixedMessage }
   }
-  return { kind: 'manual_copy_fallback', copyText: fallbackCopyText }
+  return { kind: 'unsupported', reason: 'ui_message_unavailable' }
 }
 
 function chooseToolActionDelivery(
