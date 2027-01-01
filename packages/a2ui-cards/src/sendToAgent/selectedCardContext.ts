@@ -15,7 +15,7 @@ const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
 const PROJECT_IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
-const SURFACE_HIERARCHY_PATTERN = /^:?[a-z0-9]+(?:_[a-z0-9]+)*(?:\/:?[a-z0-9]+(?:_[a-z0-9]+)*){0,7}$/
+const SURFACE_HIERARCHY_PATTERN = /^:?[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*(?:\/:?[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*){0,7}$/
 
 export const SELECTED_TIME_WINDOWS = ['7d', '30d', '90d'] as const
 
@@ -49,6 +49,7 @@ export const SELECTED_CARD_FOCAL_FIELD_NAMES = [
   'nextEventName',
   'activeCardFilter',
   'aggregates',
+  'selectedOpportunity',
 ] as const
 
 export type SelectedCardAggregates = Readonly<Partial<Record<SelectedCardAggregateName, number>>>
@@ -59,12 +60,95 @@ export interface SelectedCardContextSlice {
   readonly investigationMode: 'root_cause_diagnostic_v1'
   readonly projectIdentifier: string
   readonly selectedTimeWindow: SelectedTimeWindow
-  readonly targetEventName: string
+  readonly targetEventName?: string
   readonly targetSurfaceHierarchy: string
   readonly previousEventName?: string
   readonly nextEventName?: string
   readonly activeCardFilter?: string
   readonly aggregates?: SelectedCardAggregates
+  readonly selectedOpportunity?: SelectedOpportunityContext
+}
+
+export const SELECTED_OPPORTUNITY_RECOMMENDED_ACTIONS = [
+  'code_split',
+  'defer_load',
+  'conditional_render',
+  'reorder_preload',
+] as const
+
+export type SelectedOpportunityRecommendedAction = (typeof SELECTED_OPPORTUNITY_RECOMMENDED_ACTIONS)[number]
+
+export interface SelectedOpportunityContext {
+  readonly opportunityId?: string
+  readonly surfaceHierarchy: string
+  readonly widgetName: string
+  readonly recommendedAction: SelectedOpportunityRecommendedAction
+  readonly estimatedSavingsMilliseconds: number
+  readonly interactionRate: number
+  readonly renderedActorCount?: number
+  readonly buildIdentifier?: string
+  readonly widgetPosition?: number
+}
+
+const MAXIMUM_WIDGET_NAME_LENGTH = 64
+const UNSAFE_WIDGET_NAME_PATTERN = /[\u0000-\u001F\u007F<>]/
+
+function readBoundedLabel(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (trimmed.length === 0 || trimmed.length > MAXIMUM_WIDGET_NAME_LENGTH) return undefined
+  return UNSAFE_WIDGET_NAME_PATTERN.test(trimmed) ? undefined : trimmed
+}
+
+function readSafeToken(value: unknown): string | undefined {
+  return typeof value === 'string' && PROJECT_IDENTIFIER_PATTERN.test(value) ? value : undefined
+}
+
+function readFiniteInRange(value: unknown, minimum: number, maximum: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return value >= minimum && value <= maximum ? value : undefined
+}
+
+function readNonNegativeInteger(value: unknown): number | undefined {
+  const finite = readFiniteInRange(value, 0, Number.MAX_SAFE_INTEGER)
+  return finite !== undefined && Number.isInteger(finite) ? finite : undefined
+}
+
+function readRecommendedAction(value: unknown): SelectedOpportunityRecommendedAction | undefined {
+  if (typeof value !== 'string') return undefined
+  return (SELECTED_OPPORTUNITY_RECOMMENDED_ACTIONS as readonly string[]).includes(value)
+    ? (value as SelectedOpportunityRecommendedAction)
+    : undefined
+}
+
+function optionalSafeToken(record: object, name: string): Readonly<Record<string, string>> {
+  const token = readSafeToken(readOwn(record, name))
+  return token === undefined ? {} : { [name]: token }
+}
+
+export function readSelectedOpportunityContext(value: unknown): SelectedOpportunityContext | undefined {
+  const record = asPlainRecord(value)
+  if (record === undefined) return undefined
+  const surfaceHierarchy = serializeTargetSurfaceHierarchy(readOwn(record, 'surfaceHierarchy'))
+  const widgetName = readBoundedLabel(readOwn(record, 'widgetName'))
+  const recommendedAction = readRecommendedAction(readOwn(record, 'recommendedAction'))
+  const estimatedSavingsMilliseconds = readFiniteInRange(readOwn(record, 'estimatedSavingsMilliseconds'), 0, Number.MAX_SAFE_INTEGER)
+  const interactionRate = readFiniteInRange(readOwn(record, 'interactionRate'), 0, 1)
+  if (surfaceHierarchy === undefined || widgetName === undefined || recommendedAction === undefined) return undefined
+  if (estimatedSavingsMilliseconds === undefined || interactionRate === undefined) return undefined
+  const renderedActorCount = readNonNegativeInteger(readOwn(record, 'renderedActorCount'))
+  const widgetPosition = readNonNegativeInteger(readOwn(record, 'widgetPosition'))
+  return Object.freeze({
+    ...optionalSafeToken(record, 'opportunityId'),
+    surfaceHierarchy,
+    widgetName,
+    recommendedAction,
+    estimatedSavingsMilliseconds,
+    interactionRate,
+    ...(renderedActorCount !== undefined && renderedActorCount >= MINIMUM_REPORTED_ACTOR_COUNT ? { renderedActorCount } : {}),
+    ...optionalSafeToken(record, 'buildIdentifier'),
+    ...(widgetPosition === undefined ? {} : { widgetPosition }),
+  })
 }
 
 export const SEND_TO_AGENT_INVESTIGATION_MESSAGE =
@@ -143,7 +227,9 @@ export function buildSelectedCardContextSlice(fields: unknown): SelectedCardCont
   const targetSurfaceHierarchy = serializeTargetSurfaceHierarchy(readOwn(record, 'targetSurfaceHierarchy'))
   if (projectIdentifier === undefined) return undefined
   if (!isSelectedTimeWindow(selectedTimeWindow)) return undefined
-  if (!matchesIdentifierPattern(targetEventName)) return undefined
+  const selectedOpportunity = readSelectedOpportunityContext(readOwn(record, 'selectedOpportunity'))
+  const targetEventNameOmittedForOpportunity = targetEventName === undefined && selectedOpportunity !== undefined
+  if (!matchesIdentifierPattern(targetEventName) && !targetEventNameOmittedForOpportunity) return undefined
   if (targetSurfaceHierarchy === undefined) return undefined
   const aggregates = readAggregates(record)
   const slice: SelectedCardContextSlice = {
@@ -152,12 +238,13 @@ export function buildSelectedCardContextSlice(fields: unknown): SelectedCardCont
     investigationMode: 'root_cause_diagnostic_v1',
     projectIdentifier,
     selectedTimeWindow,
-    targetEventName,
+    ...(matchesIdentifierPattern(targetEventName) ? { targetEventName } : {}),
     targetSurfaceHierarchy,
     ...optionalIdentifier(record, 'previousEventName'),
     ...optionalIdentifier(record, 'nextEventName'),
     ...optionalIdentifier(record, 'activeCardFilter'),
     ...(aggregates === undefined ? {} : { aggregates }),
+    ...(selectedOpportunity === undefined ? {} : { selectedOpportunity }),
   }
   return utf8Bytes(JSON.stringify(slice)) <= SELECTED_CARD_CONTEXT_MAXIMUM_BYTES ? Object.freeze(slice) : undefined
 }
@@ -167,6 +254,10 @@ function keptFocalField(model: object, name: string): Readonly<Record<string, un
   if (value === undefined) return {}
   if (typeof value === 'string') return { [name]: value }
   if (name === 'targetSurfaceHierarchy' && Array.isArray(value)) return { [name]: [...value] }
+  if (name === 'selectedOpportunity') {
+    const selectedOpportunity = readSelectedOpportunityContext(value)
+    return selectedOpportunity === undefined ? {} : { selectedOpportunity }
+  }
   if (name === 'aggregates') {
     const aggregates = asPlainRecord(value)
     return aggregates === undefined ? {} : { aggregates: { ...aggregates } }
