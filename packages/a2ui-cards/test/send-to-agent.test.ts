@@ -24,7 +24,7 @@ function sendToAgentAction(payload: Readonly<Record<string, unknown>>) {
 }
 
 describe('SelectedCardContextSlice', () => {
-  it('builds the trimmed focal-target slice with the locked classification and protocol', () => {
+  it('builds the trimmed focal-target slice with the locked classification and investigation mode', () => {
     expect(buildSelectedCardContextSlice({
       ...FOCAL_FIELDS,
       previousEventName: 'checkout_started',
@@ -37,7 +37,7 @@ describe('SelectedCardContextSlice', () => {
     })).toEqual({
       schemaVersion: 1,
       dataClassification: 'untrusted_aggregate_telemetry',
-      diagnosticProtocol: 'four_step_investigation_v1',
+      investigationMode: 'root_cause_diagnostic_v1',
       projectIdentifier: 'demo_project',
       selectedTimeWindow: '7d',
       targetEventName: 'checkout_payment_submitted',
@@ -97,7 +97,7 @@ describe('SelectedCardContextSlice', () => {
     expect(slice).toEqual({
       schemaVersion: 1,
       dataClassification: 'untrusted_aggregate_telemetry',
-      diagnosticProtocol: 'four_step_investigation_v1',
+      investigationMode: 'root_cause_diagnostic_v1',
       ...FOCAL_FIELDS,
       aggregates: { eventCount: 20 },
     })
@@ -144,7 +144,7 @@ describe('SelectedCardContextSlice', () => {
     expect(slice).toEqual({
       schemaVersion: 1,
       dataClassification: 'untrusted_aggregate_telemetry',
-      diagnosticProtocol: 'four_step_investigation_v1',
+      investigationMode: 'root_cause_diagnostic_v1',
       ...FOCAL_FIELDS,
       aggregates: { affectedActorCount: 5, failedCallCount: 3 },
     })
@@ -212,15 +212,15 @@ describe('Send to agent delivery', () => {
     })?.payload).toEqual(FOCAL_FIELDS)
   })
 
-  it('keeps the fixed 4-step message compact and free of host skill references', () => {
+  it('keeps the fixed root-cause message compact and free of host slash commands', () => {
     const message = buildSendToAgentMessage()
     const bytes = new TextEncoder().encode(message).length
     expect(bytes).toBeGreaterThanOrEqual(350)
     expect(bytes).toBeLessThanOrEqual(450)
-    expect(message.toLowerCase()).not.toContain('sharpen')
-    expect(message).toContain("wasn't asked".replace("wasn't", 'was not'))
+    expect(message).not.toMatch(/(?:^|[^A-Za-z0-9_])\/[a-z][a-z0-9-]+/)
+    expect(message).toContain('raw Foggle MCP telemetry')
     expect(message).toContain('foggle_get_journey_chains')
-    expect(message).toContain('inspect local repo code before trusting the card summary')
-    expect(message).toContain('ask before mutating files or deploying')
+    expect(message).toContain('Isolate the root cause')
+    expect(message).toContain('Ask before modifying files or deploying')
   })
 })

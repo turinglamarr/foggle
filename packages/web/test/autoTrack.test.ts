@@ -18,7 +18,7 @@ import {
   stripInvisibleCharacters,
 } from '../src/index.js'
 
-describe('@NISTY F01 page-path normalization', () => {
+describe('page-path normalization', () => {
   it('scrubs every security-spec probe path cleanly', () => {
     expect(normalizePagePathForTelemetry('/users/jane.doe@example.com/orders')).toBe('/users/:identifier/orders')
     expect(normalizePagePathForTelemetry('/reset/abc123def456')).toBe('/reset/:identifier')
@@ -41,7 +41,7 @@ describe('@NISTY F01 page-path normalization', () => {
   })
 })
 
-describe('@NISTY F04, F06, F10 scrubbing and error sanitization', () => {
+describe('scrubbing and error sanitization', () => {
   it('strips invisible characters (F10) and scrubs emails, JWTs, AWS keys, SSNs, Luhn cards, and phones (F04)', () => {
     expect(stripInvisibleCharacters('he\u200Bllo\u202E\u2800')).toBe('hello')
     expect(scrubSensitiveText('contact jane@example.com').value).toBe('contact [redacted]')

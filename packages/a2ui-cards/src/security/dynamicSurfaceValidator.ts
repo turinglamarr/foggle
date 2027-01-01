@@ -1,6 +1,6 @@
 /**
  * Strict validator for dynamic A2UI v1.0 surfaces.
- * This file has no imports. foggle and foggle-cloud keep byte-identical copies,
+ * This file has no imports. The public package and the downstream server validator keep byte-identical copies,
  * and each repository pins its SHA-256 in a drift test.
  */
 
