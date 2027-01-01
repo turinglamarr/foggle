@@ -1,21 +1,57 @@
+import {
+  ACTION_TO_MCP_TOOL_MAP,
+  FIXED_ACTION_PROMPT_TEMPLATES,
+  buildFixedModelContextUpdate,
+  buildFixedModelMessage,
+  chooseCardActionDelivery,
+  hasTrustedUserGesture,
+  toolNameForAction,
+  validateApprovalActionAgainstPendingSet,
+  type CardActionDeliveryDecision,
+  type ChooseCardActionDeliveryInput,
+  type FixedModelContextUpdate,
+  type FoggleMcpToolName,
+  type HostActionCapabilities,
+  type HostCardAction,
+  type UserActivationLike,
+} from '../contract/actionBridge.js'
 import { MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
 import { isPollutionKey, ownKeys, readOwn } from '../security/prototype.js'
 import {
   isSafeActionId,
-  isSafeActionName,
   isSafePropertyKey,
   isSafeSurfaceId,
   sanitizeDescription,
 } from '../security/propertyGuard.js'
 
-export interface HostCardAction {
-  readonly surfaceId: string
-  readonly actionId: string
-  readonly payload: Readonly<Record<string, unknown>>
-  readonly source: 'foggle-action' | 'a2ui-action'
+export {
+  ACTION_TO_MCP_TOOL_MAP,
+  FIXED_ACTION_PROMPT_TEMPLATES,
+  buildFixedModelContextUpdate,
+  buildFixedModelMessage,
+  chooseCardActionDelivery,
+  hasTrustedUserGesture,
+  toolNameForAction,
+  validateApprovalActionAgainstPendingSet,
+}
+export type {
+  CardActionDeliveryDecision,
+  ChooseCardActionDeliveryInput,
+  FixedModelContextUpdate,
+  FoggleMcpToolName,
+  HostActionCapabilities,
+  HostCardAction,
+  UserActivationLike,
+}
+
+export interface NormalizeHostCardActionOptions {
+  readonly requireTrustedGesture?: boolean
+  readonly userActivation?: UserActivationLike | null
 }
 
 type PayloadGuard = (payload: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>> | undefined
+
+const RETRY_CARD_IDS = new Set(['highlights', 'conformance', 'path', 'entitlement', 'property_approval'])
 
 const PAYLOAD_GUARDS: Readonly<Record<string, PayloadGuard>> = {
   send_prompt: guardSendPrompt,
@@ -47,25 +83,30 @@ function ownString(payload: Readonly<Record<string, unknown>>, key: string): str
   return value
 }
 
-function guardPromptPayload(
-  payload: Readonly<Record<string, unknown>>,
-  sanitize: (raw: unknown) => string | undefined,
-): Readonly<Record<string, unknown>> | undefined {
-  const prompt = sanitize(readOwn(payload, 'prompt'))
-  if (prompt === undefined) return undefined
-  return { prompt }
+function onlyOwnKeys(payload: Readonly<Record<string, unknown>>, allowed: readonly string[]): boolean {
+  return ownKeys(payload).every((key) => allowed.includes(key))
 }
 
 function guardSendPrompt(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
-  return guardPromptPayload(payload, sanitizePrompt)
+  const prompt = sanitizePrompt(readOwn(payload, 'prompt'))
+  if (prompt === undefined) return undefined
+  const propertyKey = ownString(payload, 'propertyKey')
+  const card = ownString(payload, 'card')
+  return {
+    prompt,
+    ...(isSafePropertyKey(propertyKey) ? { propertyKey } : {}),
+    ...(card !== undefined && RETRY_CARD_IDS.has(card) ? { card } : {}),
+  }
 }
 
 function guardCopyAiPrompt(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
-  return guardPromptPayload(payload, (raw) => sanitizePrompt(raw, MAX_AI_PROMPT_BYTES))
+  const prompt = sanitizePrompt(readOwn(payload, 'prompt'), MAX_AI_PROMPT_BYTES)
+  if (prompt === undefined) return undefined
+  return { prompt }
 }
 
 function optionalDescription(
@@ -80,6 +121,7 @@ function optionalDescription(
 function approvalItem(value: unknown): { readonly key: string; readonly description?: string } | undefined {
   const record = asRecord(value)
   if (record === undefined) return undefined
+  if (!onlyOwnKeys(record, ['key', 'description'])) return undefined
   const key = ownString(record, 'key')
   if (!isSafePropertyKey(key)) return undefined
   const description = optionalDescription(record)
@@ -100,15 +142,12 @@ function guardApproveProperty(
 function guardApproveAll(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
+  if (!onlyOwnKeys(payload, ['items'])) return undefined
   const raw = readOwn(payload, 'items')
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 5) return undefined
   const items = raw.map((entry) => approvalItem(entry))
   if (items.some((entry) => entry === undefined)) return undefined
   return { items }
-}
-
-function onlyOwnKeys(payload: Readonly<Record<string, unknown>>, allowed: readonly string[]): boolean {
-  return ownKeys(payload).every((key) => allowed.includes(key))
 }
 
 function guardIgnoreProperty(
@@ -123,6 +162,7 @@ function guardIgnoreProperty(
 function guardUndoDecision(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
+  if (!onlyOwnKeys(payload, ['key', 'previousDecision'])) return undefined
   const key = ownString(payload, 'key')
   const previousDecision = ownString(payload, 'previousDecision')
   if (!isSafePropertyKey(key)) return undefined
@@ -133,11 +173,10 @@ function guardUndoDecision(
 function guardRetryPending(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
+  if (!onlyOwnKeys(payload, ['card'])) return undefined
   if (ownString(payload, 'card') !== 'property_approval') return undefined
   return { card: 'property_approval' }
 }
-
-const RETRY_CARD_IDS = new Set(['highlights', 'conformance', 'path', 'entitlement', 'property_approval'])
 
 function guardCardRetry(
   payload: Readonly<Record<string, unknown>>,
@@ -152,16 +191,6 @@ function guardCardRetry(
 function payloadRecord(payload: unknown): Readonly<Record<string, unknown>> | undefined {
   if (payload === undefined) return {}
   return asRecord(payload)
-}
-
-function guardedPayload(
-  actionId: string,
-  payload: Readonly<Record<string, unknown>>,
-  source: HostCardAction['source'],
-): Readonly<Record<string, unknown>> | undefined {
-  if (isSafeActionId(actionId)) return guardHostPayload(actionId, payload)
-  if (source === 'a2ui-action' && isSafeActionName(actionId)) return payload
-  return undefined
 }
 
 export function guardHostPayload(
@@ -181,16 +210,22 @@ function normalizeParts(
   payload: unknown,
   source: HostCardAction['source'],
 ): HostCardAction | undefined {
-  if (!isSafeSurfaceId(surfaceId) || typeof actionId !== 'string') return undefined
+  if (!isSafeSurfaceId(surfaceId) || !isSafeActionId(actionId)) return undefined
   const record = payloadRecord(payload)
   if (record === undefined) return undefined
-  const guarded = guardedPayload(actionId, record, source)
+  const guarded = guardHostPayload(actionId, record)
   if (guarded === undefined) return undefined
   return { surfaceId, actionId, payload: guarded, source }
 }
 
-export function normalizeHostCardAction(event: Event): HostCardAction | undefined {
+export function normalizeHostCardAction(
+  event: Event,
+  options?: NormalizeHostCardActionOptions,
+): HostCardAction | undefined {
   if (!(event instanceof CustomEvent)) return undefined
+  if (options?.requireTrustedGesture && !hasTrustedUserGesture(event, options.userActivation)) {
+    return undefined
+  }
   const detail = asRecord(event.detail)
   if (detail === undefined) return undefined
   if (event.type === 'foggle-action') {

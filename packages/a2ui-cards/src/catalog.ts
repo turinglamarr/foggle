@@ -23,6 +23,10 @@ export const BASIC_COMPONENT_TYPES = [
 
 export type BasicComponentType = (typeof BASIC_COMPONENT_TYPES)[number]
 
+export const TEXT_VARIANTS = ['h1', 'h2', 'h3', 'h4', 'h5', 'caption', 'body'] as const
+
+export type TextVariant = (typeof TEXT_VARIANTS)[number]
+
 export const BASIC_FUNCTION_NAMES = [
   'required',
   'regex',

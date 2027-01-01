@@ -243,13 +243,8 @@ describe('fail-closed host actions', () => {
     expect(normalizeHostCardAction(foggleEvent('retry_highlights', { card: 'highlights', extra: true }))).toBeUndefined()
   })
 
-  it('lets generic a2ui-action names pass with a validated record context', () => {
-    expect(normalizeHostCardAction(a2uiEvent('submit_form', { field: 'ok' }))).toEqual({
-      surfaceId: 'foggle_property_approval_proj_links',
-      actionId: 'submit_form',
-      payload: { field: 'ok' },
-      source: 'a2ui-action',
-    })
+  it('drops non-allowlisted a2ui-action names as well as foggle-action names (F07)', () => {
+    expect(normalizeHostCardAction(a2uiEvent('submit_form', { field: 'ok' }))).toBeUndefined()
     expect(normalizeHostCardAction(foggleEvent('submit_form', { field: 'ok' }))).toBeUndefined()
     expect(normalizeHostCardAction(a2uiEvent('submit_form\u0000', { field: 'ok' }))).toBeUndefined()
     expect(normalizeHostCardAction(a2uiEvent('a'.repeat(65), { field: 'ok' }))).toBeUndefined()

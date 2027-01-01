@@ -11,17 +11,34 @@ export type SurfaceState = {
   readonly dataModel: DataModel
 }
 
+export type SurfaceRegistry = Readonly<Record<string, SurfaceState>>
+
 export type IngestResult =
-  | { readonly ok: true; readonly surfaces: Readonly<Record<string, SurfaceState>> }
+  | { readonly ok: true; readonly surfaces: SurfaceRegistry }
+  | { readonly ok: false; readonly code: string; readonly message: string }
+
+type ComponentIndexResult =
+  | { readonly ok: true; readonly components: Readonly<Record<string, A2uiComponent>>; readonly count: number }
   | { readonly ok: false; readonly code: string; readonly message: string }
 
 export function ingestMessages(messages: readonly unknown[]): IngestResult {
+  return reduceSurfaceState({}, messages)
+}
+
+export function reduceSurfaceState(
+  currentSurfaces: SurfaceRegistry,
+  messages: readonly unknown[],
+): IngestResult {
   const validated = validateA2uiMessages(messages)
   if (!validated.ok) return validated
   return validated.messages.reduce<IngestResult>(
     (state, message) => applyMessage(state, message),
-    { ok: true, surfaces: {} },
+    { ok: true, surfaces: currentSurfaces },
   )
+}
+
+export function hasRootComponent(surface: SurfaceState): boolean {
+  return Object.hasOwn(surface.components, 'root')
 }
 
 function applyMessage(state: IngestResult, message: unknown): IngestResult {
@@ -43,7 +60,7 @@ function applyMessage(state: IngestResult, message: unknown): IngestResult {
 }
 
 function applyCreate(
-  surfaces: Readonly<Record<string, SurfaceState>>,
+  surfaces: SurfaceRegistry,
   payload: unknown,
 ): IngestResult {
   if (payload === null || typeof payload !== 'object') {
@@ -56,33 +73,42 @@ function applyCreate(
   if (Object.hasOwn(surfaces, surfaceId)) {
     return { ok: false, code: 'surface_exists', message: 'Surface already exists.' }
   }
+  const indexed = indexComponents(readOwn(payload, 'components'))
+  if (!indexed.ok) return indexed
+  if (indexed.count > 0 && !Object.hasOwn(indexed.components, 'root')) {
+    return { ok: false, code: 'missing_root_component', message: 'Surface components must include a "root" component.' }
+  }
   const catalogId = typeof readOwn(payload, 'catalogId') === 'string' ? String(readOwn(payload, 'catalogId')) : BASIC_CATALOG_ID
-  const components = indexComponents(readOwn(payload, 'components'))
   const dataModel = asModel(readOwn(payload, 'dataModel'))
   return {
     ok: true,
     surfaces: {
       ...surfaces,
-      [surfaceId]: { surfaceId, catalogId, components, dataModel },
+      [surfaceId]: { surfaceId, catalogId, components: indexed.components, dataModel },
     },
   }
 }
 
 function applyUpdateComponents(
-  surfaces: Readonly<Record<string, SurfaceState>>,
+  surfaces: SurfaceRegistry,
   payload: unknown,
 ): IngestResult {
   const current = requireSurface(surfaces, payload)
   if (!('surface' in current)) return current
+  const indexed = indexComponents(readOwn(payload as object, 'components'))
+  if (!indexed.ok) return indexed
   const nextComponents = {
     ...current.surface.components,
-    ...indexComponents(readOwn(payload as object, 'components')),
+    ...indexed.components,
+  }
+  if (!Object.hasOwn(nextComponents, 'root')) {
+    return { ok: false, code: 'missing_root_component', message: 'Surface components must include a "root" component.' }
   }
   return replaceSurface(surfaces, { ...current.surface, components: nextComponents })
 }
 
 function applyUpdateDataModel(
-  surfaces: Readonly<Record<string, SurfaceState>>,
+  surfaces: SurfaceRegistry,
   payload: unknown,
 ): IngestResult {
   const current = requireSurface(surfaces, payload)
@@ -94,7 +120,7 @@ function applyUpdateDataModel(
 }
 
 function applyDelete(
-  surfaces: Readonly<Record<string, SurfaceState>>,
+  surfaces: SurfaceRegistry,
   payload: unknown,
 ): IngestResult {
   if (payload === null || typeof payload !== 'object') {
@@ -109,7 +135,7 @@ function applyDelete(
 }
 
 function requireSurface(
-  surfaces: Readonly<Record<string, SurfaceState>>,
+  surfaces: SurfaceRegistry,
   payload: unknown,
 ): { readonly ok: true; readonly surface: SurfaceState } | IngestResult {
   if (payload === null || typeof payload !== 'object') {
@@ -123,21 +149,37 @@ function requireSurface(
 }
 
 function replaceSurface(
-  surfaces: Readonly<Record<string, SurfaceState>>,
+  surfaces: SurfaceRegistry,
   surface: SurfaceState,
 ): IngestResult {
   return { ok: true, surfaces: { ...surfaces, [surface.surfaceId]: surface } }
 }
 
-function indexComponents(raw: unknown): Readonly<Record<string, A2uiComponent>> {
-  if (!Array.isArray(raw)) return {}
-  return raw.reduce<Record<string, A2uiComponent>>((index, entry) => {
-    if (entry === null || typeof entry !== 'object') return index
-    const id = readOwn(entry, 'id')
-    const component = readOwn(entry, 'component')
-    if (typeof id !== 'string' || typeof component !== 'string') return index
-    return { ...index, [id]: entry as A2uiComponent }
-  }, {})
+function indexComponents(raw: unknown): ComponentIndexResult {
+  if (raw === undefined) return { ok: true, components: {}, count: 0 }
+  if (!Array.isArray(raw)) {
+    return { ok: false, code: 'invalid_envelope', message: 'Surface components must be an array.' }
+  }
+  return raw.reduce<ComponentIndexResult>(
+    (accumulator, entry) => appendComponentEntry(accumulator, entry),
+    { ok: true, components: {}, count: 0 },
+  )
+}
+
+function appendComponentEntry(accumulator: ComponentIndexResult, entry: unknown): ComponentIndexResult {
+  if (!accumulator.ok) return accumulator
+  if (entry === null || typeof entry !== 'object') return accumulator
+  const id = readOwn(entry, 'id')
+  const component = readOwn(entry, 'component')
+  if (typeof id !== 'string' || typeof component !== 'string') return accumulator
+  if (Object.hasOwn(accumulator.components, id)) {
+    return { ok: false, code: 'duplicate_component_id', message: `Duplicate component id "${id}".` }
+  }
+  return {
+    ok: true,
+    components: { ...accumulator.components, [id]: entry as A2uiComponent },
+    count: accumulator.count + 1,
+  }
 }
 
 function asModel(value: unknown): DataModel {

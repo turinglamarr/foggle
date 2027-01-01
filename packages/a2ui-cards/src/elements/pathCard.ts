@@ -1,4 +1,14 @@
-import { html } from 'lit'
+import { html, nothing } from 'lit'
+import {
+  COPY_CONFIRMATION_MILLISECONDS,
+  manualCopyPanelStyles,
+  renderManualCopyPanel,
+  restoreManualCopyTriggerFocus,
+  selectManualCopyTextarea,
+  tryWriteClipboardText,
+  type CopyPanelStatus,
+} from '../copyFallback/manualCopyPanel.js'
+import { flowCardStyles } from '../styles/flowTokens.js'
 import { FoggleCardBase } from './cardBase.js'
 import { readFunnelSlots, cardNote, suppressionNote, type FunnelSlots, type FunnelStep } from './cardSlots.js'
 import { MAX_AI_PROMPT_BYTES, sanitizePrompt, sanitizePromptList } from '../security/promptGuard.js'
@@ -6,25 +16,26 @@ import { readOwn } from '../security/prototype.js'
 import { clampFinite } from './svgGeometry.js'
 
 export class FogglePathCard extends FoggleCardBase {
+  static override styles = [flowCardStyles, manualCopyPanelStyles]
   static override properties = {
     ...FoggleCardBase.properties,
     aiPrompt: { type: String, attribute: 'ai-prompt' },
-    copyConfirmed: { state: true },
+    copyStatus: { state: true },
   }
 
   declare aiPrompt: string | undefined
-  declare copyConfirmed: boolean
+  declare copyStatus: CopyPanelStatus
   private copyTimer: number | undefined
 
   constructor() {
     super()
     this.aiPrompt = undefined
-    this.copyConfirmed = false
+    this.copyStatus = 'ready'
   }
 
   override disconnectedCallback(): void {
     this.clearCopyTimer()
-    this.copyConfirmed = false
+    this.copyStatus = 'ready'
     super.disconnectedCallback()
   }
 
@@ -72,7 +83,7 @@ export class FogglePathCard extends FoggleCardBase {
         ${cardNote(note)}
         ${promptPills(emptyStatePrompts(this.model()), (prompt) => this.renderPromptPill(prompt))}
         ${emptySetupButton(this.safeAiPrompt(), () => this.emitAction('run_first_check', { card: 'path' }))}
-        ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
+        ${copyCta(this.safeAiPrompt(), this.copyStatus, () => this.copyAiPrompt(), () => this.closeManualCopy())}
       </section>
     `
   }
@@ -110,7 +121,7 @@ export class FogglePathCard extends FoggleCardBase {
         ${insightNote(slots.insight, false)}
         ${cardNote(note)}
         ${promptPills(slots.suggestedPrompts, (prompt) => this.renderPromptPill(prompt))}
-        ${copyCta(this.safeAiPrompt(), this.copyConfirmed, () => this.copyAiPrompt())}
+        ${copyCta(this.safeAiPrompt(), this.copyStatus, () => this.copyAiPrompt(), () => this.closeManualCopy())}
       </section>
     `
   }
@@ -122,20 +133,38 @@ export class FogglePathCard extends FoggleCardBase {
   private async copyAiPrompt(): Promise<void> {
     const safePrompt = this.safeAiPrompt()
     if (safePrompt === undefined) return
+    const wasManualOpen = this.copyStatus === 'manual_copy_shown'
     this.emitAction('copy_ai_prompt', { prompt: safePrompt })
-    const copied = await writeClipboard(safePrompt)
-    if (!copied) return
+    const copied = await tryWriteClipboardText(safePrompt)
     if (!this.isConnected) return
+    if (!copied) {
+      this.openManualCopy()
+      return
+    }
     this.showCopyConfirmation()
+    if (wasManualOpen) {
+      void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
+    }
+  }
+
+  private openManualCopy(): void {
+    this.clearCopyTimer()
+    this.copyStatus = 'manual_copy_shown'
+    void this.updateComplete.then(() => selectManualCopyTextarea(this.shadowRoot))
+  }
+
+  private closeManualCopy(): void {
+    this.copyStatus = 'ready'
+    void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
   }
 
   private showCopyConfirmation(): void {
     this.clearCopyTimer()
-    this.copyConfirmed = true
+    this.copyStatus = 'prompt_copied'
     this.copyTimer = window.setTimeout(() => {
-      this.copyConfirmed = false
+      this.copyStatus = 'ready'
       this.copyTimer = undefined
-    }, 2000)
+    }, COPY_CONFIRMATION_MILLISECONDS)
   }
 
   private clearCopyTimer(): void {
@@ -160,12 +189,16 @@ function emptySetupButton(safePrompt: string | undefined, onCheck: () => void) {
 
 function copyCta(
   safePrompt: string | undefined,
-  copyConfirmed: boolean,
+  copyStatus: CopyPanelStatus,
   onCopy: () => void,
+  onCloseManual: () => void,
 ) {
   if (safePrompt === undefined) return html``
-  const label = copyConfirmed ? 'Copied prompt for your AI' : 'Copy prompt for your AI'
-  return html`<button type="button" class="btn-primary" data-primary-cta="true" aria-label=${label} aria-live="polite" @click=${() => onCopy()}>${label}</button>`
+  const label = copyStatus === 'prompt_copied' ? 'Copied prompt for your AI' : 'Copy prompt for your AI'
+  const isManualOpen = copyStatus === 'manual_copy_shown'
+  const buttonClass = isManualOpen ? 'btn-secondary' : 'btn-primary'
+  return html`<button type="button" class=${buttonClass} data-copy-trigger="true" data-primary-cta=${isManualOpen ? nothing : 'true'} aria-label=${label} aria-live="polite" @click=${() => onCopy()}>${label}</button>
+    ${isManualOpen ? renderManualCopyPanel({ promptText: safePrompt, onRetryCopy: onCopy, onClose: onCloseManual }) : nothing}`
 }
 
 function copyCtaSkeleton(safePrompt: string | undefined) {

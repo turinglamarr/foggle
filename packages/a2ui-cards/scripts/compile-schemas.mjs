@@ -35,8 +35,18 @@ ajv.addSchema(rendererToAgent)
 writeValidator('agentToRenderer.js', 'https://a2ui.org/specification/v1_0/agent_to_renderer.json')
 writeValidator('rendererToAgent.js', 'https://a2ui.org/specification/v1_0/renderer_to_agent.json')
 
+function stripSchemaAnnotations(value) {
+  if (Array.isArray(value)) return value.map(stripSchemaAnnotations)
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key, entry]) => !((key === 'description' || key === 'instructions') && typeof entry === 'string'))
+      .map(([key, entry]) => [key, stripSchemaAnnotations(entry)]),
+  )
+}
+
 function readJson(name) {
-  return JSON.parse(readFileSync(join(schemaDir, name), 'utf8'))
+  return stripSchemaAnnotations(JSON.parse(readFileSync(join(schemaDir, name), 'utf8')))
 }
 
 function writeValidator(fileName, schemaId) {

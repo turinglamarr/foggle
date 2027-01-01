@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -85,6 +86,12 @@ describe('validator boundary', () => {
     const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     expect(code).not.toMatch(/^\s*import\b|\bimport\(|\brequire\(|\bfrom\s+'/m)
     expect(code).not.toMatch(/\b(?:document|window|navigator|customElements|HTMLElement|LitElement|ajv|Ajv)\b/)
+  })
+
+  it('pins the SHA-256 digest of dynamicSurfaceValidator.ts to the foggle-cloud copy', () => {
+    const validatorSource = readFileSync(join(process.cwd(), 'packages/a2ui-cards/src/security/dynamicSurfaceValidator.ts'))
+    const validatorDigest = createHash('sha256').update(validatorSource).digest('hex')
+    expect(validatorDigest).toBe('8d0079aae52bea6205544d3579728374b42201f8d159c384adf56acf4aa6bdb5')
   })
 
   it('pins the same catalog and icon names as the renderer', () => {
@@ -204,10 +211,10 @@ describe('validateDynamicA2uiSurface', () => {
     expect(elapsedMilliseconds(() => expect(codesFor(largest)).toEqual([]))).toBeLessThan(250)
   })
 
-  it('accepts the specified heading variants, which the A2UI v1.0 schema still rejects', () => {
+  it('accepts the specified heading variants in both the dynamic validator and the A2UI v1.0 schema', () => {
     const surface = envelopeWith([{ id: 'root', component: 'Text', text: 'Title', variant: 'h2' }])
     expect(codesFor(surface)).toEqual([])
-    expect(ingestMessages(surface.messages).ok).toBe(false)
+    expect(ingestMessages(surface.messages).ok).toBe(true)
   })
 })
 

@@ -28,7 +28,7 @@ export class A2uiText extends LitElement {
     this.label = ''
   }
   override render() {
-    const className = this.variant === 'caption' ? 'caption' : 'body'
+    const className = textVariantClass(this.variant)
     return html`<p class=${className} aria-label=${this.label || nothing}>${renderMarkdown(this.text)}</p>`
   }
 }
@@ -409,4 +409,12 @@ export class FoggleCardShell extends LitElement {
       </article>
     `
   }
+}
+
+const HEADING_TEXT_VARIANTS = new Set(['h1', 'h2', 'h3', 'h4', 'h5'])
+
+function textVariantClass(variant: string): string {
+  if (variant === 'caption') return 'caption'
+  if (HEADING_TEXT_VARIANTS.has(variant)) return `heading ${variant}`
+  return 'body'
 }
