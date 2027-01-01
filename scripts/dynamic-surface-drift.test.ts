@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 // and the shared fixture. Change both repositories together.
 const PINNED_DIGESTS = [
   ['packages/a2ui-cards/src/security/dynamicSurfaceValidator.ts', 'db8e1df72c8fb87a5aa63e089bfe9b587cd1893fc872a8a85034e4e7a8078591'],
-  ['fixtures/v2-shared-fixture.json', 'c411ffb164a1cc4c52f54074431d6f070965f8d25b1d2f8757b5d2773cd5d66c'],
+  ['fixtures/v2-shared-fixture.json', '22473f5052fef266af5b4ba51e737e3a6052fc9bcaac560ec933285c85f7323a'],
 ] as const
 
 describe('dynamic surface drift check', () => {

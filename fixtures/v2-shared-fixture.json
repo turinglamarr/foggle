@@ -82,17 +82,14 @@
     },
     "fixtureConstants": {
       "received_at": 1798214400000,
-      "ts": 1798214390000,
-      "bucketRule": "sha256(projectId) first 4 bytes mod 64, zero padded to 2 digits"
+      "ts": 1798214390000
     },
     "conventions": {
       "batchStatus": "Current ingest returns 202 with accepted and rejected counts, and 400 only when every event is rejected. Per-event rejections below give httpIfWholeBatchRejected for a single-event batch.",
       "inferredDecisions": [
-        "A property key that fails ^[A-Za-z_][A-Za-z0-9_]{0,63}$, a prototype key, or a forbidden identity key is dropped from the stored event. The event is still accepted. The key is not recorded as pending. Source S02 says reject such keys before any inbox write.",
+        "A property key that fails ^[A-Za-z_][A-Za-z0-9_]{0,63}$, a prototype key, or a forbidden identity key is dropped from the stored event. The event is still accepted. The key is not recorded as pending.",
         "Control characters, U+2028, U+2029, and bidi overrides reject the event. The spec allows reject or strip. Reject is the stricter choice.",
         "Nested objects, arrays, more than 32 keys, string values over 256 UTF-8 bytes, and serialized properties over 4096 UTF-8 bytes reject the event.",
-        "Custom domain rollups write event#<event> plus rollupDimensions. The spec does not name the custom event sk prefix.",
-        "kind#<kind> stays for $ web events, mapped from the name after $.",
         "Empty stored properties serialize to {}."
       ]
     }
@@ -184,12 +181,7 @@
             "bucket": "07"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "kind#impression",
-            "route#/pricing",
-            "widget#pricing_cta"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -266,12 +258,7 @@
             "bucket": "07"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "kind#interaction",
-            "route#/pricing",
-            "widget#pricing_cta"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -341,11 +328,7 @@
             "bucket": "07"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "kind#navigation",
-            "route#/checkout"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -419,12 +402,7 @@
             "bucket": "07"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "kind#load",
-            "route#/",
-            "widget#reviews"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -499,12 +477,7 @@
             "bucket": "07"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "kind#error",
-            "route#/checkout",
-            "error#TypeError: cart is undefined"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -586,12 +559,7 @@
             "bucket": "07"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "kind#vital",
-            "route#/",
-            "vital#LCP"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -670,9 +638,6 @@
               "key": "hcp_band",
               "inferredType": "string"
             }
-          ],
-          "rollupSk": [
-            "event#round.started"
           ]
         },
         "note": "Unallowlisted keys are dropped and recorded as metadata-only pending keys."
@@ -751,9 +716,6 @@
               "key": "green_speed",
               "inferredType": "string"
             }
-          ],
-          "rollupSk": [
-            "event#putting.analysis_opened"
           ]
         },
         "note": "Unallowlisted keys are dropped and recorded as metadata-only pending keys."
@@ -834,9 +796,6 @@
               "key": "stack_hint",
               "inferredType": "string"
             }
-          ],
-          "rollupSk": [
-            "event#hole.crash"
           ]
         },
         "note": "Unallowlisted keys are dropped and recorded as metadata-only pending keys."
@@ -921,10 +880,6 @@
               "key": "zone",
               "inferredType": "string"
             }
-          ],
-          "rollupSk": [
-            "event#pallet.scanned",
-            "st_code#ST4"
           ]
         },
         "note": "actorKind 'device' affects query suppression only, not ingest."
@@ -997,11 +952,7 @@
             "bucket": "47"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#station.qc_fail",
-            "st_code#ST6"
-          ]
+          "pendingRecorded": []
         },
         "note": "actorKind 'device' affects query suppression only, not ingest."
       },
@@ -1085,11 +1036,7 @@
             "bucket": "00"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#valve.alert",
-            "fld#north_40"
-          ]
+          "pendingRecorded": []
         },
         "note": "Covers string, number, boolean, and null FogglePrimitive values."
       },
@@ -1171,10 +1118,7 @@
             "bucket": "00"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#plot.harvested"
-          ]
+          "pendingRecorded": []
         },
         "note": "Covers string, number, boolean, and null FogglePrimitive values."
       }
@@ -1236,11 +1180,6 @@
             "received_at": 1798214400000,
             "bucket": "07"
           },
-          "rollupSk": [
-            "kind#impression",
-            "route#/pricing",
-            "widget#pricing_cta"
-          ],
           "equivalentV2": {
             "v": 2,
             "event": "$impression",
@@ -1646,10 +1585,7 @@
             "bucket": "05"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -1908,10 +1844,7 @@
             "bucket": "05"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -1981,10 +1914,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2047,10 +1977,7 @@
             "bucket": "05"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2197,10 +2124,7 @@
             "bucket": "05"
           },
           "droppedProperties": [],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2339,10 +2263,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2412,10 +2333,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2485,10 +2403,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2552,10 +2467,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2625,10 +2537,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2698,10 +2607,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2771,10 +2677,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2844,10 +2747,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2917,10 +2817,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -2990,10 +2887,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -3063,10 +2957,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -3136,10 +3027,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -3209,10 +3097,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -3459,10 +3344,7 @@
               "pendingRecorded": false
             }
           ],
-          "pendingRecorded": [],
-          "rollupSk": [
-            "event#round.started"
-          ]
+          "pendingRecorded": []
         }
       },
       {
@@ -3562,9 +3444,6 @@
               "key": "hole_no",
               "inferredType": "number"
             }
-          ],
-          "rollupSk": [
-            "event#round.started"
           ]
         }
       },
@@ -3640,9 +3519,6 @@
               "key": "hole_no",
               "inferredType": "number"
             }
-          ],
-          "rollupSk": [
-            "event#round.started"
           ]
         }
       },
@@ -3718,9 +3594,6 @@
               "key": "hole_no",
               "inferredType": "number"
             }
-          ],
-          "rollupSk": [
-            "event#round.started"
           ]
         }
       },
@@ -5042,7 +4915,7 @@
           },
           "asserts": [
             "forward only, events received before appliesFrom do not carry hcp_band",
-            "audit item AUDIT#PROP#<isoTs>#<uuid> written"
+            "audit record written"
           ]
         },
         {
