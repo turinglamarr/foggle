@@ -25,7 +25,7 @@ const INTERACTION_EVENT: FoggleEventV2 = {
     event_name: 'wallet_balance_clicked',
     object: 'wallet.balance',
     ui_object_detail: 'Transfer',
-    page_hierarchy: ['studio'],
+    surface_hierarchy: 'studio',
     page_title: 'Studio Lab',
     page_path: '/studio/',
     browser_family: 'chrome',
@@ -54,7 +54,7 @@ describe('Studio event metadata view', () => {
     expect(markup).toContain('page_title')
     expect(markup).toContain('Studio Lab')
     expect(markup).toContain('browser_major_version')
-    expect(markup).toContain('page_hierarchy')
+    expect(markup).toContain('surface_hierarchy')
     expect(markup).toContain('role')
     expect(markup).toContain('button')
     expect(markup).toContain('Metadata')

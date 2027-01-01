@@ -1,4 +1,12 @@
-import type { FogglePrimitive } from '@foggle/core'
+import { serializeSurfaceHierarchy } from '@foggle/core'
+import type { EventTaxonomy, FogglePrimitive, SurfaceHierarchyInput } from '@foggle/core'
+
+export type {
+  CoreEventTaxonomy,
+  EventTaxonomy,
+  SurfaceHierarchyInput,
+  UiEventTaxonomyExtensions,
+} from '@foggle/core'
 import { clipUtf8Bytes, normalizePagePathForTelemetry, scrubSensitiveText, stripInvisibleCharacters } from './redact.js'
 
 const TAXONOMY_OBJECT_BYTES = 64
@@ -7,6 +15,7 @@ const TAXONOMY_ACTION_BYTES = 32
 const TAXONOMY_EVENT_NAME_BYTES = 64
 const TAXONOMY_ACCESS_POINT_BYTES = 64
 const MAXIMUM_PROPERTY_KEYS = 32
+const ROUTE_PLACEHOLDER = /^:[a-z]+(?:_[a-z]+)*$/
 
 const PAST_TENSE_BY_EVENT: Readonly<Record<string, string>> = {
   $impression: 'viewed',
@@ -47,6 +56,8 @@ export interface EventTaxonomyInput {
   readonly accessibleLabel?: string
   readonly accessPoint?: string
   readonly route?: string
+  /** Caller-supplied surface. When omitted, the surface is derived from the route. */
+  readonly surfaceHierarchy?: SurfaceHierarchyInput
   readonly metric?: string
 }
 
@@ -84,14 +95,25 @@ function taxonomyObjectDetail(input: EventTaxonomyInput): string | undefined {
   return cleanedTaxonomyText(candidate, TAXONOMY_DETAIL_BYTES)
 }
 
-export function pageHierarchyFromRoute(route: string | undefined): readonly string[] {
-  const normalized = normalizePagePathForTelemetry(route ?? '/')
-  const segments = normalized.split('/').filter((segment) => segment.length > 0)
-  if (segments.length === 0) return ['/']
-  return segments.slice(0, 8).map((segment) => clipUtf8Bytes(segment, 64))
+function normalizeRouteSegment(segment: string): string {
+  if (ROUTE_PLACEHOLDER.test(segment)) return segment
+  const normalized = clipUtf8Bytes(segment, 64)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return normalized.length > 0 ? normalized : ':identifier'
 }
 
-export function describeEventTaxonomy(input: EventTaxonomyInput): Record<string, FogglePrimitive> {
+/** Derives a private, canonical surface hierarchy from an automatically captured route. */
+export function surfaceHierarchyFromRoute(route: string | undefined): string {
+  const normalized = normalizePagePathForTelemetry(route ?? '/')
+  const segments = normalized.split('/').filter((segment) => segment.length > 0).slice(0, 8).map(normalizeRouteSegment)
+  const prefixes = segments.map((_, index) => segments.slice(0, index + 1).join('/'))
+  return prefixes.filter((prefix) => prefix.length <= 128).at(-1) ?? 'root'
+}
+
+/** Builds the five-field core spine and adds any available UI-only extensions. */
+export function describeEventTaxonomy(input: EventTaxonomyInput): EventTaxonomy {
   const object = taxonomyObject(input)
   const action = clipUtf8Bytes(pastTenseAction(input), TAXONOMY_ACTION_BYTES)
   const eventName = taxonomyToken(`${object}_${action}`, TAXONOMY_EVENT_NAME_BYTES)
@@ -108,7 +130,10 @@ export function describeEventTaxonomy(input: EventTaxonomyInput): Record<string,
     event_name: eventName,
     object,
     action,
-    page_hierarchy: pageHierarchyFromRoute(input.route),
+    surface_hierarchy:
+      input.surfaceHierarchy === undefined
+        ? surfaceHierarchyFromRoute(input.route)
+        : (serializeSurfaceHierarchy(input.surfaceHierarchy) ?? ''),
     ...(objectDetail ? { object_detail: objectDetail } : {}),
     ...(uiObjectDetail ? { ui_object_detail: uiObjectDetail } : {}),
     ...(uiAccessPoint ? { ui_access_point: uiAccessPoint } : {}),
@@ -174,11 +199,19 @@ export function enrichStudioEventProperties(
 ): Record<string, FogglePrimitive> {
   const current = properties ?? {}
   const merged = { ...ambient, ...current }
+  const suppliedHierarchy = serializeSurfaceHierarchy(merged.surface_hierarchy)
+  // Keep an invalid explicit surface recognizable as invalid so the core emitter rejects the event.
+  const preserveHierarchy: Record<string, FogglePrimitive> = Object.hasOwn(merged, 'surface_hierarchy')
+    ? { surface_hierarchy: suppliedHierarchy ?? '' }
+    : {}
   const taxonomy =
-    typeof merged.event_name === 'string' && Array.isArray(merged.page_hierarchy)
+    typeof merged.event_name === 'string' && suppliedHierarchy !== undefined
       ? {}
-      : describeEventTaxonomy(taxonomyInputFromProperties(event, merged))
-  const enriched = fitEventProperties({ ...merged, ...taxonomy })
+      : describeEventTaxonomy({
+          ...taxonomyInputFromProperties(event, merged),
+          ...(suppliedHierarchy !== undefined ? { surfaceHierarchy: suppliedHierarchy } : {}),
+        })
+  const enriched = fitEventProperties({ ...merged, ...taxonomy, ...preserveHierarchy })
   if (merged.element !== 'masked' && merged.action !== 'masked') return enriched
   return fitEventProperties({ ...enriched, object: 'masked', action: 'masked', object_detail: 'masked' })
 }

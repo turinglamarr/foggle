@@ -61,8 +61,7 @@ function localStorageSink(): FoggleSink {
 }
 
 function isFlatPrimitive(value: unknown): boolean {
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return true
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || value === null
 }
 
 const FLUSH_INTERVAL_MS = 20
@@ -172,7 +171,7 @@ describe('autoTrack detail and env propagation', () => {
     expect(typeof properties.event_name).toBe('string')
     expect(typeof properties.object).toBe('string')
     expect(properties.action).toBe('clicked')
-    expect(Array.isArray(properties.page_hierarchy)).toBe(true)
+    expect(typeof properties.surface_hierarchy).toBe('string')
     expect(typeof properties.page_path).toBe('string')
     expect(typeof properties.mobile).toBe('boolean')
     expect(typeof properties.device_class).toBe('string')
@@ -212,12 +211,63 @@ describe('autoTrack detail and env propagation', () => {
     expect(navigation?.properties?.page_title).toBe('Wallet studio')
     expect(typeof navigation?.properties?.event_name).toBe('string')
     expect(navigation?.properties?.action).toBe('navigated')
-    expect(Array.isArray(navigation?.properties?.page_hierarchy)).toBe(true)
+    expect(typeof navigation?.properties?.surface_hierarchy).toBe('string')
     expect(typeof navigation?.properties?.mobile).toBe('boolean')
     expect(navigation?.properties).not.toHaveProperty('userAgent')
     expect(navigation?.properties).not.toHaveProperty('context')
     expect(typeof navigation?.session).toBe('string')
     await mounted.unmount()
+  })
+
+  it.each([
+    ['studio/lab/demo', 'studio/lab/demo'],
+    [['studio', 'lab', 'demo'], 'studio/lab/demo'],
+    ['Invalid Surface', 'root'],
+    [['studio', ''], 'root'],
+  ] as const)('serializes React surface metadata %j as %s', async (surfaceHierarchy, expected) => {
+    const sink = memorySink()
+    const storage = memoryStorage()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+
+    function Probe() {
+      const runtime = useFoggleRuntime()
+      return createElement('button', {
+        type: 'button',
+        onClick: () => {
+          runtime?.recordInteraction('wallet.balance', 'click', 0, {
+            surface_hierarchy: surfaceHierarchy,
+          })
+        },
+      })
+    }
+
+    await renderAndSettle(
+      root,
+        createElement(
+          FoggleProvider,
+          {
+            config,
+            userId: 'user-1',
+            storage,
+            sinks: [sink],
+            consent: true,
+            autoTrack: false,
+            vitals: false,
+            flushIntervalMs: FLUSH_INTERVAL_MS,
+            initialLocation: '/wallet',
+          },
+          createElement(Probe),
+        ),
+    )
+    await clickAndFlushEvents(host.querySelector('button'))
+
+    const interaction = sink.events.find((event) => event.event === '$interaction')
+    expect(interaction?.properties?.surface_hierarchy).toBe(expected)
+    expect(Object.values(interaction?.properties ?? {}).every(isFlatPrimitive)).toBe(true)
+
+    await unmountRoot(root, host)
   })
 
   it('keeps core $interaction fields when meta tries to overwrite them', async () => {

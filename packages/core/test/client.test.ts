@@ -20,8 +20,8 @@ describe('v2 validation', () => {
     })
     expect(sanitizeProperties({ user: 'secret', warehouse: 'dock-1' })).toEqual({ warehouse: 'dock-1' })
     expect(sanitizeProperties({ nested: { a: 1 } as unknown as string })).toBeUndefined()
-    expect(sanitizeProperties({ page_hierarchy: ['studio', 'home'] })).toEqual({
-      page_hierarchy: ['studio', 'home'],
+    expect(sanitizeProperties({ surface_hierarchy: ['studio', 'home'] })).toEqual({
+      surface_hierarchy: 'studio/home',
     })
     expect(sanitizeProperties({ tags: ['a'] })).toBeUndefined()
   })

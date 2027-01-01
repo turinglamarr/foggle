@@ -56,6 +56,8 @@ const SUMMARY_PROPERTY_KEYS: ReadonlySet<string> = new Set([
 
 export const METADATA_PREVIEW_LIMIT = 3
 
+// Core event taxonomy: event_name, object, action, surface_hierarchy, and optional object_detail.
+// ui_object_detail and ui_access_point are separate optional UI-only extensions.
 const INTERACTION_IDENTITY_KEYS: readonly string[] = [
   'event_name',
   'object',
@@ -63,7 +65,7 @@ const INTERACTION_IDENTITY_KEYS: readonly string[] = [
   'object_detail',
   'ui_object_detail',
   'ui_access_point',
-  'page_hierarchy',
+  'surface_hierarchy',
   'accessible_label',
   'role',
   'element',

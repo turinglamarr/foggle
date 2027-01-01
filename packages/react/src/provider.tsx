@@ -15,6 +15,7 @@ import {
   memoryStorage,
   resolveAnonymousId,
   resolveOwner,
+  serializeSurfaceHierarchy,
   sessionStorageSafe,
   sinkConsentState,
   utf8Bytes,
@@ -179,7 +180,7 @@ const ALLOWED_INTERACTION_META_KEYS: ReadonlySet<string> = new Set([
   'object_detail',
   'ui_object_detail',
   'ui_access_point',
-  'page_hierarchy',
+  'surface_hierarchy',
   'url',
   'key',
 ])
@@ -266,17 +267,9 @@ function cleanedInteractionUrl(value: string): string | undefined {
   return cleanedMetaString(sanitized)
 }
 
-function pageHierarchyMetaValue(value: unknown): readonly string[] | undefined {
-  if (!Array.isArray(value)) return undefined
-  if (value.length < 1 || value.length > 8) return undefined
-  const items = value.map((item) => (typeof item === 'string' ? cleanedMetaString(item) : undefined))
-  if (items.some((item) => item === undefined)) return undefined
-  return items as readonly string[]
-}
-
 function primitiveMetaValue(key: string, value: unknown): FogglePrimitive | undefined {
   if (key === 'key') return allowedInteractionKey(value)
-  if (key === 'page_hierarchy') return pageHierarchyMetaValue(value)
+  if (key === 'surface_hierarchy') return serializeSurfaceHierarchy(value)
   if (typeof value === 'boolean') return value
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value !== 'string') return undefined

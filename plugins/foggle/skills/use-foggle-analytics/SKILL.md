@@ -26,6 +26,10 @@ Foggle is a remote MCP server at `https://mcp.foggle.turinglamarr.xyz/mcp`. The 
 3. Answer in plain English. Name the numbers you used and the time range they cover. Do not invent numbers the tools did not return.
 4. Queries and the overview count against a daily query budget. Say so when a tool reports the budget is used up, and do not retry in a loop.
 
+## Event taxonomy
+
+The five-field Core Event Taxonomy Spine consists of required `event_name`, `object`, `action`, and `surface_hierarchy`, plus optional `object_detail`. `surface_hierarchy` is one slash-delimited string of 1–8 clean lowercase segments, at most 128 UTF-8 bytes, such as `studio/lab/demo`. Treat `ui_object_detail` and `ui_access_point` separately: they are optional UI-only extensions outside the core spine.
+
 ## How results are shown
 
 1. Foggle picks the view. Standard questions come back as a Foggle card: a metric summary, a breakdown, a funnel, dependency impact, or fields waiting for approval.

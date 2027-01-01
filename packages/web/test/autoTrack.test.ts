@@ -330,7 +330,7 @@ describe('accessible name and semantic role resolution', () => {
 })
 
 describe('event taxonomy spine and studio enrichment', () => {
-  it('emits the seven taxonomy fields with a past-tense action and normalized hierarchy', () => {
+  it('emits the five-field core spine and UI-only extensions with a past-tense action and normalized hierarchy', () => {
     const taxonomy = describeEventTaxonomy({
       event: '$interaction',
       interactionType: 'click',
@@ -348,7 +348,7 @@ describe('event taxonomy spine and studio enrichment', () => {
     expect(taxonomy.object_detail).toBe('wallet.transfer')
     expect(taxonomy.ui_object_detail).toBe('Transfer')
     expect(taxonomy.ui_access_point).toBe('main')
-    expect(taxonomy.page_hierarchy).toEqual(['users', ':identifier', 'orders'])
+    expect(taxonomy.surface_hierarchy).toBe('users/:identifier/orders')
     expect(taxonomy).not.toHaveProperty('context')
   })
 

@@ -1,4 +1,34 @@
-export type FogglePrimitive = string | number | boolean | null | readonly string[]
+export type FogglePrimitive = string | number | boolean | null
+
+/** A slash-delimited surface path, or one string per surface segment. */
+export type SurfaceHierarchyInput = string | readonly string[]
+
+/**
+ * Five-field Core Event Taxonomy Spine.
+ * surface_hierarchy is the serialized wire string: 1–8 clean lowercase segments, at most 128 UTF-8 bytes.
+ */
+export type CoreEventTaxonomy = {
+  readonly event_name: string
+  readonly object: string
+  readonly action: string
+  readonly surface_hierarchy: string
+  readonly object_detail?: string
+}
+
+/** Optional UI-only extensions, separate from the five-field core spine. */
+export type UiEventTaxonomyExtensions = {
+  readonly ui_object_detail?: string
+  readonly ui_access_point?: string
+}
+
+export type EventTaxonomy = CoreEventTaxonomy & UiEventTaxonomyExtensions
+
+/** Caller properties before serialization. Only surface_hierarchy accepts an array. */
+export type FoggleTrackPropertiesInput<Properties> = Properties & {
+  readonly [Property in keyof Properties]: Property extends 'surface_hierarchy'
+    ? SurfaceHierarchyInput | undefined
+    : FogglePrimitive | undefined
+}
 
 export interface FoggleEventV2 {
   id: string
@@ -111,7 +141,10 @@ export type MeasureDependencyCall = <Result>(
 
 export interface FoggleClient {
   use(adapter: FoggleDomainAdapter): FoggleClient
-  track(event: string, properties?: Record<string, FogglePrimitive>): void
+  track<Properties extends object = Record<string, FogglePrimitive>>(
+    event: string,
+    properties?: FoggleTrackPropertiesInput<Properties>,
+  ): void
   flush(): Promise<void>
   dispose(): void
 }

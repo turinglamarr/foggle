@@ -207,7 +207,7 @@ describe('stored event payload', () => {
         event_name: 'wallet_balance_clicked',
         object: 'wallet.balance',
         ui_object_detail: 'Transfer',
-        page_hierarchy: ['studio'],
+        surface_hierarchy: 'studio',
         page_title: 'Studio Lab',
         page_path: '/studio/',
       },

@@ -2,6 +2,7 @@ import { cloudSink } from './cloudSink.js'
 import { createEmitter } from './events.js'
 import type {
   FoggleClient,
+  FoggleTrackPropertiesInput,
   FoggleClientOptions,
   FoggleDomainAdapter,
   FoggleEventV2,
@@ -114,10 +115,13 @@ export function createFoggleClient(options: FoggleClientOptions): FoggleClient {
       })
       return client
     },
-    track(event: string, properties?: Record<string, FogglePrimitive>): void {
+    track<Properties extends object = Record<string, FogglePrimitive>>(
+      event: string,
+      properties?: FoggleTrackPropertiesInput<Properties>,
+    ): void {
       const suppress = (globalThis as Record<symbol, unknown>)[Symbol.for('foggle.suppressActiveInteraction')]
       if (typeof suppress === 'function') suppress()
-      emitTracked(event, properties)
+      emitTracked(event, properties as Record<string, FogglePrimitive> | undefined)
     },
     flush(): Promise<void> {
       return emitter.flush()

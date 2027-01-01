@@ -148,6 +148,24 @@ Pass an object for more:
 
 Capture never includes text content, input values, or query strings. Engagement types (`click`, `dblclick`, `keydown`, `submit`, `change`) move stats. Every other captured type is recorded as activity only. Ranking counts accessible activations of a call to action: a click, including the click a native button or link sends when Enter or Space activates it, and Enter on a non-native control. Space on a non-native control does not change rank. View impressions are recorded and never change rank.
 
+### Event taxonomy
+
+The five-field Core Event Taxonomy Spine (`CoreEventTaxonomy`) has four required fields and one optional field:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `event_name` | Yes | Past-tense event name, such as `wallet_clicked`. |
+| `object` | Yes | The widget, role, element, or other object involved. |
+| `action` | Yes | The past-tense action, such as `clicked`. |
+| `surface_hierarchy` | Yes | The surface path, serialized as a string such as `studio/lab/demo`. |
+| `object_detail` | No | Additional detail about the object. |
+
+`ui_object_detail` and `ui_access_point` are optional UI-only extensions outside this core spine (`UiEventTaxonomyExtensions`). An event taxonomy with UI extensions is `EventTaxonomy`, the intersection of the two types.
+
+Callers can pass `surface_hierarchy` as a slash-delimited string (`"studio/lab/demo"`) or a readonly array (`["studio", "lab", "demo"]`) through core `client.track()`, React interaction metadata, or `describeEventTaxonomy({ surfaceHierarchy, ... })`. The SDK serializes both forms to one string, so every wire property remains a flat primitive.
+
+A valid hierarchy contains 1–8 segments of lowercase ASCII letters and digits, separated within a segment by single underscores. A route placeholder may start with `:`, as in `:identifier`. The serialized value, including slashes, must be at most 128 UTF-8 bytes. Core tracking rejects uppercase, whitespace, empty segments, and leading, trailing, or repeated slashes. Invalid React metadata omits the supplied hierarchy and uses the current route. Automatic web tracking derives the hierarchy from the privacy-normalized route, lowercases it, replaces other characters with underscores, and keeps the leading segments that fit. The root route becomes `root`.
+
 ### Network dependency calls
 
 Set `autoTrack={{ network: true }}` to record `fetch` and `XMLHttpRequest` calls. Without React, call `installNetworkAutoTrack(runtime, options)`.
