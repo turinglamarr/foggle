@@ -15,7 +15,8 @@ import {
   type HostCardAction,
   type UserActivationLike,
 } from '../contract/actionBridge.js'
-import { MAX_AI_PROMPT_BYTES, sanitizePrompt } from '../security/promptGuard.js'
+import { sanitizePrompt } from '../security/promptGuard.js'
+import { readSelectedCardFocalFields, SEND_TO_AGENT_ACTION_ID } from '../sendToAgent/selectedCardContext.js'
 import { isPollutionKey, ownKeys, readOwn } from '../security/prototype.js'
 import {
   isSafeActionId,
@@ -55,7 +56,7 @@ const RETRY_CARD_IDS = new Set(['highlights', 'conformance', 'path', 'entitlemen
 
 const PAYLOAD_GUARDS: Readonly<Record<string, PayloadGuard>> = {
   send_prompt: guardSendPrompt,
-  copy_ai_prompt: guardCopyAiPrompt,
+  [SEND_TO_AGENT_ACTION_ID]: guardSendToAgent,
   approve_property: guardApproveProperty,
   approve_all_properties: guardApproveAll,
   ignore_property: guardIgnoreProperty,
@@ -101,12 +102,10 @@ function guardSendPrompt(
   }
 }
 
-function guardCopyAiPrompt(
+function guardSendToAgent(
   payload: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> | undefined {
-  const prompt = sanitizePrompt(readOwn(payload, 'prompt'), MAX_AI_PROMPT_BYTES)
-  if (prompt === undefined) return undefined
-  return { prompt }
+  return readSelectedCardFocalFields(payload)
 }
 
 function optionalDescription(

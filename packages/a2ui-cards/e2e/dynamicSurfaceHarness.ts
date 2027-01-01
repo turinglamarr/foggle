@@ -1,4 +1,5 @@
 import { renderDynamicA2uiSurface } from '../src/entries/dynamicSurface.js'
+import type { DynamicSurfaceSendToAgentRequest } from '../src/dynamicSurface/dynamicSurfaceElement.js'
 
 interface HarnessVector {
   readonly name: string
@@ -14,12 +15,21 @@ const stage = document.getElementById('dynamic-surface-stage')!
 
 function show(input: unknown, replace = true) {
   const slot = document.createElement('div')
-  if (replace) stage.querySelectorAll('div').forEach((existing) => existing.remove())
+  if (replace) {
+    stage.querySelectorAll('div').forEach((existing) => existing.remove())
+    Object.assign(window, { recordedSendToAgent: [] })
+  }
   stage.append(slot)
-  return renderDynamicA2uiSurface(slot, input).updateComplete
+  const element = renderDynamicA2uiSurface(slot, input)
+  element.onSendToAgent = (request: DynamicSurfaceSendToAgentRequest) => {
+    const recorded = ((window as Window & { recordedSendToAgent?: DynamicSurfaceSendToAgentRequest[] }).recordedSendToAgent ?? [])
+    recorded.push(request)
+    Object.assign(window, { recordedSendToAgent: recorded })
+  }
+  return element.updateComplete
 }
 
-Object.assign(window, { showDynamicSurface: show, dynamicSurfaceVectors: vectors })
+Object.assign(window, { showDynamicSurface: show, dynamicSurfaceVectors: vectors, recordedSendToAgent: [] })
 
 const requested = parameters.get('sample')
 const selected = vectors.filter((vector) => (requested === null ? vector.name.endsWith(' recipe') : vector.name === requested))

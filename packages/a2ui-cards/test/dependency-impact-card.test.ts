@@ -66,7 +66,7 @@ describe('rendering', () => {
 
   it('omits suppressed fields and has no buttons in message states', async () => {
     const sparse = await mount({ cardType: 'dependency_impact', state: 'ready', suppressedFlowCount: 2, downstreamUserFlowImpacts: [], upstreamCause: { dependencyServiceName: 'api.example.com:8443', isOutageOngoing: false, errorRatePercent: 12, failedCallCount: 1200, p95LatencySeconds: 0.04 } })
-    expect(['status-badge', 'started', 'telemetry-delta', 'downstream', 'copy-button'].map((name) => sparse.find(name))).toEqual([null, null, null, null, null])
+    expect(['status-badge', 'started', 'telemetry-delta', 'downstream', 'send-to-agent-button'].map((name) => sparse.find(name))).toEqual([null, null, null, null, null])
     expect(sparse.findAll('telemetry-value').map((node) => node.textContent)).toEqual(['12%', '1,200', '0.04s'])
     expect((await mount(withCause({ isOutageOngoing: false, outageStartedMinutesAgo: 180 }))).textOf('started')).toBe('Started 3h ago')
     expect((await mount({ cardType: 'dependency_impact', state: 'suppressed', fallbackText: 'x' })).root.textContent).toContain('No dependency impact to show')
@@ -95,19 +95,47 @@ describe('marks', () => {
   })
 })
 
-describe('copy action', () => {
-  it('emits copy_ai_prompt and confirms', async () => {
-    const writeText = vi.fn(async () => undefined)
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+describe('send to agent action', () => {
+  it('renders Send to agent instead of a copy control', async () => {
     const view = await mount(samples.plaid)
-    const listener = vi.fn((event: Event) => (event as CustomEvent<FoggleActionDetail>).detail)
+    expect(view.textOf('send-to-agent-button')).toBe('Send to agent')
+    expect(view.root.textContent?.toLowerCase() ?? '').not.toContain('copy prompt')
+    expect(view.root.querySelector('[data-manual-copy-panel], textarea')).toBeNull()
+  })
+
+  it('emits send_to_agent with focal fields only on a trusted click', async () => {
+    const view = await mount({
+      ...samples.plaid,
+      projectId: 'proj_links_open',
+      selectedTimeWindow: '30d',
+      targetEventName: 'bank_link_failed',
+      targetSurfaceHierarchy: 'onboarding/bank_link',
+    })
+    const listener = vi.fn<(event: Event) => void>()
     view.card.addEventListener('foggle-action', listener)
-    expect(view.textOf('copy-button')).toBe('Copy prompt for your AI')
-    ;(view.find('copy-button') as HTMLButtonElement).click()
-    expect(listener.mock.results[0]?.value).toMatchObject({ actionId: 'copy_ai_prompt', payload: { prompt: samples.plaid.fixPromptForYourAi } })
-    expect(normalizeHostCardAction(listener.mock.calls[0]![0])?.actionId).toBe('copy_ai_prompt')
-    expect(writeText).toHaveBeenCalledWith(samples.plaid.fixPromptForYourAi)
-    await vi.waitFor(() => expect(view.textOf('copy-button')).toBe('Copied prompt for your AI'))
+    const click = new MouseEvent('click', { bubbles: true, composed: true })
+    Object.defineProperty(click, 'isTrusted', { value: true })
+    ;(view.find('send-to-agent-button') as HTMLButtonElement).dispatchEvent(click)
+    const detail = (listener.mock.calls[0]![0] as CustomEvent<FoggleActionDetail>).detail
+    expect(detail).toEqual({
+      surfaceId: 'foggle_surface',
+      actionId: 'send_to_agent',
+      payload: {
+        projectId: 'proj_links_open',
+        selectedTimeWindow: '30d',
+        targetEventName: 'bank_link_failed',
+        targetSurfaceHierarchy: 'onboarding/bank_link',
+      },
+    })
+    expect(normalizeHostCardAction(listener.mock.calls[0]![0])?.actionId).toBe('send_to_agent')
+  })
+
+  it('ignores untrusted programmatic clicks', async () => {
+    const view = await mount(samples.plaid)
+    const listener = vi.fn<(event: Event) => void>()
+    view.card.addEventListener('foggle-action', listener)
+    ;(view.find('send-to-agent-button') as HTMLButtonElement).click()
+    expect(listener).not.toHaveBeenCalled()
   })
 })
 

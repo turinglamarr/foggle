@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIXED_FALLBACK_SENTENCE, sanitizeDynamicSurfaceFallback } from '../src/dynamicSurface/dynamicSurfaceFallback.js'
 import * as dynamicSurfaceView from '../src/dynamicSurface/dynamicSurfaceView.js'
 import { renderDynamicA2uiSurface, type FoggleDynamicSurface } from '../src/entries/dynamicSurface.js'
+import { SEND_TO_AGENT_INVESTIGATION_MESSAGE } from '../src/sendToAgent/selectedCardContext.js'
 import * as surfaceState from '../src/protocol/surfaceState.js'
 import { SHARED_VECTORS, SINGLE_TEXT, envelopeWith, keepsCopyPrompt, sharedEnvelope } from './dynamicSurfaceFixtures.js'
 
@@ -32,7 +33,7 @@ async function mount(input: unknown): Promise<FoggleDynamicSurface> {
 
 const find = <Found extends Element = HTMLElement>(element: Element, selector: string) => element.shadowRoot!.querySelector<Found>(selector)
 const findAll = (element: Element, selector: string) => [...element.shadowRoot!.querySelectorAll(selector)]
-const copyButton = (element: Element) => find<HTMLButtonElement>(element, '.dynamic-surface-copy-button')
+const sendToAgentButton = (element: Element) => find<HTMLButtonElement>(element, '.dynamic-surface-send-to-agent-button')
 const fallbackOf = (element: Element) => find(element, '.dynamic-surface-fallback[role="status"]')
 const rejectedWith = (extraFields: Readonly<Record<string, unknown>>) => envelopeWith([{ id: 'root', component: 'Button' }], extraFields)
 const withPrompt = (copyPromptText: unknown) => envelopeWith(SINGLE_TEXT, { copyPromptText })
@@ -44,9 +45,10 @@ async function settle(element: FoggleDynamicSurface) {
   await element.updateComplete
 }
 
-async function clickCopy(element: FoggleDynamicSurface) {
-  copyButton(element)!.click()
-  await settle(element)
+function clickAsTrustedUser(button: HTMLButtonElement | null): void {
+  const click = new MouseEvent('click', { bubbles: true, composed: true })
+  Object.defineProperty(click, 'isTrusted', { value: true })
+  button?.dispatchEvent(click)
 }
 
 describe('<foggle-dynamic-surface>', () => {
@@ -182,62 +184,46 @@ describe('fallback', () => {
   })
 })
 
-describe('copy prompt footer', () => {
-  it('copies with writeText and resets after 2,000 ms', async () => {
-    vi.useFakeTimers()
-    const writeText = vi.fn(async () => undefined)
-    const execCommand = vi.fn()
-    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true })
-    vi.stubGlobal('navigator', { clipboard: { writeText } })
+describe('send to agent footer', () => {
+  it('hands the host a ui/message plus best-effort ui/update-model-context request on a trusted click', async () => {
     const element = await mount(withPrompt(PROMPT))
+    const handler = vi.fn()
     const action = vi.fn()
+    element.onSendToAgent = handler
     element.addEventListener('a2ui-action', action)
-    expect(copyButton(element)!.textContent).toBe('Copy prompt for your AI')
-    expect(copyButton(element)!.getAttribute('aria-live')).toBe('polite')
-    await clickCopy(element)
-    expect(writeText).toHaveBeenCalledExactlyOnceWith(PROMPT)
-    expect(copyButton(element)!.textContent).toBe('✓ Copied')
-    vi.advanceTimersByTime(1999)
+    expect(sendToAgentButton(element)!.textContent).toBe('Send to agent')
+    expect(element.shadowRoot!.textContent?.toLowerCase() ?? '').not.toContain('copy prompt')
+    clickAsTrustedUser(sendToAgentButton(element))
     await settle(element)
-    expect(copyButton(element)!.textContent).toBe('✓ Copied')
-    vi.advanceTimersByTime(1)
-    await settle(element)
-    expect(copyButton(element)!.textContent).toBe('Copy prompt for your AI')
-    expect(execCommand).not.toHaveBeenCalled()
+    expect(handler).toHaveBeenCalledExactlyOnceWith({
+      surfaceId: (withPrompt(PROMPT) as { surfaceId: string }).surfaceId,
+      actionId: 'send_to_agent',
+      messageMethod: 'ui/message',
+      message: SEND_TO_AGENT_INVESTIGATION_MESSAGE,
+      modelContextMethod: 'ui/update-model-context',
+      modelContextUpdate: undefined,
+      modelContextDelivery: 'best_effort',
+    })
+    expect(JSON.stringify(handler.mock.calls[0]).toLowerCase()).not.toContain('sharpen')
     expect(action).not.toHaveBeenCalled()
+    expect(find(element, 'textarea, [data-manual-copy-panel]')).toBeNull()
   })
 
-  it.each([
-    ['unavailable', undefined],
-    ['rejected', { writeText: () => Promise.reject(new Error('denied')) }],
-    ['throwing', { writeText: () => { throw new Error('denied') } }],
-  ])('reveals a read-only plain-text box when the clipboard is %s', async (_state, clipboard) => {
-    vi.stubGlobal('navigator', { clipboard })
-    const hostile = '</textarea><img src=x onerror=alert(1)>'
-    const element = await mount(withPrompt(hostile))
-    await clickCopy(element)
-    const box = find<HTMLTextAreaElement>(element, 'textarea')!
-    expect(box.readOnly).toBe(true)
-    expect(box.value).toBe(hostile)
-    expect(box.getAttribute('aria-label')).toBe('Prompt for your AI')
-    expect(find(element, 'img')).toBeNull()
+  it('ignores untrusted programmatic clicks and hosts without a handler', async () => {
+    const element = await mount(withPrompt(PROMPT))
+    const handler = vi.fn()
+    element.onSendToAgent = handler
+    sendToAgentButton(element)!.click()
+    await settle(element)
+    expect(handler).not.toHaveBeenCalled()
+
+    const withoutHandler = await mount(withPrompt(PROMPT))
+    expect(() => clickAsTrustedUser(sendToAgentButton(withoutHandler))).not.toThrow()
   })
 
   it.each([undefined, '', 9, { text: PROMPT }, 'x'.repeat(1025), 'a\nb', 'a\u202eb', 'a\u200bb', 'a ${b}'])('omits the footer for %j', async (copyPromptText) => {
     const element = await mount(withPrompt(copyPromptText))
     expect(find(element, '.dynamic-surface-body')).not.toBeNull()
     expect(find(element, 'footer, button')).toBeNull()
-  })
-
-  it('ignores a clipboard result for replaced input', async () => {
-    const pending = Promise.withResolvers<void>()
-    vi.stubGlobal('navigator', { clipboard: { writeText: () => pending.promise } })
-    const element = await mount(withPrompt(PROMPT))
-    copyButton(element)!.click()
-    Object.assign(element, { dynamicSurface: withPrompt('Another prompt') })
-    await element.updateComplete
-    pending.resolve()
-    await settle(element)
-    expect(copyButton(element)!.textContent).toBe('Copy prompt for your AI')
   })
 })

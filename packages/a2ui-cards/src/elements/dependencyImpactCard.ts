@@ -1,13 +1,10 @@
 import { html, nothing, svg } from 'lit'
+import { hasTrustedUserGesture } from '../contract/actionBridge.js'
 import {
-  COPY_CONFIRMATION_MILLISECONDS,
-  manualCopyPanelStyles,
-  renderManualCopyPanel,
-  restoreManualCopyTriggerFocus,
-  selectManualCopyTextarea,
-  tryWriteClipboardText,
-  type CopyPanelStatus,
-} from '../copyFallback/manualCopyPanel.js'
+  readSelectedCardFocalFields,
+  SEND_TO_AGENT_ACTION_ID,
+  SEND_TO_AGENT_LABEL,
+} from '../sendToAgent/selectedCardContext.js'
 import { dependencyImpactStyles } from '../styles/dependencyImpactStyles.js'
 import { flowCardStyles } from '../styles/flowTokens.js'
 import { FoggleCardBase } from './cardBase.js'
@@ -47,27 +44,7 @@ const STATUS_REASON_PHRASES: ReadonlyMap<number, string> = new Map([
 ])
 
 export class FoggleDependencyImpactCard extends FoggleCardBase {
-  static override styles = [flowCardStyles, dependencyImpactStyles, manualCopyPanelStyles]
-  static override properties = {
-    ...FoggleCardBase.properties,
-    copyStatus: { state: true },
-  }
-
-  declare copyStatus: CopyPanelStatus
-  private copyConfirmationTimer: number | undefined
-
-  constructor() {
-    super()
-    this.copyStatus = 'ready'
-  }
-
-  override disconnectedCallback(): void {
-    window.clearTimeout(this.copyConfirmationTimer)
-    this.copyConfirmationTimer = undefined
-    this.copyStatus = 'ready'
-    super.disconnectedCallback()
-  }
-
+  static override styles = [flowCardStyles, dependencyImpactStyles]
   override render() {
     const state = this.cardState()
     if (state === 'loading') return renderLoadingState()
@@ -78,42 +55,16 @@ export class FoggleDependencyImpactCard extends FoggleCardBase {
     if (model === undefined) {
       return renderMessageState('No dependency impact to show', 'There is not enough data to show an upstream cause.', 'region')
     }
-    const copyPrompt = () => void this.copyPrompt(model.fixPromptForYourAi)
-    const closeManual = () => this.closeManualCopy()
     return html`<article class="dependency-impact-card" aria-label=${describeCard(model)}>
       ${renderUpstreamCause(model.upstreamCause)}
       ${renderDownstreamImpact(model.downstreamUserFlowImpacts)}
-      ${renderCopyButton(model.fixPromptForYourAi, this.copyStatus, copyPrompt, closeManual)}
+      ${renderSendToAgentButton(model.fixPromptForYourAi, (event: Event) => this.sendToAgent(event))}
     </article>`
   }
 
-  private async copyPrompt(prompt: string | undefined): Promise<void> {
-    if (prompt === undefined) return
-    const wasManualOpen = this.copyStatus === 'manual_copy_shown'
-    this.emitAction('copy_ai_prompt', { prompt })
-    const isCopied = await tryWriteClipboardText(prompt)
-    if (!this.isConnected) return
-    if (!isCopied) {
-      window.clearTimeout(this.copyConfirmationTimer)
-      this.copyConfirmationTimer = undefined
-      this.copyStatus = 'manual_copy_shown'
-      void this.updateComplete.then(() => selectManualCopyTextarea(this.shadowRoot))
-      return
-    }
-    window.clearTimeout(this.copyConfirmationTimer)
-    this.copyStatus = 'prompt_copied'
-    this.copyConfirmationTimer = window.setTimeout(() => {
-      this.copyStatus = 'ready'
-      this.copyConfirmationTimer = undefined
-    }, COPY_CONFIRMATION_MILLISECONDS)
-    if (wasManualOpen) {
-      void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
-    }
-  }
-
-  private closeManualCopy(): void {
-    this.copyStatus = 'ready'
-    void this.updateComplete.then(() => restoreManualCopyTriggerFocus(this.shadowRoot, '[data-copy-trigger="true"]'))
+  private sendToAgent(event: Event): void {
+    if (!hasTrustedUserGesture(event, navigator.userActivation)) return
+    this.emitAction(SEND_TO_AGENT_ACTION_ID, readSelectedCardFocalFields(this.model()))
   }
 }
 
@@ -247,18 +198,7 @@ function renderDownstreamImpact(impacts: readonly DependencyUserFlowImpact[]) {
   <ol class="dependency-impact-downstream" aria-label="Downstream user-flow impact">${impacts.map(renderUserFlowImpact)}</ol>`
 }
 
-const COPY_ICON = svg`<rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"></rect><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H4.3a1.8 1.8 0 0 0-1.8 1.8v4.4a1.8 1.8 0 0 0 1.8 1.8h.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>`
-const COPIED_ICON = svg`<path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>`
-
-function renderCopyButton(
-  prompt: string | undefined,
-  copyStatus: CopyPanelStatus,
-  onCopy: () => void,
-  onCloseManual: () => void,
-) {
+function renderSendToAgentButton(prompt: string | undefined, onSendToAgent: (event: Event) => void) {
   if (prompt === undefined) return nothing
-  const isCopyConfirmed = copyStatus === 'prompt_copied'
-  const isManualOpen = copyStatus === 'manual_copy_shown'
-  return html`<button class="dependency-impact-copy-button" data-copy-trigger="true" type="button" aria-live="polite" @click=${onCopy}><svg class="dependency-impact-copy-icon" aria-hidden="true" focusable="false" viewBox="0 0 16 16">${isCopyConfirmed ? COPIED_ICON : COPY_ICON}</svg><span>${isCopyConfirmed ? 'Copied prompt for your AI' : 'Copy prompt for your AI'}</span></button>
-    ${isManualOpen ? renderManualCopyPanel({ promptText: prompt, onRetryCopy: onCopy, onClose: onCloseManual }) : nothing}`
+  return html`<button class="dependency-impact-send-to-agent-button" data-send-to-agent="true" data-primary-cta="true" type="button" @click=${onSendToAgent}>${SEND_TO_AGENT_LABEL}</button>`
 }

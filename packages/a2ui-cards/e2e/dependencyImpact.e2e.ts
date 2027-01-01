@@ -50,12 +50,12 @@ function measure(page: Page) {
       tile: [box('mark-tile').width, box('mark-tile').height],
       iconOffset: centerGap(box('mark-icon'), box('mark-tile')),
       gap: box('service-name').left - box('mark-tile').right,
-      button: [box('copy-button').width, box('copy-button').height],
+      button: [box('send-to-agent-button').width, box('send-to-agent-button').height],
       cardWidth: edge.width,
       barStacked: box('bar').top >= box('row-detail').bottom,
       barShare: Math.round((box('bar-fill').width / box('bar').width) * 100),
       background: getComputedStyle(surface).backgroundColor,
-      buttonBackground: getComputedStyle(root.querySelector('.dependency-impact-copy-button')!).backgroundColor,
+      buttonBackground: getComputedStyle(root.querySelector('.dependency-impact-send-to-agent-button')!).backgroundColor,
       markers: [...root.querySelectorAll('.dependency-impact-severity-marker')].map((marker) => {
         const style = getComputedStyle(marker)
         return `${style.borderRadius}|${style.borderTopWidth}`
@@ -99,12 +99,21 @@ VIEWPORTS.flatMap((viewport) => viewport.themes.map((theme) => ({ ...viewport, t
   })
 })
 
-test('stops the live pulse for reduced motion and confirms a copy', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('stops the live pulse for reduced motion and sends to the agent', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const problems = await openHarness(page, 'sample=plaid')
   expect(await page.locator('.dependency-impact-live-dot').evaluate((dot) => getComputedStyle(dot, '::after').animationName)).toBe('none')
-  await page.getByRole('button', { name: 'Copy prompt for your AI' }).click()
-  await expect(page.getByRole('button', { name: 'Copied prompt for your AI' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy prompt for your AI' })).toHaveCount(0)
+  await page.evaluate(() => {
+    const recorded: unknown[] = []
+    Object.assign(window, { recordedDependencyActions: recorded })
+    document.addEventListener('foggle-action', (event) => {
+      recorded.push((event as CustomEvent).detail)
+    })
+  })
+  await page.getByRole('button', { name: 'Send to agent' }).click()
+  await expect(page.getByRole('button', { name: 'Send to agent' })).toBeVisible()
+  const recorded = await page.evaluate(() => (window as Window & { recordedDependencyActions?: readonly { actionId: string }[] }).recordedDependencyActions ?? [])
+  expect(recorded.map((detail) => detail.actionId)).toEqual(['send_to_agent'])
   expect(await problems()).toEqual([])
 })

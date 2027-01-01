@@ -71,11 +71,11 @@ export const dependencyImpactStyles = css`
 .dependency-impact-row-detail strong{font-weight:600;color:var(--foggle-on-surface)}
 .dependency-impact-bar{display:block;width:100%;height:4px;border-radius:999px;background:var(--foggle-track);overflow:hidden}
 .dependency-impact-bar-fill{fill:var(--foggle-bar-snag)}
-.dependency-impact-copy-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:12px 18px;border:1px solid var(--foggle-outline);border-radius:10px;margin-top:var(--foggle-card-primary-action-margin-top,0);background:transparent;color:var(--foggle-on-surface);font:600 14px/20px var(--foggle-font-sans,"Inter",sans-serif);cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease}
-.dependency-impact-copy-button:hover{background:var(--dependency-impact-button-hover-surface)}
-.dependency-impact-copy-button:active{border-color:var(--foggle-on-surface-variant)}
-.dependency-impact-copy-button:focus-visible{outline:2px solid var(--foggle-focus-ring);outline-offset:2px}
-.dependency-impact-copy-icon{width:16px;height:16px;flex:none;color:var(--foggle-on-surface-variant)}
+.dependency-impact-send-to-agent-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:12px 18px;border:1px solid var(--foggle-outline);border-radius:10px;margin-top:var(--foggle-card-primary-action-margin-top,0);background:transparent;color:var(--foggle-on-surface);font:600 14px/20px var(--foggle-font-sans,"Inter",sans-serif);cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease}
+.dependency-impact-send-to-agent-button:hover{background:var(--dependency-impact-button-hover-surface)}
+.dependency-impact-send-to-agent-button:active{border-color:var(--foggle-on-surface-variant)}
+.dependency-impact-send-to-agent-button:focus-visible{outline:2px solid var(--foggle-focus-ring);outline-offset:2px}
+
 .dependency-impact-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @container dependency-impact-card (max-width:400px){
 .dependency-impact-row-measure{grid-template-columns:minmax(0,1fr);gap:8px}
@@ -84,5 +84,5 @@ export const dependencyImpactStyles = css`
 .dependency-impact-telemetry-item:last-child{padding-right:0}
 }
 @container dependency-impact-card (max-width:330px){.dependency-impact-telemetry-value{font-size:18px;line-height:22px}}
-@media (prefers-reduced-motion:reduce){.dependency-impact-live-dot::after{animation:none}.dependency-impact-copy-button{transition:none}}
+@media (prefers-reduced-motion:reduce){.dependency-impact-live-dot::after{animation:none}.dependency-impact-send-to-agent-button{transition:none}}
 `

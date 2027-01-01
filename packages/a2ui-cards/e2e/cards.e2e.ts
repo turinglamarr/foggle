@@ -260,8 +260,7 @@ test('renders golf, factory, and agriculture cards with zero axe violations and 
   }
 })
 
-test('shows the path-card copy CTA on desktop and mobile with axe and 48px height', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('shows the path-card Send to agent CTA on desktop and mobile with axe and 48px height', async ({ page }) => {
   const views = [
     { query: 'path-cta-520', width: 800 },
     { query: 'path-cta-340', width: 420 },
@@ -272,7 +271,8 @@ test('shows the path-card copy CTA on desktop and mobile with axe and 48px heigh
     await page.goto(`/?view=${view.query}`)
     const card = page.locator('foggle-path-card')
     await expect(card).toHaveCount(1)
-    const button = card.getByRole('button', { name: 'Copy prompt for your AI' })
+    await expect(card).not.toContainText('Copy prompt for your AI')
+    const button = card.getByRole('button', { name: 'Send to agent' })
     await expect(button).toBeVisible()
     const height = await button.evaluate((node) => node.getBoundingClientRect().height)
     expect(height).toBeGreaterThanOrEqual(48)
@@ -282,8 +282,17 @@ test('shows the path-card copy CTA on desktop and mobile with axe and 48px heigh
       )
       expect(primaryCount).toBe(1)
     }
+    await page.evaluate(() => {
+      const recorded: unknown[] = []
+      Object.assign(window, { recordedPathActions: recorded })
+      document.addEventListener('foggle-action', (event) => {
+        recorded.push((event as CustomEvent).detail)
+      })
+    })
     await button.click()
-    await expect(card.getByRole('button', { name: 'Copied prompt for your AI' })).toBeVisible()
+    await expect(button).toHaveText('Send to agent')
+    const recorded = await page.evaluate(() => (window as Window & { recordedPathActions?: readonly { actionId: string }[] }).recordedPathActions ?? [])
+    expect(recorded.map((detail) => detail.actionId)).toEqual(['send_to_agent'])
     const accessibility = await new AxeBuilder({ page }).analyze()
     expect(accessibility.violations).toEqual([])
   }

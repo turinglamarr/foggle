@@ -10,6 +10,7 @@ declare global {
     dynamicSurfaceVectors: readonly HarnessVector[]
     observedProblems: Set<string>
     observedWarnings: Map<number, readonly unknown[]>
+    recordedSendToAgent: readonly { readonly actionId: string; readonly message: string }[]
   }
 }
 
@@ -72,7 +73,7 @@ async function openHarness(page: Page, query = '') {
 
 const show = (page: Page, extraFields: Envelope) => page.evaluate((fields) => window.showDynamicSurface({ ...window.dynamicSurfaceVectors[0]!.input, ...fields }), extraFields)
 const showSample = (page: Page, name: string) => page.evaluate((wanted) => window.showDynamicSurface(window.dynamicSurfaceVectors.find((vector) => vector.name === wanted)!.input), name)
-const copyButton = (page: Page) => page.getByRole('button', { name: 'Copy prompt for your AI' })
+const sendToAgentButton = (page: Page) => page.getByRole('button', { name: 'Send to agent' })
 const axeViolations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((violation) => violation.id)
 
 async function auditSamples(page: Page, [name, ...rest]: readonly string[]): Promise<readonly string[]> {
@@ -86,10 +87,11 @@ async function auditSamples(page: Page, [name, ...rest]: readonly string[]): Pro
   test(`renders every layout accessibly at ${viewport.width}px in ${theme}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     const problems = await openHarness(page, `theme=${theme}`)
-    await expect(copyButton(page)).toHaveCount(4)
+    await expect(sendToAgentButton(page)).toHaveCount(4)
+    await expect(page.getByRole('button', { name: 'Copy prompt for your AI' })).toHaveCount(0)
     await expect(page.locator('foggle-dynamic-surface button')).toHaveCount(4)
     await expect(page.locator('.card-surface').first()).toHaveCSS('background-color', theme === 'dark' ? 'rgb(17, 19, 24)' : 'rgb(255, 255, 255)')
-    expect((await copyButton(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(48)
+    expect((await sendToAgentButton(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(48)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
     expect(await page.locator('.card-surface').evaluateAll((cards) => cards.filter((card) => card.scrollWidth > card.clientWidth).length)).toBe(0)
     expect(await auditSamples(page, SAMPLES)).toEqual([])
@@ -124,33 +126,29 @@ test('keyboard focus follows reading order and switches tabs', async ({ page }) 
   await expect(page.getByRole('tabpanel')).toBeFocused()
 })
 
-test('copies the prompt and resets the confirmation after 2,000 ms', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.clock.install()
+test('sends to the agent on a trusted click and never copies or reveals a prompt box', async ({ page }) => {
   const problems = await openHarness(page)
-  await page.clock.pauseAt(Date.now() + 60_000)
   await show(page, { copyPromptText: `Explain ${CANARY}` })
-  await copyButton(page).click()
-  await expect(page.getByRole('button', { name: '✓ Copied' })).toHaveAttribute('aria-live', 'polite')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Explain ${CANARY}`)
-  await page.clock.runFor(1990)
-  await expect(page.getByRole('button', { name: '✓ Copied' })).toBeVisible()
-  await page.clock.runFor(10)
-  await expect(copyButton(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy prompt for your AI' })).toHaveCount(0)
+  await sendToAgentButton(page).click()
+  const recorded = await page.evaluate(() => window.recordedSendToAgent)
+  expect(recorded).toHaveLength(1)
+  expect(recorded[0]?.actionId).toBe('send_to_agent')
+  expect(recorded[0]?.message).toContain('Investigate this Foggle card.')
+  await expect(page.getByRole('textbox', { name: 'Prompt for your AI' })).toHaveCount(0)
+  await expect(page.locator('textarea')).toHaveCount(0)
+  expect(await axeViolations(page)).toEqual([])
   expect(await problems()).toEqual([])
 })
 
-test('reveals a read-only plain-text box when the clipboard rejects', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } })
-  })
+test('keeps a hostile prompt string from creating a copy box or HTML sink', async ({ page }) => {
   const problems = await openHarness(page)
   const hostile = `</textarea><img src=x onerror=alert(1)> ${CANARY}`
   await show(page, { copyPromptText: hostile })
-  await copyButton(page).click()
-  const box = page.getByRole('textbox', { name: 'Prompt for your AI' })
-  await expect(box).toHaveValue(hostile)
-  await expect(box).not.toBeEditable()
+  await sendToAgentButton(page).click()
+  await expect(page.getByRole('textbox', { name: 'Prompt for your AI' })).toHaveCount(0)
+  await expect(page.locator('textarea, img')).toHaveCount(0)
+  expect(await page.evaluate(() => window.recordedSendToAgent.map((request) => request.actionId))).toEqual(['send_to_agent'])
   expect(await axeViolations(page)).toEqual([])
   expect(await problems()).toEqual([])
 })
