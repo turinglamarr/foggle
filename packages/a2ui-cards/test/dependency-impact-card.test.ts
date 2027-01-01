@@ -66,7 +66,7 @@ describe('rendering', () => {
 
   it('omits suppressed fields and has no buttons in message states', async () => {
     const sparse = await mount({ cardType: 'dependency_impact', state: 'ready', suppressedFlowCount: 2, downstreamUserFlowImpacts: [], upstreamCause: { dependencyServiceName: 'api.example.com:8443', isOutageOngoing: false, errorRatePercent: 12, failedCallCount: 1200, p95LatencySeconds: 0.04 } })
-    expect(['status-badge', 'started', 'telemetry-delta', 'downstream', 'copy-button'].map((name) => sparse.find(name))).toEqual([null, null, null, null, null])
+    expect(['status-badge', 'started', 'telemetry-delta', 'downstream', 'send-to-agent-button'].map((name) => sparse.find(name))).toEqual([null, null, null, null, null])
     expect(sparse.findAll('telemetry-value').map((node) => node.textContent)).toEqual(['12%', '1,200', '0.04s'])
     expect((await mount(withCause({ isOutageOngoing: false, outageStartedMinutesAgo: 180 }))).textOf('started')).toBe('Started 3h ago')
     expect((await mount({ cardType: 'dependency_impact', state: 'suppressed', fallbackText: 'x' })).root.textContent).toContain('No dependency impact to show')
