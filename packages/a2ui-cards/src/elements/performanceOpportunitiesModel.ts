@@ -27,17 +27,14 @@ const STRATEGY_LABEL_BY_RECOMMENDED_ACTION: Readonly<Record<SelectedOpportunityR
 }
 
 export interface PerformanceOpportunityRecommendation {
-  readonly identifier: string
   readonly title: string
   readonly strategyLabel: string
   readonly surfaceLabel: string
-  readonly surfaceHierarchy: string
   readonly estimatedSavingsMilliseconds: number
-  readonly loadDurationMilliseconds: number
+  readonly loadDurationMilliseconds?: number
   readonly renderDurationMilliseconds?: number
-  readonly interactionPercent: number
+  readonly interactionPercent?: number
   readonly impactSharePercent: number
-  readonly actorCount: number
   readonly selectedOpportunity: SelectedOpportunityContext
 }
 
@@ -69,6 +66,8 @@ export type PerformanceOpportunitiesRenderState =
   | 'empty'
   | 'no-messaging'
   | 'active'
+
+const DROPPED_OPPORTUNITY: ParsedOpportunityEntry = { suppressedByPrivacyFloor: false }
 
 interface ParsedOpportunityEntry {
   readonly recommendation?: PerformanceOpportunityRecommendation
@@ -176,22 +175,24 @@ function readPrivacyFloor(payload: Readonly<Record<string, unknown>>): number {
 
 function parseSingleOpportunity(entry: unknown, privacyFloor: number): ParsedOpportunityEntry {
   const record = asRecord(entry)
-  if (record === undefined) return { suppressedByPrivacyFloor: false }
+  if (record === undefined) return DROPPED_OPPORTUNITY
   const renderedActorCount = readNonNegativeInteger(readOwn(record, 'renderedActorCount'))
-  if (renderedActorCount === undefined) return { suppressedByPrivacyFloor: false }
+  if (renderedActorCount === undefined) return DROPPED_OPPORTUNITY
   if (renderedActorCount < privacyFloor) return { suppressedByPrivacyFloor: true }
   const widgetName = cleanPlainText(readOwn(record, 'widgetName'), MAXIMUM_LABEL_LENGTH)
   const surfaceHierarchy = serializeTargetSurfaceHierarchy(readOwn(record, 'surfaceHierarchy'))
   const recommendedAction = readRecommendedAction(readOwn(record, 'recommendedAction'))
-  const interactionRate = readInteractionRate(readOwn(record, 'interactionRate'))
+  const rawInteractionRate = readOwn(record, 'interactionRate')
+  const interactionRate = readInteractionRate(rawInteractionRate)
+  const rawLoadTiming = readOwn(record, 'loadTiming')
   const estimatedSavingsMilliseconds = readFiniteNonNegativeNumber(readOwn(record, 'estimatedSavingsMilliseconds'))
   const loadDurationMilliseconds = readTimingPercentile(readOwn(record, 'loadTiming'), 'p75Milliseconds')
   if (widgetName === undefined || surfaceHierarchy === undefined || recommendedAction === undefined) {
-    return { suppressedByPrivacyFloor: false }
+    return DROPPED_OPPORTUNITY
   }
-  if (interactionRate === undefined || estimatedSavingsMilliseconds === undefined || loadDurationMilliseconds === undefined) {
-    return { suppressedByPrivacyFloor: false }
-  }
+  if (estimatedSavingsMilliseconds === undefined) return DROPPED_OPPORTUNITY
+  if (rawInteractionRate !== undefined && interactionRate === undefined) return DROPPED_OPPORTUNITY
+  if (rawLoadTiming !== undefined && loadDurationMilliseconds === undefined) return DROPPED_OPPORTUNITY
   const renderDurationMilliseconds = readTimingPercentile(readOwn(record, 'renderTiming'), 'p75Milliseconds')
   const selectedOpportunity = readSelectedOpportunityContext({
     ...record,
@@ -199,24 +200,21 @@ function parseSingleOpportunity(entry: unknown, privacyFloor: number): ParsedOpp
     widgetName,
     recommendedAction,
     estimatedSavingsMilliseconds: Math.round(estimatedSavingsMilliseconds),
-    interactionRate,
+    ...(interactionRate === undefined ? {} : { interactionRate }),
     renderedActorCount,
   })
-  if (selectedOpportunity === undefined) return { suppressedByPrivacyFloor: false }
+  if (selectedOpportunity === undefined) return DROPPED_OPPORTUNITY
   return {
     suppressedByPrivacyFloor: false,
     recommendation: {
-      identifier: selectedOpportunity.opportunityId ?? widgetName,
       title: humanizeIdentifierLabel(widgetName),
       strategyLabel: STRATEGY_LABEL_BY_RECOMMENDED_ACTION[recommendedAction],
       surfaceLabel: deriveSurfaceLabel(surfaceHierarchy),
-      surfaceHierarchy,
       estimatedSavingsMilliseconds: Math.round(estimatedSavingsMilliseconds),
-      loadDurationMilliseconds: Math.round(loadDurationMilliseconds),
+      ...(loadDurationMilliseconds === undefined ? {} : { loadDurationMilliseconds: Math.round(loadDurationMilliseconds) }),
       ...(renderDurationMilliseconds === undefined ? {} : { renderDurationMilliseconds: Math.round(renderDurationMilliseconds) }),
-      interactionPercent: Math.round(interactionRate * 100),
+      ...(interactionRate === undefined ? {} : { interactionPercent: Math.round(interactionRate * 100) }),
       impactSharePercent: 0,
-      actorCount: renderedActorCount,
       selectedOpportunity,
     },
   }
@@ -352,7 +350,7 @@ export function buildPerformanceOpportunitiesFocalPayload(
     ...(topRecommendation === undefined
       ? {}
       : {
-          targetSurfaceHierarchy: topRecommendation.surfaceHierarchy,
+          targetSurfaceHierarchy: topRecommendation.selectedOpportunity.surfaceHierarchy,
           selectedOpportunity: topRecommendation.selectedOpportunity,
         }),
     ...(Object.keys(aggregates).length === 0 ? {} : { aggregates }),
@@ -364,14 +362,15 @@ export function formatSavingsLabel(milliseconds: number): string {
 }
 
 export function formatRecommendationSubtext(recommendation: PerformanceOpportunityRecommendation): string {
-  const renderPart =
-    recommendation.renderDurationMilliseconds === undefined
-      ? []
-      : [`${recommendation.renderDurationMilliseconds} ms render`]
+  const timingParts = [
+    [recommendation.loadDurationMilliseconds, 'load'],
+    [recommendation.renderDurationMilliseconds, 'render'],
+  ] as const
   return [
-    `${recommendation.loadDurationMilliseconds} ms load`,
-    ...renderPart,
-    `${recommendation.interactionPercent}% interacted`,
+    ...timingParts.flatMap(([milliseconds, label]) =>
+      milliseconds === undefined ? [] : [`${milliseconds} ms ${label}`],
+    ),
+    ...(recommendation.interactionPercent === undefined ? [] : [`${recommendation.interactionPercent}% interacted`]),
     recommendation.surfaceLabel,
   ].join(' · ')
 }

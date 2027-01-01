@@ -8,6 +8,7 @@ import {
 } from '../src/entries/performanceOpportunities.js'
 import {
   buildPerformanceOpportunitiesFocalPayload,
+  formatRecommendationSubtext,
   parsePerformanceOpportunitiesModel,
   resolvePerformanceOpportunitiesRenderState,
 } from '../src/elements/performanceOpportunitiesModel.js'
@@ -370,9 +371,9 @@ describe('<foggle-performance-opportunities-card>', () => {
   it('blocks untrusted synthetic clicks and delivers neutral Send to agent context on trusted clicks', async () => {
     const card = await mountCard({ dataModel: ACTIVE_SAMPLE_MODEL })
     const button = card.shadowRoot!.querySelector('button')!
-    const recorded: FoggleActionDetail[] = []
+    let recorded: readonly FoggleActionDetail[] = []
     card.addEventListener('foggle-action', (event) => {
-      recorded.push((event as CustomEvent<FoggleActionDetail>).detail)
+      recorded = [...recorded, (event as CustomEvent<FoggleActionDetail>).detail]
     })
 
     button.dispatchEvent(new Event('click', { bubbles: true, composed: true }))
@@ -501,7 +502,7 @@ describe('canonical performance opportunities wire contract', () => {
   it('accepts the structuredContent.data object directly and keeps hyphenated and uppercase surfaces', () => {
     const parsed = parsePerformanceOpportunitiesModel(BACKEND_STRUCTURED_CONTENT.data)
     expect(parsed.projectIdentifier).toBeUndefined()
-    expect(parsed.recommendations.map((item) => item.surfaceHierarchy)).toEqual([
+    expect(parsed.recommendations.map((item) => item.selectedOpportunity.surfaceHierarchy)).toEqual([
       'checkout-flow/OrderSummary',
       'Marketing/Pricing-Table',
       'app/dashboard',
@@ -540,7 +541,7 @@ describe('canonical performance opportunities wire contract', () => {
         { ...first, opportunityId: 'valid', interactionRate: 1 },
       ],
     })
-    expect(parsed.recommendations.map((item) => item.identifier)).toEqual(['valid'])
+    expect(parsed.recommendations.map((item) => item.selectedOpportunity.opportunityId)).toEqual(['valid'])
     expect(parsed.recommendations[0]?.interactionPercent).toBe(100)
   })
 
@@ -554,7 +555,7 @@ describe('canonical performance opportunities wire contract', () => {
         { ...second },
       ],
     })
-    expect(parsed.recommendations.map((item) => item.surfaceHierarchy)).toEqual(['Marketing/Pricing-Table'])
+    expect(parsed.recommendations.map((item) => item.selectedOpportunity.surfaceHierarchy)).toEqual(['Marketing/Pricing-Table'])
     const focalFields = buildPerformanceOpportunitiesFocalPayload(parsed)
     expect(focalFields.targetSurfaceHierarchy).toBe('Marketing/Pricing-Table')
 
@@ -606,9 +607,9 @@ describe('canonical performance opportunities wire contract', () => {
 
   it('delivers the selected opportunity and investigation mode on a trusted Send to agent click', async () => {
     const card = await mountCard({ dataModel: BACKEND_STRUCTURED_CONTENT })
-    const recordedEvents: FoggleActionDetail[] = []
+    let recordedEvents: readonly FoggleActionDetail[] = []
     card.addEventListener('foggle-action', (event) => {
-      recordedEvents.push((event as CustomEvent<FoggleActionDetail>).detail)
+      recordedEvents = [...recordedEvents, (event as CustomEvent<FoggleActionDetail>).detail]
     })
     ;(card as unknown as { handleSendToAgentClick(event: Event): void }).handleSendToAgentClick(
       { isTrusted: true } as unknown as Event,
@@ -633,5 +634,231 @@ describe('canonical performance opportunities wire contract', () => {
       expect(Object.hasOwn(delivery.modelContextUpdate ?? {}, 'targetEventName')).toBe(false)
     }
     card.remove()
+  })
+})
+
+describe('live cross-repo performance opportunities rows', () => {
+  const liveDataModel = {
+  "deliveryMode": "advisory_recommendation",
+  "dataClassification": "untrusted_aggregate_telemetry",
+  "investigationMode": "root_cause_diagnostic_v1",
+  "window": {
+    "from": "2026-12-24",
+    "to": "2026-12-30",
+    "days": 7
+  },
+  "privacyFloor": 5,
+  "opportunities": [
+    {
+      "opportunityId": "/store/checkout::slash_widget",
+      "surfaceHierarchy": "/store/checkout",
+      "widgetName": "slash_widget",
+      "buildIdentifier": "a1b2c3d4e5f67890",
+      "renderedActorCount": 20,
+      "interactionRate": 0,
+      "loadTiming": {
+        "p50Milliseconds": 300,
+        "p75Milliseconds": 480,
+        "p95Milliseconds": 700
+      },
+      "renderTiming": {
+        "p50Milliseconds": 100,
+        "p75Milliseconds": 190,
+        "p95Milliseconds": 300
+      },
+      "estimatedSavingsMilliseconds": 670,
+      "recommendedAction": "code_split",
+      "recommendationSummary": "Advisory recommendation: consider code splitting this large bundle because observed interaction rate is low.",
+      "widgetPosition": 1
+    },
+    {
+      "opportunityId": "app.overview::dotted_widget",
+      "surfaceHierarchy": "app.overview",
+      "widgetName": "dotted_widget",
+      "buildIdentifier": "a1b2c3d4e5f67890",
+      "renderedActorCount": 20,
+      "interactionRate": 0,
+      "loadTiming": {
+        "p50Milliseconds": 300,
+        "p75Milliseconds": 480,
+        "p95Milliseconds": 700
+      },
+      "renderTiming": {
+        "p50Milliseconds": 100,
+        "p75Milliseconds": 190,
+        "p95Milliseconds": 300
+      },
+      "estimatedSavingsMilliseconds": 670,
+      "recommendedAction": "code_split",
+      "recommendationSummary": "Advisory recommendation: consider code splitting this large bundle because observed interaction rate is low.",
+      "widgetPosition": 1
+    },
+    {
+      "opportunityId": "app/$checkout::dollar_widget",
+      "surfaceHierarchy": "app/$checkout",
+      "widgetName": "dollar_widget",
+      "buildIdentifier": "a1b2c3d4e5f67890",
+      "renderedActorCount": 20,
+      "interactionRate": 0,
+      "loadTiming": {
+        "p50Milliseconds": 300,
+        "p75Milliseconds": 480,
+        "p95Milliseconds": 700
+      },
+      "renderTiming": {
+        "p50Milliseconds": 100,
+        "p75Milliseconds": 190,
+        "p95Milliseconds": 300
+      },
+      "estimatedSavingsMilliseconds": 670,
+      "recommendedAction": "code_split",
+      "recommendationSummary": "Advisory recommendation: consider code splitting this large bundle because observed interaction rate is low.",
+      "widgetPosition": 1
+    },
+    {
+      "opportunityId": "app/settings::settings_promo",
+      "surfaceHierarchy": "app/settings",
+      "widgetName": "settings_promo",
+      "buildIdentifier": "a1b2c3d4e5f67890",
+      "renderedActorCount": 20,
+      "loadTiming": {
+        "p50Milliseconds": 300,
+        "p75Milliseconds": 480,
+        "p95Milliseconds": 700
+      },
+      "renderTiming": {
+        "p50Milliseconds": 100,
+        "p75Milliseconds": 190,
+        "p95Milliseconds": 300
+      },
+      "estimatedSavingsMilliseconds": 670,
+      "recommendedAction": "reorder_preload",
+      "recommendationSummary": "Advisory recommendation: consider reordering preload so this later widget does not compete with earlier content.",
+      "widgetPosition": 4
+    },
+    {
+      "opportunityId": "checkout-flow/OrderSummary::order_summary_carousel",
+      "surfaceHierarchy": "checkout-flow/OrderSummary",
+      "widgetName": "order_summary_carousel",
+      "buildIdentifier": "a1b2c3d4e5f67890",
+      "renderedActorCount": 20,
+      "interactionRate": 0,
+      "loadTiming": {
+        "p50Milliseconds": 300,
+        "p75Milliseconds": 480,
+        "p95Milliseconds": 700
+      },
+      "renderTiming": {
+        "p50Milliseconds": 100,
+        "p75Milliseconds": 190,
+        "p95Milliseconds": 300
+      },
+      "estimatedSavingsMilliseconds": 670,
+      "recommendedAction": "code_split",
+      "recommendationSummary": "Advisory recommendation: consider code splitting this large bundle because observed interaction rate is low.",
+      "widgetPosition": 1
+    },
+    {
+      "opportunityId": "Marketing/Pricing-Table::pricing_chart",
+      "surfaceHierarchy": "Marketing/Pricing-Table",
+      "widgetName": "pricing_chart",
+      "buildIdentifier": "a1b2c3d4e5f67890",
+      "renderedActorCount": 20,
+      "interactionRate": 0,
+      "estimatedSavingsMilliseconds": 0,
+      "recommendedAction": "conditional_render",
+      "recommendationSummary": "Advisory recommendation: consider rendering this rarely used widget only when it is needed.",
+      "widgetPosition": 1
+    }
+  ],
+  "state": "active"
+} as const
+
+  const survivingRows = liveDataModel.opportunities.map((opportunity) => {
+    const parsed = parsePerformanceOpportunitiesModel({ ...liveDataModel, opportunities: [opportunity] })
+    return { opportunity, recommendation: parsed.recommendations[0] }
+  })
+
+  it('keeps all 6 live rows, including omitted interactionRate and omitted loadTiming', () => {
+    expect(liveDataModel.opportunities.length).toBe(6)
+    expect(survivingRows.filter(({ recommendation }) => recommendation !== undefined).length).toBe(6)
+    expect(survivingRows.map(({ recommendation }) => recommendation?.selectedOpportunity.opportunityId)).toEqual([
+      '/store/checkout::slash_widget',
+      'app.overview::dotted_widget',
+      'app/$checkout::dollar_widget',
+      'app/settings::settings_promo',
+      'checkout-flow/OrderSummary::order_summary_carousel',
+      'Marketing/Pricing-Table::pricing_chart',
+    ])
+    expect(survivingRows.map(({ recommendation }) => recommendation?.selectedOpportunity.surfaceHierarchy)).toEqual([
+      '/store/checkout',
+      'app.overview',
+      'app/$checkout',
+      'app/settings',
+      'checkout-flow/OrderSummary',
+      'Marketing/Pricing-Table',
+    ])
+    const settingsPromo = survivingRows[3]!.recommendation!
+    expect(settingsPromo.interactionPercent).toBeUndefined()
+    expect(Object.hasOwn(settingsPromo.selectedOpportunity, 'interactionRate')).toBe(false)
+    expect(formatRecommendationSubtext(settingsPromo)).toBe('480 ms load · 190 ms render · settings')
+    const pricingChart = survivingRows[5]!.recommendation!
+    expect(pricingChart.loadDurationMilliseconds).toBeUndefined()
+    expect(formatRecommendationSubtext(pricingChart)).toBe('0% interacted · Pricing Table')
+  })
+
+  it('still drops rows whose interactionRate or loadTiming is present but invalid', () => {
+    const [first] = liveDataModel.opportunities
+    const invalidRows = [
+      { ...first, interactionRate: 1.5 },
+      { ...first, interactionRate: Number.NaN },
+      { ...first, loadTiming: { p50Milliseconds: 10 } },
+    ]
+    invalidRows.forEach((opportunity) => {
+      expect(parsePerformanceOpportunitiesModel({ ...liveDataModel, opportunities: [opportunity] }).recommendations).toEqual([])
+    })
+  })
+
+  it('renders the live rows and sends the surface::widget opportunityId without a projectId', async () => {
+    const card = await mountCard({ dataModel: liveDataModel })
+    const shadow = card.shadowRoot!
+    expect(shadow.querySelector('[data-state="active"]')).not.toBeNull()
+    expect(shadow.querySelectorAll('.opportunity-row').length).toBe(3)
+    const captured: { detail?: FoggleActionDetail } = {}
+    card.addEventListener('foggle-action', (event) => {
+      captured.detail = (event as CustomEvent<FoggleActionDetail>).detail
+    })
+    ;(card as unknown as { handleSendToAgentClick(event: Event): void }).handleSendToAgentClick(
+      { isTrusted: true } as unknown as Event,
+    )
+    const detail = captured.detail!
+    expect(detail.actionId).toBe(SEND_TO_AGENT_ACTION_ID)
+    expect(Object.hasOwn(detail.payload, 'projectIdentifier')).toBe(false)
+    const delivery = chooseCardActionDelivery({
+      action: { surfaceId: detail.surfaceId, actionId: detail.actionId, payload: detail.payload, source: 'foggle-action' },
+      hostCapabilities: { supportsToolsCall: true, supportsUiMessage: true, supportsUpdateModelContext: true },
+      trustedGesture: true,
+    })
+    expect(delivery.kind).toBe('send_to_agent')
+    if (delivery.kind === 'send_to_agent') {
+      const update = delivery.modelContextUpdate
+      expect(update).toBeDefined()
+      expect(Object.hasOwn(update ?? {}, 'projectIdentifier')).toBe(false)
+      expect(update?.investigationMode).toBe('root_cause_diagnostic_v1')
+      expect(update?.selectedOpportunity?.opportunityId).toBe('/store/checkout::slash_widget')
+      expect(update?.selectedOpportunity?.opportunityId).not.toBeNull()
+      expect(update?.targetSurfaceHierarchy).toBe('/store/checkout')
+    }
+    card.remove()
+  })
+
+  it('still rejects a provided projectIdentifier that fails validation', () => {
+    const parsed = parsePerformanceOpportunitiesModel(liveDataModel)
+    const focalFields = buildPerformanceOpportunitiesFocalPayload(parsed)
+    expect(buildSelectedCardContextSlice(readSelectedCardFocalFields(focalFields))).toBeDefined()
+    expect(buildSelectedCardContextSlice({ ...focalFields, projectIdentifier: 'not valid!' })).toBeUndefined()
+    expect(buildSelectedCardContextSlice({ ...focalFields, projectId: '-bad' })).toBeUndefined()
+    const withoutOpportunity = Object.fromEntries(Object.entries(focalFields).filter(([key]) => key !== 'selectedOpportunity'))
+    expect(buildSelectedCardContextSlice(withoutOpportunity)).toBeUndefined()
   })
 })

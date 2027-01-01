@@ -15,7 +15,8 @@ const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
 const PROJECT_IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
-const SURFACE_HIERARCHY_PATTERN = /^:?[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*(?:\/:?[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*){0,7}$/
+const SURFACE_HIERARCHY_PATTERN = /^[A-Za-z0-9_./:$-]{1,128}$/
+
 
 export const SELECTED_TIME_WINDOWS = ['7d', '30d', '90d'] as const
 
@@ -58,7 +59,7 @@ export interface SelectedCardContextSlice {
   readonly schemaVersion: 1
   readonly dataClassification: 'untrusted_aggregate_telemetry'
   readonly investigationMode: 'root_cause_diagnostic_v1'
-  readonly projectIdentifier: string
+  readonly projectIdentifier?: string
   readonly selectedTimeWindow: SelectedTimeWindow
   readonly targetEventName?: string
   readonly targetSurfaceHierarchy: string
@@ -84,7 +85,7 @@ export interface SelectedOpportunityContext {
   readonly widgetName: string
   readonly recommendedAction: SelectedOpportunityRecommendedAction
   readonly estimatedSavingsMilliseconds: number
-  readonly interactionRate: number
+  readonly interactionRate?: number
   readonly renderedActorCount?: number
   readonly buildIdentifier?: string
   readonly widgetPosition?: number
@@ -100,8 +101,8 @@ function readBoundedLabel(value: unknown): string | undefined {
   return UNSAFE_WIDGET_NAME_PATTERN.test(trimmed) ? undefined : trimmed
 }
 
-function readSafeToken(value: unknown): string | undefined {
-  return typeof value === 'string' && PROJECT_IDENTIFIER_PATTERN.test(value) ? value : undefined
+function readSafeToken(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === 'string' && pattern.test(value) && !value.includes('..') ? value : undefined
 }
 
 function readFiniteInRange(value: unknown, minimum: number, maximum: number): number | undefined {
@@ -121,8 +122,8 @@ function readRecommendedAction(value: unknown): SelectedOpportunityRecommendedAc
     : undefined
 }
 
-function optionalSafeToken(record: object, name: string): Readonly<Record<string, string>> {
-  const token = readSafeToken(readOwn(record, name))
+function optionalSafeToken(record: object, name: string, pattern: RegExp): Readonly<Record<string, string>> {
+  const token = readSafeToken(readOwn(record, name), pattern)
   return token === undefined ? {} : { [name]: token }
 }
 
@@ -133,20 +134,22 @@ export function readSelectedOpportunityContext(value: unknown): SelectedOpportun
   const widgetName = readBoundedLabel(readOwn(record, 'widgetName'))
   const recommendedAction = readRecommendedAction(readOwn(record, 'recommendedAction'))
   const estimatedSavingsMilliseconds = readFiniteInRange(readOwn(record, 'estimatedSavingsMilliseconds'), 0, Number.MAX_SAFE_INTEGER)
-  const interactionRate = readFiniteInRange(readOwn(record, 'interactionRate'), 0, 1)
+  const rawInteractionRate = readOwn(record, 'interactionRate')
+  const interactionRate = readFiniteInRange(rawInteractionRate, 0, 1)
   if (surfaceHierarchy === undefined || widgetName === undefined || recommendedAction === undefined) return undefined
-  if (estimatedSavingsMilliseconds === undefined || interactionRate === undefined) return undefined
+  if (estimatedSavingsMilliseconds === undefined) return undefined
+  if (rawInteractionRate !== undefined && interactionRate === undefined) return undefined
   const renderedActorCount = readNonNegativeInteger(readOwn(record, 'renderedActorCount'))
   const widgetPosition = readNonNegativeInteger(readOwn(record, 'widgetPosition'))
   return Object.freeze({
-    ...optionalSafeToken(record, 'opportunityId'),
+    ...optionalSafeToken(record, 'opportunityId', SURFACE_HIERARCHY_PATTERN),
     surfaceHierarchy,
     widgetName,
     recommendedAction,
     estimatedSavingsMilliseconds,
-    interactionRate,
+    ...(interactionRate === undefined ? {} : { interactionRate }),
     ...(renderedActorCount !== undefined && renderedActorCount >= MINIMUM_REPORTED_ACTOR_COUNT ? { renderedActorCount } : {}),
-    ...optionalSafeToken(record, 'buildIdentifier'),
+    ...optionalSafeToken(record, 'buildIdentifier', PROJECT_IDENTIFIER_PATTERN),
     ...(widgetPosition === undefined ? {} : { widgetPosition }),
   })
 }
@@ -176,7 +179,7 @@ function joinSurfaceSegments(segments: readonly unknown[]): string | undefined {
 
 export function serializeTargetSurfaceHierarchy(value: unknown): string | undefined {
   const hierarchy = Array.isArray(value) ? joinSurfaceSegments(value) : value
-  if (typeof hierarchy !== 'string' || !SURFACE_HIERARCHY_PATTERN.test(hierarchy)) return undefined
+  if (typeof hierarchy !== 'string' || !SURFACE_HIERARCHY_PATTERN.test(hierarchy) || hierarchy.includes('..')) return undefined
   if (utf8Bytes(hierarchy) > MAXIMUM_SURFACE_HIERARCHY_BYTES) return undefined
   return hierarchy
 }
@@ -225,9 +228,10 @@ export function buildSelectedCardContextSlice(fields: unknown): SelectedCardCont
   const selectedTimeWindow = readOwn(record, 'selectedTimeWindow')
   const targetEventName = readOwn(record, 'targetEventName')
   const targetSurfaceHierarchy = serializeTargetSurfaceHierarchy(readOwn(record, 'targetSurfaceHierarchy'))
-  if (projectIdentifier === undefined) return undefined
-  if (!isSelectedTimeWindow(selectedTimeWindow)) return undefined
   const selectedOpportunity = readSelectedOpportunityContext(readOwn(record, 'selectedOpportunity'))
+  const projectIdentifierProvided = readOwn(record, 'projectIdentifier') !== undefined || readOwn(record, 'projectId') !== undefined
+  if (projectIdentifier === undefined && (projectIdentifierProvided || selectedOpportunity === undefined)) return undefined
+  if (!isSelectedTimeWindow(selectedTimeWindow)) return undefined
   const targetEventNameOmittedForOpportunity = targetEventName === undefined && selectedOpportunity !== undefined
   if (!matchesIdentifierPattern(targetEventName) && !targetEventNameOmittedForOpportunity) return undefined
   if (targetSurfaceHierarchy === undefined) return undefined
@@ -236,7 +240,7 @@ export function buildSelectedCardContextSlice(fields: unknown): SelectedCardCont
     schemaVersion: 1,
     dataClassification: 'untrusted_aggregate_telemetry',
     investigationMode: 'root_cause_diagnostic_v1',
-    projectIdentifier,
+    ...(projectIdentifier === undefined ? {} : { projectIdentifier }),
     selectedTimeWindow,
     ...(matchesIdentifierPattern(targetEventName) ? { targetEventName } : {}),
     targetSurfaceHierarchy,
