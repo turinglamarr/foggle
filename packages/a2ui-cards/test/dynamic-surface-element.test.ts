@@ -204,7 +204,8 @@ describe('send to agent footer', () => {
       modelContextUpdate: undefined,
       modelContextDelivery: 'best_effort',
     })
-    expect(JSON.stringify(handler.mock.calls[0]).toLowerCase()).not.toContain('sharpen')
+    const delivered = handler.mock.calls[0]?.[0] as { readonly message: string }
+    expect(delivered.message).not.toMatch(/(?:^|[^A-Za-z0-9_])\/[a-z][a-z0-9-]+/)
     expect(action).not.toHaveBeenCalled()
     expect(find(element, 'textarea, [data-manual-copy-panel]')).toBeNull()
   })

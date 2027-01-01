@@ -120,7 +120,7 @@ describe('foggle-path-card Send to agent', () => {
       modelContextUpdate: {
         schemaVersion: 1,
         dataClassification: 'untrusted_aggregate_telemetry',
-        diagnosticProtocol: 'four_step_investigation_v1',
+        investigationMode: 'root_cause_diagnostic_v1',
         projectIdentifier: 'proj_links_open',
         selectedTimeWindow: '7d',
         targetEventName: 'checkout_payment_submitted',

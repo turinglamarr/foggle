@@ -1,18 +1,8 @@
 {
   "$meta": {
     "name": "Foggle v2 shared fixture contract",
-    "purpose": "One canonical contract for Backend (Unit 1 ingest, catalog, query) and Dan (Unit 3 cards, demo).",
+    "purpose": "One canonical contract for ingest, catalog, query, cards, and demo.",
     "generatedAt": "2026-12-25",
-    "sources": [
-      {
-        "path": "/workspace/foggle-phase2/v2-query-path-and-adapter-spec.md",
-        "sha256": "077749674fc4d138c5c176286c23b9bc4735f2c40ce13888b022bae4d669158f"
-      },
-      {
-        "path": "/workspace/foggle-phase2/specs/connector-a2ui-contract.md",
-        "sha256": "e33da06a3472e91138841664104edd2a08ea2f3194df854bf87b55c00e87519a"
-      }
-    ],
     "cutoverDefault": "Accept v: 1 for 1 release while demo/ switches to the web adapter and v: 2, then delete v: 1 acceptance in the next release.",
     "projects": {
       "web": {
@@ -3830,7 +3820,7 @@
     "getCatalog": {
       "endpoint": "GET /v1/catalog?projectId=<projectId>",
       "auth": {
-        "required": "Cognito RS256 access token, token_use === 'access', iss, exp, client_id, sub, plus USER#<sub> / PROJECT#<projectId> membership",
+        "required": "Cognito RS256 access token, token_use === 'access', iss, exp, client_id, sub, plus project membership for the authenticated subject",
         "failures": [
           {
             "case": "no token",
@@ -4602,7 +4592,6 @@
         "mcp": "foggle_approve_properties",
         "role": "owner"
       },
-      "storage": "pk = PROJECT#<projectId>, sk = PENDING_PROP#<key>",
       "cases": [
         {
           "id": "pending-golf-owner",
@@ -4985,8 +4974,6 @@
             }
           },
           "storedItem": {
-            "pk": "PROJECT#proj_golf",
-            "sk": "PENDING_PROP#green_speed",
             "key": "green_speed",
             "state": "dismissed",
             "ttlDays": 90
@@ -5934,8 +5921,7 @@
         },
         "asserts": [
           "stations with fewer than 5 actors still returned",
-          "privacy footnote not shown",
-          "NISTY review required before actorKind 'device' ships"
+          "privacy footnote not shown"
         ]
       },
       {

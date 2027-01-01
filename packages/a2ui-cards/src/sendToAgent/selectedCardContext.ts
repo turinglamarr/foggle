@@ -54,7 +54,7 @@ export type SelectedCardAggregates = Readonly<Partial<Record<SelectedCardAggrega
 export interface SelectedCardContextSlice {
   readonly schemaVersion: 1
   readonly dataClassification: 'untrusted_aggregate_telemetry'
-  readonly diagnosticProtocol: 'four_step_investigation_v1'
+  readonly investigationMode: 'root_cause_diagnostic_v1'
   readonly projectIdentifier: string
   readonly selectedTimeWindow: SelectedTimeWindow
   readonly targetEventName: string
@@ -66,7 +66,7 @@ export interface SelectedCardContextSlice {
 }
 
 export const SEND_TO_AGENT_INVESTIGATION_MESSAGE =
-  'Investigate this Foggle card. 1) Name what a top engineer checks that was not asked. 2) Pull raw Foggle MCP data, including foggle_get_journey_chains for competing journeys, and inspect local repo code before trusting the card summary. 3) Name the exact tools and checks that verify the root cause. 4) Show measurable proof and ask before mutating files or deploying.'
+  'Investigate this Foggle card. Start from the raw Foggle MCP telemetry for the selected project and time window, and read the relevant repository code before relying on the card summary. Include foggle_get_journey_chains when competing journeys may explain the result. Isolate the root cause, propose or prototype a concrete fix, and verify that fix with objective checks. Ask before modifying files or deploying.'
 
 export function buildSendToAgentMessage(): string {
   return SEND_TO_AGENT_INVESTIGATION_MESSAGE
@@ -147,7 +147,7 @@ export function buildSelectedCardContextSlice(fields: unknown): SelectedCardCont
   const slice: SelectedCardContextSlice = {
     schemaVersion: 1,
     dataClassification: 'untrusted_aggregate_telemetry',
-    diagnosticProtocol: 'four_step_investigation_v1',
+    investigationMode: 'root_cause_diagnostic_v1',
     projectIdentifier,
     selectedTimeWindow,
     targetEventName,

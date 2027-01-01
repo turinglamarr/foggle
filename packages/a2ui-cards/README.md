@@ -2,7 +2,7 @@
 
 Lit 3 custom elements for Foggle A2UI v1.0 analytics cards. The same elements mount in Lit, React, and Angular hosts with no per-framework wrappers, no MCP App iframe, and no Sunpeak MCP App Inspector.
 
-Four chat-host cards ship as Flow's Slice 1 v2 visual system:
+Four chat-host cards ship as the Slice 1 v2 visual system:
 
 - `<foggle-conformance-card>`
 - `<foggle-highlights-card>`
@@ -10,7 +10,7 @@ Four chat-host cards ship as Flow's Slice 1 v2 visual system:
 - `<foggle-entitlement-card>` (informational only; `upgradeUrl` is `https:`-only)
 - `<foggle-property-approval-card>` (owner pending-property inbox)
 
-Each card is a standalone chat card with its own outer frame. Cards accept `surfaceId`, `state`, `dataModel`, `upgradeUrl`, and `health`. Interactive buttons emit `foggle-action` with `{ bubbles: true, composed: true, detail: { surfaceId, actionId, payload } }`. Path follow-up buttons emit `actionId: "send_prompt"` so the host can drop that prompt straight into the open conversation. `<foggle-path-card>` also accepts `aiPrompt` (`ai-prompt`). The card sanitizes that string with `sanitizePrompt(aiPrompt, 1500)` and, when the result is defined, shows a single primary `Send to agent` button (`min-height: 48px`) in `populated` and `empty` states. In `empty` state `Send to agent` is the only primary CTA, and `Check local setup` becomes secondary. Loading shows a matching `48px` skeleton. A trusted click (`event.isTrusted` and, when present, `navigator.userActivation.isActive`) emits `actionId: "send_to_agent"` with only the focal fields read from `dataModel` (`projectIdentifier` or `projectId`, `selectedTimeWindow`, `targetEventName`, `targetSurfaceHierarchy`, optional `previousEventName`, `nextEventName`, `activeCardFilter`, `aggregates`). The `aiPrompt` text is never forwarded. Untrusted programmatic clicks emit nothing. The host bridge turns that action into `ui/message` with a fixed 4-step investigation message, plus a best-effort `ui/update-model-context` carrying a trimmed `SelectedCardContextSlice`. The button stays hidden when `aiPrompt` is omitted, empty, whitespace, oversized, or only control, bidi, zero-width, or BOM characters. Cards never embed a second chat input.
+Each card is a standalone chat card with its own outer frame. Cards accept `surfaceId`, `state`, `dataModel`, `upgradeUrl`, and `health`. Interactive buttons emit `foggle-action` with `{ bubbles: true, composed: true, detail: { surfaceId, actionId, payload } }`. Path follow-up buttons emit `actionId: "send_prompt"` so the host can drop that prompt straight into the open conversation. `<foggle-path-card>` also accepts `aiPrompt` (`ai-prompt`). The card sanitizes that string with `sanitizePrompt(aiPrompt, 1500)` and, when the result is defined, shows a single primary `Send to agent` button (`min-height: 48px`) in `populated` and `empty` states. In `empty` state `Send to agent` is the only primary CTA, and `Check local setup` becomes secondary. Loading shows a matching `48px` skeleton. A trusted click (`event.isTrusted` and, when present, `navigator.userActivation.isActive`) emits `actionId: "send_to_agent"` with only the focal fields read from `dataModel` (`projectIdentifier` or `projectId`, `selectedTimeWindow`, `targetEventName`, `targetSurfaceHierarchy`, optional `previousEventName`, `nextEventName`, `activeCardFilter`, `aggregates`). The `aiPrompt` text is never forwarded. Untrusted programmatic clicks emit nothing. The host bridge turns that action into `ui/message` with a fixed root-cause investigation message, plus a best-effort `ui/update-model-context` carrying a trimmed `SelectedCardContextSlice`. The button stays hidden when `aiPrompt` is omitted, empty, whitespace, oversized, or only control, bidi, zero-width, or BOM characters. Cards never embed a second chat input.
 
 Array fields in `dataModel` keep product-web demo defaults only when the key is omitted. An explicit empty array (`kpis: []`, `items: []`, `steps: []`, `suggestedPrompts: []`, `heroVisual.legend: []`, `pending: []`) renders empty and does not fill `412`, `99%`, `~1 sec`, Landing/Pricing/Checkout/Completed, or the demo highlight rows and prompt pills. Empty arrays also skip the matching list containers and the default path drop-off insight. Loading on `<foggle-path-card>` draws placeholder rows only when `steps` is omitted. Loading pills follow the resolved `suggestedPrompts` list, so a neutral card with omitted prompts draws none. Loading on `<foggle-highlights-card>` draws placeholder rows only when `items` is omitted.
 
@@ -27,14 +27,14 @@ registerFoggleA2uiElements()
 const card = buildConformanceCard(result)
 ```
 
-Mount a Flow card:
+Mount a chat-host card:
 
 ```html
 <foggle-conformance-card surface-id="foggle_conformance_acme" health="healthy"></foggle-conformance-card>
 <foggle-path-card surface-id="foggle_path_acme" ai-prompt="Here is my product overview from Foggle. Suggest the single most useful fix."></foggle-path-card>
 ```
 
-Or mount the generic A2UI surface and set `messages` to `card.messages`. Listen for `foggle-action` on Flow cards and `a2ui-action` on the generic surface.
+Or mount the generic A2UI surface and set `messages` to `card.messages`. Listen for `foggle-action` on chat-host cards and `a2ui-action` on the generic surface.
 
 Harnesses that only show text should render `card.fallbackText`.
 
@@ -60,7 +60,7 @@ frame-ancestors 'none';
 
 Hosts set theme with `data-theme="dark" | "light"` and may override `--foggle-*` tokens on the card element.
 
-## Security (NISTY F11)
+## Security
 
 Shadow DOM encapsulates style. It is not an XSS boundary. Every A2UI payload field is untrusted.
 
@@ -98,7 +98,7 @@ renderDynamicA2uiSurface(mountTarget, dynamicSurface)
 
 You can also assign the envelope to `element.dynamicSurface`. Invalid input shows the sanitized `fallbackMarkdown`. Valid surfaces with a safe `copyPromptText` get a "Send to agent" button. Because this subpath never dispatches events, a trusted click calls the `onSendToAgent` property with the `ui/message` text and the best-effort `ui/update-model-context` slice.
 
-`src/security/dynamicSurfaceValidator.ts` is copied unchanged into `foggle-cloud`. When it or `fixtures/v2-shared-fixture.json` changes, update the pinned digests in both repositories.
+`src/security/dynamicSurfaceValidator.ts` is copied unchanged into the downstream server validator. When it or `fixtures/v2-shared-fixture.json` changes, update the pinned digests in both repositories.
 
 ## Package boundary
 

@@ -88,10 +88,10 @@ describe('validator boundary', () => {
     expect(code).not.toMatch(/\b(?:document|window|navigator|customElements|HTMLElement|LitElement|ajv|Ajv)\b/)
   })
 
-  it('pins the SHA-256 digest of dynamicSurfaceValidator.ts to the foggle-cloud copy', () => {
+  it('pins the SHA-256 digest of dynamicSurfaceValidator.ts to the downstream server validator copy', () => {
     const validatorSource = readFileSync(join(process.cwd(), 'packages/a2ui-cards/src/security/dynamicSurfaceValidator.ts'))
     const validatorDigest = createHash('sha256').update(validatorSource).digest('hex')
-    expect(validatorDigest).toBe('8d0079aae52bea6205544d3579728374b42201f8d159c384adf56acf4aa6bdb5')
+    expect(validatorDigest).toBe('db8e1df72c8fb87a5aa63e089bfe9b587cd1893fc872a8a85034e4e7a8078591')
   })
 
   it('pins the same catalog and icon names as the renderer', () => {

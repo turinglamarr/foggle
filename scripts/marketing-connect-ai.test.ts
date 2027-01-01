@@ -13,8 +13,8 @@ import {
   validateFoggleMcpServerUrl,
 } from './connect-ai-server-url.mjs'
 
-// Guards Flow's Enterprise Workbench v2 "Connect to your AI" picker and
-// Archy's verified install payloads: the Cursor deeplink and .cursor/mcp.json,
+// Guards the Enterprise Workbench v2 "Connect to your AI" picker and
+// the verified MCP install payloads: the Cursor deeplink and .cursor/mcp.json,
 // the Claude.ai prefill link, the Claude Code and OpenCode commands, the
 // opencode.json v2 fallback, and the Other MCP JSON.
 

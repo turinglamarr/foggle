@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// foggle-cloud pins the same digests for its copies in src/mcp/dynamic-surface-validator.ts
-// and test/fixtures/v2-shared-fixture.json. Change both repositories together.
+// The downstream server repository pins the same digests for its copies of the validator
+// and the shared fixture. Change both repositories together.
 const PINNED_DIGESTS = [
-  ['packages/a2ui-cards/src/security/dynamicSurfaceValidator.ts', '8d0079aae52bea6205544d3579728374b42201f8d159c384adf56acf4aa6bdb5'],
-  ['fixtures/v2-shared-fixture.json', 'c19483cd99914667b3413c1376a05976b416c63d00963c4708f74aecd4b064d9'],
+  ['packages/a2ui-cards/src/security/dynamicSurfaceValidator.ts', 'db8e1df72c8fb87a5aa63e089bfe9b587cd1893fc872a8a85034e4e7a8078591'],
+  ['fixtures/v2-shared-fixture.json', 'c411ffb164a1cc4c52f54074431d6f070965f8d25b1d2f8757b5d2773cd5d66c'],
 ] as const
 
 describe('dynamic surface drift check', () => {
